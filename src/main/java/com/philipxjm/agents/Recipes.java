@@ -298,8 +298,8 @@ final class Recipes {
             s.sim = copy(have);
             s.steps.clear();
             Map<String, Integer> miss = new LinkedHashMap<>();
-            Set<Item> path = new HashSet<>();
-            path.add(e.out.getItem());
+            Set<String> path = new HashSet<>();
+            path.add(kind(e.out));
             if (s.attempt(e, (n + e.out.stackSize - 1) / e.out.stackSize, depth, path, miss)) {
                 plan.steps.addAll(s.steps);
                 plan.ok = true;
@@ -314,6 +314,14 @@ final class Recipes {
             }
         }
         return plan;
+    }
+
+    /**
+     * A kind of thing on the way to another: the item and its number (the hundreds of things that are one item with
+     * many numbers, a rod and the bolt cut from it, are kinds apart).
+     */
+    static String kind(ItemStack st) {
+        return Item.getIdFromItem(st.getItem()) + "@" + st.getItemDamage();
     }
 
     static List<ItemStack> copy(List<ItemStack> from) {
@@ -427,7 +435,7 @@ final class Recipes {
         }
 
         /** Try a recipe so many times over on the stock: done (the stock changed, the steps written) or not (nothing changed). */
-        boolean attempt(Entry e, int crafts, int depth, Set<Item> path, Map<String, Integer> miss) {
+        boolean attempt(Entry e, int crafts, int depth, Set<String> path, Map<String, Integer> miss) {
             if (--budget < 0) return false;
             List<ItemStack> save = copy(sim);
             int mark = steps.size();
@@ -453,22 +461,22 @@ final class Recipes {
         }
 
         /** Make k of what a cell asks, by any recipe for any of the things it takes. */
-        boolean make(Object ing, int k, int depth, Set<Item> path) {
+        boolean make(Object ing, int k, int depth, Set<String> path) {
             List<ItemStack> alts = alternatives(ing);
             Map<String, Integer> scratch = new HashMap<>();
             for (int d = 0; d <= depth; d += Math.max(1, depth)) {
                 int tried = 0;
                 for (ItemStack alt : alts) {
-                    if (path.contains(alt.getItem())) continue;
+                    if (path.contains(kind(alt))) continue;
                     // (Through things between, only the first few of a long list of kinds are tried.)
                     if (d > 0 && ++tried > 8) break;
                     for (Entry e : making(alt)) {
                         if (!e.fits(grid) || !canAll(e, d)) continue;
                         // A tool is made once; what is used up, as many times as it takes.
                         int crafts = tool(e.out) ? 1 : (k + e.out.stackSize - 1) / e.out.stackSize;
-                        path.add(alt.getItem());
+                        path.add(kind(alt));
                         boolean ok = attempt(e, crafts, d, path, scratch);
-                        path.remove(alt.getItem());
+                        path.remove(kind(alt));
                         if (ok) return true;
                         if (budget < 0) return false;
                     }

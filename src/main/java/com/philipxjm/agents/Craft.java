@@ -232,7 +232,10 @@ final class Craft extends Skill {
             for (int i = 0; i < cells.size(); i++) {
                 Object ing = takes.get(i);
                 ItemStack first = in(own[from[i]]);
-                if (first == null) return "ran out of what " + label + " takes";
+                if (first == null) {
+                    clearGrid();
+                    return "ran out of what " + label + " takes";
+                }
                 if (Recipes.tool(first)) {
                     move(own[from[i]], cells.get(i), 1);
                     continue;
@@ -297,13 +300,16 @@ final class Craft extends Skill {
                 int total = 0;
                 for (int t = s; t < 36; t++) if (inv[t] != null && own[t] >= 0 && same(inv[t], st)) total += inv[t].stackSize - promised[t];
                 if (total < b) continue;
-                int need = b;
+                // (From the first stack of it with any left unpromised: one wholly promised to the cells before is
+                // empty by the time this cell is filled.)
+                int need = b, first = -1;
                 for (int t = s; t < 36 && need > 0; t++) if (inv[t] != null && own[t] >= 0 && same(inv[t], st)) {
                     int k = Math.min(need, inv[t].stackSize - promised[t]);
+                    if (k > 0 && first < 0) first = t;
                     promised[t] += k;
                     need -= k;
                 }
-                from[i] = s;
+                from[i] = first;
             }
             if (from[i] < 0) return null;
         }

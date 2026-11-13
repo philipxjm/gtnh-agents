@@ -433,8 +433,25 @@ abstract class Skill extends Routine {
                 if (goal.met(c[0], c[1], c[2])) return Agent.yes();
             }
             if (why == null) why = "the way to " + words + " ended short";
+            // (Two in one shaft stand in each other's way: back to the middle of the cell, and a wait of a length of
+            // its own, so that one of them goes first.)
+            if (beside(2.5D)) {
+                c = cell();
+                sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.12D, false, 40));
+                for (int i = 20 + (p().getEntityId() & 3) * 40; i > 0 && age < end; i--) pause();
+            }
         }
         return Agent.no(why);
+    }
+
+    /** Whether another player's body is within a distance of this one's. */
+    protected final boolean beside(double d) {
+        EntityPlayerMP p = p();
+        for (Object o : p.worldObj.playerEntities) {
+            EntityPlayerMP q = (EntityPlayerMP) o;
+            if (q != p && !q.isDead && q.getDistanceSqToEntity(p) < d * d) return true;
+        }
+        return false;
     }
 
     /** Walk a plan's steps; null if all of them were done, or what stopped it. */

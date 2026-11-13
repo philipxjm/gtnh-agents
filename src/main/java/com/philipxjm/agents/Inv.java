@@ -141,10 +141,21 @@ final class Inv {
             if (st == null || st.getMaxStackSize() > 1 || spent(st)) continue; // (a tool is one to a slot)
             float s = speed(p, st, b, x, y, z);
             boolean h = harvests(p, st, b, meta);
-            if (h && !best.harvests || h == best.harvests && s > best.speed * 1.05F) {
+            // (Of two tools as good, the one with more uses left in it: a second pick carried is gone over to.)
+            boolean fresher = best.slot >= 0 && h == best.harvests && s >= best.speed * 0.96F && s <= best.speed * 1.05F && left(st) > left(inv[best.slot]);
+            if (h && !best.harvests || h == best.harvests && s > best.speed * 1.05F || fresher) {
                 best.slot = i;
                 best.speed = s;
                 best.harvests = h;
+            }
+        }
+        // (And the one in hand kept while it is not far behind: no change of hands at every block.)
+        int cur = p.inventory.currentItem;
+        if (best.slot >= 0 && best.slot != cur && inv[cur] != null && inv[cur].getMaxStackSize() == 1 && !spent(inv[cur]) && harvests(p, inv[cur], b, meta) == best.harvests) {
+            float s = speed(p, inv[cur], b, x, y, z);
+            if (s >= best.speed * 0.96F && left(inv[cur]) + 16 >= left(inv[best.slot])) {
+                best.slot = cur;
+                best.speed = s;
             }
         }
         if (best.slot < 0) {

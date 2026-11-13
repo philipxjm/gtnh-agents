@@ -73,6 +73,12 @@ final class Smelt extends Skill {
         return out;
     }
 
+    /** Free for a kind: nothing in it, or the same going in and the same coming out. */
+    private static boolean free(TileEntityFurnace t, ItemStack kind) {
+        ItemStack in = t.getStackInSlot(0), out = t.getStackInSlot(2);
+        return kind != null && (in == null || same(in, kind)) && (out == null || same(out, Recipes.smelted(kind)));
+    }
+
     private static boolean same(ItemStack a, ItemStack b) {
         return a != null && b != null && a.isItemEqual(b) && ItemStack.areItemStackTagsEqual(a, b);
     }
@@ -81,6 +87,12 @@ final class Smelt extends Skill {
     private ItemStack feed() {
         for (ItemStack st : p().inventory.mainInventory) if (st != null && what.matches(st) && Recipes.smelted(st) != null) return st;
         return null;
+    }
+
+    /** Whether any of the fuel named is still carried. */
+    private boolean burnable() {
+        for (ItemStack st : p().inventory.mainInventory) if (st != null && fuel.matches(st) && TileEntityFurnace.getItemBurnTime(st) > 0) return true;
+        return false;
     }
 
     private int carried(ItemStack kind) {
@@ -100,88 +112,120 @@ final class Smelt extends Skill {
             if (feed() == null) throw new Failed("a furnace makes nothing of " + what);
             for (ItemStack st : p().inventory.mainInventory) if (st != null && what.matches(st) && Recipes.smelted(st) != null) toLoad += st.stackSize;
             toLoad = Math.min(toLoad, n);
+            // (What is named for the fire and carried, and does not burn: said outright, not as a want of fuel.)
+            if (fuel != null && Inv.count(p(), fuel) > 0) {
+                boolean burns = false;
+                for (ItemStack st : p().inventory.mainInventory) if (st != null && fuel.matches(st) && TileEntityFurnace.getItemBurnTime(st) > 0) burns = true;
+                if (!burns) throw new Failed("the " + fuel + " carried is no fuel: a furnace does not burn it");
+            }
         }
-        int loaded = 0, used = 0;
-        boolean noFuel = false;
+        int loaded = 0, used = 0, idle = 0;
+        boolean noFuel = false, timedOut = false;
         List<String> notes = new ArrayList<>();
         List<int[]> lit = new ArrayList<>();
-        List<int[]> order = round(all);
-        for (int i = 0; i < order.size(); i++) {
-            int[] f = order.get(i);
-            TileEntityFurnace t = tile(f);
-            if (t == null) continue;
-            ItemStack in = t.getStackInSlot(0), out = t.getStackInSlot(2);
-            ItemStack kind = loaded < toLoad ? feed() : null;
-            // Free for this: nothing in it, or the same going in and the same coming out.
-            boolean free = kind != null && (in == null || same(in, kind)) && (out == null || same(out, Recipes.smelted(kind)));
-            if (out == null && !free) {
-                if (in != null) lit.add(f);
-                continue;
-            }
-            say("at the furnace at " + f[0] + " " + f[1] + " " + f[2] + (toLoad > 0 ? " (" + loaded + " of " + toLoad + " in)" : ""));
-            try {
-                open(f[0], f[1], f[2]);
-            } catch (Failed e) {
-                notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + e.answer.get("error"));
-                continue;
-            }
-            if (in(2) != null) take(null, Tend.ALL, 2);
-            if (free) {
-                int room = 64 - (in == null ? 0 : in.stackSize), share = Math.min(room, (toLoad - loaded + (order.size() - i) - 1) / (order.size() - i));
-                // (A furnace is not lit for an item or two when the rest fit one.)
-                if (!stay && toLoad - loaded <= room && toLoad - loaded <= 16) share = toLoad - loaded;
-                // No more than there is fire for.
-                int fire = (burn(t) + t.furnaceCookTime) / 200 - (in == null ? 0 : in.stackSize);
-                if (fire < share) {
-                    if (fire <= 0 && !noFuel) notes.add("no more fuel (" + fuel + ") is carried");
-                    noFuel = true;
-                    share = Math.max(0, fire);
+        java.util.Set<Long> ours = new java.util.HashSet<>();
+        // A round of the furnaces: what each has done taken out, and those free for it given their share. Staying,
+        // round after round as they come free, till all of it has gone in and come out.
+        while (true) {
+            lit.clear();
+            int was = loaded;
+            Map<String, Integer> had0 = Inv.totals(p());
+            List<int[]> order = round(all);
+            for (int i = 0; i < order.size(); i++) {
+                int[] f = order.get(i);
+                TileEntityFurnace t = tile(f);
+                if (t == null) continue;
+                ItemStack in = t.getStackInSlot(0), out = t.getStackInSlot(2);
+                ItemStack kind = loaded < toLoad && !noFuel ? feed() : null;
+                if (out == null && !free(t, kind)) {
+                    if (in != null) lit.add(f);
+                    continue;
                 }
-                int had = carried(kind);
-                Spec one = new Spec(Spec.key(kind));
-                if (share > 0) put(one, share, 0);
-                int went = had - carried(kind);
-                loaded += went;
-                if (went > 0) used++;
-                String short_ = fuel(t);
-                if (short_ != null) notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + short_);
+                say("at the furnace at " + f[0] + " " + f[1] + " " + f[2] + (toLoad > 0 ? " (" + loaded + " of " + toLoad + " in)" : ""));
+                try {
+                    open(f[0], f[1], f[2]);
+                } catch (Failed e) {
+                    notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + e.answer.get("error"));
+                    continue;
+                }
+                if (in(2) != null) take(null, Tend.ALL, 2);
+                // Free for this: nothing in it, or the same going in and the same coming out.
+                if (free(t, kind)) {
+                    // (The rest shared between the furnaces still to come that are free for it.)
+                    int freeLeft = 1;
+                    for (int j = i + 1; j < order.size(); j++) {
+                        TileEntityFurnace u = tile(order.get(j));
+                        if (u != null && free(u, kind) && (u.getStackInSlot(0) == null || u.getStackInSlot(0).stackSize < 64)) freeLeft++;
+                    }
+                    int room = 64 - (in == null ? 0 : in.stackSize), share = Math.min(room, (toLoad - loaded + freeLeft - 1) / freeLeft);
+                    // (A furnace is not lit for an item or two when the rest fit one.)
+                    if (toLoad - loaded <= room && toLoad - loaded <= 16) share = toLoad - loaded;
+                    // No more than there is fire for.
+                    int fire = (burn(t) + t.furnaceCookTime) / 200 - (in == null ? 0 : in.stackSize);
+                    if (fire < share) {
+                        // (This furnace's fire: it burns one kind at a time. Other fuel carried is for the next.)
+                        share = Math.max(0, fire);
+                        if (fire <= 0 && !burnable()) {
+                            if (!noFuel) notes.add("no more fuel (" + fuel + ") is carried");
+                            noFuel = true;
+                        }
+                    }
+                    int had = carried(kind);
+                    Spec one = new Spec(Spec.key(kind));
+                    if (share > 0) put(one, share, 0);
+                    int went = had - carried(kind);
+                    loaded += went;
+                    if (went > 0) {
+                        if (ours.add(Burrow.key(f[0], f[1], f[2]))) used++;
+                    }
+                    String short_ = fuel(t);
+                    if (short_ != null && !notes.contains("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + short_)) notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + short_);
+                }
+                shut();
+                if (t.getStackInSlot(0) != null) lit.add(f);
             }
-            shut();
-            if (t.getStackInSlot(0) != null) lit.add(f);
-        }
-        if (what != null && loaded < toLoad && !noFuel) notes.add("only " + loaded + " of " + toLoad + " went in: the furnaces free for it are full");
-        boolean timedOut = false;
-        if (stay) {
-            // By the furnaces till each has done (or gone out), then the round to bring it out.
-            while (!lit.isEmpty()) {
+            if (!stay) break;
+            // (A round that neither brought out nor put in a thing, twice over: nothing more to be done here.)
+            idle = loaded == was && Inv.gained(had0, Inv.totals(p())).isEmpty() ? idle + 1 : 0;
+            if (idle >= 2) {
+                notes.add("nothing more could be done at the furnaces" + (Inv.freeSlots(p()) == 0 ? " (no room is left to carry what they make)" : ""));
+                break;
+            }
+            // By the furnaces till one of this order's has done (or gone out), or one comes free for what is left.
+            boolean again = false;
+            while (!again) {
                 if (age > ticks) {
                     timedOut = true;
                     break;
                 }
-                say("waiting on " + lit.size() + " furnaces");
-                pause(20);
-                List<int[]> done = new ArrayList<>();
-                for (int[] f : lit) {
-                    TileEntityFurnace t = tile(f);
-                    if (t == null || t.getStackInSlot(0) == null || !t.isBurning()) done.add(f);
-                }
-                if (done.size() < lit.size() && age <= ticks) continue;
-                for (int[] f : round(lit)) {
+                boolean more = what != null && loaded < toLoad && !noFuel && feed() != null;
+                int cooking = 0, burning = 0;
+                for (int[] f : all) {
                     TileEntityFurnace t = tile(f);
                     if (t == null) continue;
-                    if (t.getStackInSlot(0) != null) notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + " went out with " + t.getStackInSlot(0).stackSize + " not smelted");
-                    if (t.getStackInSlot(2) == null) continue;
-                    try {
-                        open(f[0], f[1], f[2]);
-                        take(null, Tend.ALL, 2);
-                        shut();
-                    } catch (Failed e) {
-                        notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + e.answer.get("error"));
-                    }
+                    ItemStack in = t.getStackInSlot(0), out = t.getStackInSlot(2);
+                    // (At it: burning, or about to light with the fuel in it.)
+                    // (Ours no longer, once another has put a thing of their own in it.)
+                    boolean mine = what == null || ours.contains(Burrow.key(f[0], f[1], f[2])) && (in == null || what.matches(in));
+                    boolean at = in != null && (t.isBurning() || t.getStackInSlot(1) != null && TileEntityFurnace.getItemBurnTime(t.getStackInSlot(1)) > 0);
+                    if (at) burning++;
+                    if (at && mine) cooking++;
+                    if (mine && out != null && !at) again = true;
+                    if (more && (in == null || free(t, feed()) && in.stackSize < 64)) again = true;
                 }
-                lit.clear();
+                if (again) break;
+                if (cooking == 0 && (!more || burning == 0)) break;
+                say("waiting on " + (cooking > 0 ? cooking : burning) + " furnaces" + (toLoad > 0 ? " (" + loaded + " of " + toLoad + " in)" : ""));
+                pause(20);
             }
+            if (!again) break;
         }
+        if (stay) for (int[] f : all) {
+            TileEntityFurnace t = tile(f);
+            if (t != null && t.getStackInSlot(0) != null && (what == null || ours.contains(Burrow.key(f[0], f[1], f[2])) && what.matches(t.getStackInSlot(0))) && !t.isBurning() && !timedOut)
+                notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + " went out with " + t.getStackInSlot(0).stackSize + " not smelted");
+        }
+        if (what != null && loaded < toLoad && !noFuel && !timedOut) notes.add("only " + loaded + " of " + toLoad + " went in: the furnaces free for it are full");
         Map<String, Integer> now = Inv.totals(p());
         Map<String, Object> m = timedOut ? Agent.no("out of time, with " + lit.size() + " furnaces still at it") : Agent.yes();
         if (what != null) {

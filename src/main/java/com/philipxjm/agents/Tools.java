@@ -147,6 +147,11 @@ final class Tools {
         tool("eat", "Eat of what is carried till fed: the most filling thing first, while there is hunger. ok false if nothing to eat is carried. (An agent's hunger is "
             + "\"food\" in 'state', 20 full; this pack starves the slow way: weak and slow at 3, dead at 0.)", NAME, "what:string:only this kind of food",
             "upTo:integer:stop at this much food (20 unless given)", WAIT);
+        tool("mend", "Mend the Tinkers tools carried at a Tool Station standing near: each worn one laid in it with one piece of what its head is made of, the mended "
+            + "tool taken out, again while it is worn and the piece does it good. Answers with the uses left in each tool mended. (A Tinkers tool is not thrown "
+            + "away when it breaks: mended, it keeps what it has learned.)", NAME, "what:string:only these tools (every worn tool carried unless given)",
+            "with:string:the piece to mend with (minecraft:flint unless given: what the head is made of)", "near:pos:[x, y, z] to look for the station about",
+            "radius:integer:how far to look for the station (16 unless given)", "below:integer:only tools with fewer uses than this left in them", WAIT);
         tool("fetch", "Fetch things out of the chests standing about (a store): the agent goes to the chests remembered to hold the kind (what any agent saw when it "
             + "had one open), then to those no one has opened yet, and takes by hand till it has the number. Answers with what was got; an error says what the "
             + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",

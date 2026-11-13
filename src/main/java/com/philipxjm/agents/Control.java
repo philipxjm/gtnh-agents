@@ -278,6 +278,8 @@ final class Control {
             t.then = moves(q, "then", true);
             return skill(q, t, 1200);
         });
+        route("/mend", q -> skill(q, new Mend(q.has("what") ? new Spec(str(q, "what")) : null, new Spec(q.has("with") ? str(q, "with") : "minecraft:flint"),
+            q.has("near") ? doubles(q, "near", 3) : null, Math.max(2, Math.min(64, num(q, "radius", 16).intValue())), Math.max(0, num(q, "below", 0).intValue())), 1200));
         route("/smelt", q -> {
             Spec what = q.has("what") ? new Spec(str(q, "what")) : null;
             int n = Math.max(1, num(q, "count", 2304).intValue()), radius = Math.max(2, Math.min(48, num(q, "radius", 16).intValue()));
@@ -286,6 +288,8 @@ final class Control {
         });
         route("/use", q -> {
             if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
+            // ('on' a place is 'at' it.)
+            if (q.has("on") && q.get("on").isJsonArray() && !q.has("at")) q.add("at", q.remove("on"));
             if (q.has("on")) {
                 // The nearest blocks of a kind, each used once (buckets filled at water).
                 String with = q.has("with") ? str(q, "with") : null;

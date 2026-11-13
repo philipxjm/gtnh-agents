@@ -13,8 +13,9 @@ import net.minecraftforge.oredict.OreDictionary;
 /**
  * What a planner means by a kind of thing, as it writes it: "minecraft:log" (any kind of it), "minecraft:log@1" (one
  * kind: the item's damage, a block's kind), "ore:logWood" (whatever the ore dictionary files under the name; * stands
- * for any run of letters), "~copper ore" (whatever is called so, in part, whatever the case), and several of these
- * with | between for any of them. Items and blocks are matched by the same words: a block is the item it would be in
+ * for any run of letters), "~copper ore" (whatever is called so, in part, whatever the case), "any:food" (whatever can
+ * be eaten; "any:fuel", whatever a furnace burns; "any:tool", whatever wears with use), and several of these with |
+ * between for any of them. Items and blocks are matched by the same words: a block is the item it would be in
  * a hand.
  */
 final class Spec {
@@ -24,6 +25,8 @@ final class Spec {
         String id;
         int meta = -1;
         Pattern ore, label;
+        /** A thing by what it is for: "food", "fuel", "tool". */
+        String use;
     }
 
     final String words;
@@ -38,7 +41,10 @@ final class Spec {
             if (w.isEmpty()) continue;
             One o = new One();
             if (w.startsWith("ore:")) o.ore = glob(w.substring(4), false);
-            else if (w.startsWith("~")) o.label = Pattern.compile(Pattern.quote(w.substring(1).trim()), Pattern.CASE_INSENSITIVE);
+            else if (w.startsWith("any:")) {
+                o.use = w.substring(4).trim();
+                if (!o.use.equals("food") && !o.use.equals("fuel") && !o.use.equals("tool")) throw new IllegalArgumentException("\"" + w + "\": any:food, any:fuel or any:tool");
+            } else if (w.startsWith("~")) o.label = Pattern.compile(Pattern.quote(w.substring(1).trim()), Pattern.CASE_INSENSITIVE);
             else {
                 int at = w.lastIndexOf('@');
                 o.id = at < 0 ? w : w.substring(0, at);
@@ -67,7 +73,9 @@ final class Spec {
         String id = null, label = null;
         int[] ores = null;
         for (One o : any) {
-            if (o.id != null) {
+            if (o.use != null) {
+                if (used(o.use, st)) return true;
+            } else if (o.id != null) {
                 if (id == null) id = String.valueOf(Item.itemRegistry.getNameForObject(st.getItem()));
                 if (o.id.equals(id) && (o.meta < 0 || o.meta == st.getItemDamage())) return true;
             } else if (o.ore != null) {
@@ -104,11 +112,23 @@ final class Spec {
                 made = true;
             }
             if (st == null) continue;
-            if (o.ore != null) {
+            if (o.use != null) {
+                if (used(o.use, st)) return true;
+            } else if (o.ore != null) {
                 for (int i : OreDictionary.getOreIDs(st)) if (o.ore.matcher(OreDictionary.getOreName(i)).matches()) return true;
             } else if (o.label.matcher(label(st)).find()) return true;
         }
         return false;
+    }
+
+    private static boolean used(String use, ItemStack st) {
+        try {
+            if (use.equals("food")) return st.getItem() instanceof net.minecraft.item.ItemFood;
+            if (use.equals("fuel")) return net.minecraft.tileentity.TileEntityFurnace.getItemBurnTime(st) > 0;
+            return st.getMaxStackSize() == 1 && (st.getItem().isDamageable() || st.hasTagCompound() && st.getTagCompound().hasKey("InfiTool"));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Whether a block's kind (its meta in the world) is all there is to know of it for these words. */
