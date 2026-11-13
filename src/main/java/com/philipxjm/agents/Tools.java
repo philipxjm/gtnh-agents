@@ -134,6 +134,27 @@ final class Tools {
             "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
+        tool("recipes", "What the server's recipe book says makes a thing: the crafting recipes (each cell of the grid and what it takes; \"table\" when it needs a "
+            + "crafting table's 3x3) and what a furnace makes it of. The pack's own recipes, as they stand: look here before assuming a vanilla one.", "what:string!:the "
+                + "kind of item, as for 'find'",
+            "limit:integer:how many to list (8 unless given)");
+        tool("craft", "Make a number of a thing by the crafting grid from what the agent carries: the way is worked out from the server's recipes, through the things "
+            + "between (logs to planks to sticks to the pickaxe), and laid out by hand in the agent's own grid or at a crafting table (one near, one carried and put "
+            + "down, or one made first; one put down is taken up again). Tools a recipe uses (a hammer, a mortar) must be carried. ok false says what is missing.",
+            NAME, "what:string!:the kind of item, as for 'find'", "count:integer:how many (1 unless given)",
+            "using:string:something the recipe must take, to choose between two ways (planks by the saw)", WAIT);
+        tool("tend", "One visit to a block with a window (a chest, a furnace, a machine, a table of parts): the agent goes to it, opens it, takes things out, puts "
+            + "carried things in, and says what it then holds (\"holds\": its own slots by number). 'take' and 'put' are lists; each entry a kind in words (as for "
+            + "'find'; put: all carried of it, wherever the window sends it; take: all of it there), a slot's number (take: all in that slot), \"all\" (take: "
+            + "everything), or {\"what\", \"count\", \"slot\"} to say how many and into or out of which slot. With neither, just a look inside. A furnace's "
+            + "slots: 0 what is smelted, 1 fuel, 2 what is made.", NAME, "at:xyz!:[x, y, z] of the block", "take:array:what to take out",
+            "put:array:what to put in", "keep:boolean:leave the window open after (for 'click')", WAIT);
+        tool("smelt", "Smelt what is carried in the furnaces standing near: shared out between those free for it, each given the fuel its share takes (10 s an "
+            + "item), and what any furnace has done taken out on the way. With 'stay' the agent waits by them and brings the lot out; without, they are left "
+            + "burning (\"burning\"), and a later 'smelt' with no 'what' fetches what all the furnaces near have made.", NAME,
+            "what:string:the kind of item to smelt, as for 'find' (none: only fetch what is done)", "count:integer:how many (all carried unless given)",
+            "fuel:string:the kind of item to burn (minecraft:coal, which is charcoal too, unless given)", "stay:boolean:wait for it and bring it out",
+            "radius:integer:how far to look for furnaces (16 unless given)", "ticks:integer:give up waiting after this many ticks (14400 unless given)", WAIT);
         tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
             + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
             "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "

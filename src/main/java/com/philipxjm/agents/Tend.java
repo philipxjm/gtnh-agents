@@ -1,0 +1,86 @@
+package com.philipxjm.agents;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.inventory.Container;
+import net.minecraft.inventory.Slot;
+import net.minecraft.item.ItemStack;
+
+/**
+ * One visit to a block with a window (a chest, a furnace, a machine, a table of parts): gone to and opened, things
+ * taken out of it, things carried put into it, and what it then holds told. Slots by number for a window with places
+ * that mean something (a furnace's fuel); by kind alone where the window sorts for itself (a chest).
+ */
+final class Tend extends Skill {
+
+    static final int ALL = Integer.MAX_VALUE;
+
+    /** A thing to move: of a kind (null: whatever is there), so many, from or to a slot of the window (-1: any). */
+    static final class Move {
+
+        final Spec what;
+        final int count, slot;
+
+        Move(Spec what, int count, int slot) {
+            this.what = what;
+            this.count = count;
+            this.slot = slot;
+        }
+    }
+
+    private final int x, y, z;
+    private final List<Move> takes, puts;
+    private final boolean keep;
+
+    Tend(int x, int y, int z, List<Move> takes, List<Move> puts, boolean keep) {
+        super("tend");
+        this.x = x;
+        this.y = y;
+        this.z = z;
+        this.takes = takes;
+        this.puts = puts;
+        this.keep = keep;
+    }
+
+    @Override
+    Map<String, Object> run() {
+        Map<String, Integer> before = Inv.totals(p());
+        say("going to the " + Agent.blockName(w().getBlock(x, y, z)) + " at " + x + " " + y + " " + z);
+        open(x, y, z);
+        List<String> notes = new ArrayList<>();
+        for (Move t : takes) {
+            int got = take(t.what, t.count, t.slot);
+            if (t.count != ALL && got < t.count) notes.add("took " + got + " of " + t.count + " " + (t.what == null ? "from slot " + t.slot : t.what));
+        }
+        for (Move m : puts) {
+            int put = put(m.what, m.count, m.slot);
+            if (put < (m.count == ALL ? 1 : m.count)) notes.add("put " + put + (m.count == ALL ? "" : " of " + m.count) + " " + m.what + (m.slot < 0 ? "" : " into slot " + m.slot));
+        }
+        pause(2);
+        Map<String, Integer> now = Inv.totals(p());
+        Map<String, Object> m = Agent.yes();
+        m.put("took", Inv.gained(before, now));
+        m.put("put", Inv.gained(now, before));
+        m.put("holds", theirs());
+        if (!notes.isEmpty()) m.put("short", notes);
+        if (!keep) shut();
+        return m;
+    }
+
+    /** What the opened thing holds: its own slots that are not empty. */
+    List<Object> theirs() {
+        List<Object> out = new ArrayList<>();
+        Container c = win();
+        for (int i = 0; i < c.inventorySlots.size(); i++) {
+            Slot s = (Slot) c.inventorySlots.get(i);
+            ItemStack st = s.getStack();
+            if (st == null || a.mine(s) != null) continue;
+            Map<String, Object> e = Agent.stack(st);
+            e.put("slot", i);
+            out.add(e);
+        }
+        return out;
+    }
+}

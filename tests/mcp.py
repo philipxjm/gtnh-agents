@@ -79,7 +79,7 @@ def t_hello():
 def t_tools():
     tools = rpc('tools/list')['result']['tools']
     names = [t['name'] for t in tools]
-    want = 'agents spawn despawn state block entities goto walk hold dig find equip break collect place gather use look select click close attack interact drop wake chat respawn stop wait'.split()
+    want = 'agents spawn despawn state block entities goto walk hold dig find equip break collect place gather recipes craft tend smelt use look select click close attack interact drop wake chat respawn stop wait'.split()
     assert sorted(names) == sorted(want), sorted(set(names) ^ set(want))
     for t in tools:
         s = t['inputSchema']

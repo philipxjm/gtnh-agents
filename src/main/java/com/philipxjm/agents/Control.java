@@ -176,6 +176,44 @@ final class Control {
             int n = Math.max(1, num(q, "count", 1).intValue()), radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
             return skill(q, new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000)), 12000);
         });
+        route("/recipes", q -> now(() -> {
+            Spec what = new Spec(str(q, "what"));
+            int limit = Math.max(1, Math.min(40, num(q, "limit", 8).intValue()));
+            List<Recipes.Entry> made = Recipes.making(what);
+            Map<String, Object> m = Agent.yes();
+            m.put("count", made.size());
+            List<Object> list = new ArrayList<>();
+            for (Recipes.Entry e : made) {
+                if (list.size() >= limit) break;
+                list.add(e.json());
+            }
+            m.put("crafting", list);
+            List<Object> smelt = new ArrayList<>();
+            for (net.minecraft.item.ItemStack[] io : Recipes.smelting(what)) {
+                if (smelt.size() >= limit) break;
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("makes", Agent.stack(io[1]));
+                one.put("of", Recipes.name(io[0]));
+                smelt.add(one);
+            }
+            if (!smelt.isEmpty()) m.put("furnace", smelt);
+            return m;
+        }));
+        route("/craft", q -> {
+            Spec what = new Spec(str(q, "what"));
+            int n = Math.max(1, Math.min(2304, num(q, "count", 1).intValue()));
+            return skill(q, new Craft(what, n, q.has("using") ? new Spec(str(q, "using")) : null), 2400);
+        });
+        route("/tend", q -> {
+            int[] at = ints(q, "at", 3);
+            return skill(q, new Tend(at[0], at[1], at[2], moves(q, "take", true), moves(q, "put", false), flag(q, "keep")), 1200);
+        });
+        route("/smelt", q -> {
+            Spec what = q.has("what") ? new Spec(str(q, "what")) : null;
+            int n = Math.max(1, num(q, "count", 2304).intValue()), radius = Math.max(2, Math.min(48, num(q, "radius", 16).intValue()));
+            Spec fuel = new Spec(q.has("fuel") ? str(q, "fuel") : "minecraft:coal");
+            return skill(q, new Smelt(what, n, fuel, radius, flag(q, "stay"), span(q, 14400)), 14400);
+        });
         route("/use", q -> {
             if (!q.has("at")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
             // A right click on a block: over at once.
@@ -486,6 +524,38 @@ final class Control {
                 .entrySet()) q.add(e.getKey(), e.getValue());
         }
         return q;
+    }
+
+    /**
+     * The things to take or put, as an order lists them: each a slot's number, a kind in words, or
+     * {"what", "count", "slot"} with any of the three.
+     */
+    private static List<Tend.Move> moves(JsonObject q, String key, boolean taking) {
+        List<Tend.Move> out = new ArrayList<>();
+        if (!q.has(key)) return out;
+        JsonElement el = q.get(key);
+        com.google.gson.JsonArray arr;
+        if (el.isJsonArray()) arr = el.getAsJsonArray();
+        else {
+            arr = new com.google.gson.JsonArray();
+            arr.add(el);
+        }
+        for (JsonElement e : arr) {
+            if (e.isJsonObject()) {
+                JsonObject o = e.getAsJsonObject();
+                Spec what = o.has("what") ? new Spec(o.get("what").getAsString()) : null;
+                int slot = o.has("slot") ? o.get("slot").getAsInt() : -1;
+                if (what == null && (!taking || slot < 0)) throw new IllegalArgumentException("'" + key + "': each needs a 'what'" + (taking ? " or a 'slot'" : ""));
+                out.add(new Tend.Move(what, o.has("count") ? Math.max(1, o.get("count").getAsInt()) : Tend.ALL, slot));
+            } else if (e.getAsJsonPrimitive().isNumber()) {
+                if (!taking) throw new IllegalArgumentException("'put': each needs a 'what'");
+                out.add(new Tend.Move(null, Tend.ALL, e.getAsInt()));
+            } else {
+                String w = e.getAsString();
+                out.add(new Tend.Move("all".equals(w) && taking ? null : new Spec(w), Tend.ALL, -1));
+            }
+        }
+        return out;
     }
 
     private static String str(JsonObject q, String key) {

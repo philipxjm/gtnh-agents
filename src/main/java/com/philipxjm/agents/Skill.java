@@ -9,6 +9,8 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockFalling;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
+import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.MovingObjectPosition;
@@ -374,5 +376,219 @@ abstract class Skill extends Routine {
 
     private boolean inCell(int x, int y, int z) {
         return p().boundingBox.intersectsWith(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));
+    }
+
+    // ---------------------------------------------------------------------------------------------- windows
+
+    /** Clicks a tick: a hand is quick in a window, but not all at once. */
+    private static final int CLICKS = 6;
+    private int clicks;
+
+    protected final Container win() {
+        return p().openContainer;
+    }
+
+    protected final boolean ownWindow() {
+        return p().openContainer == p().inventoryContainer;
+    }
+
+    /** What lies in a slot of the open window. */
+    protected final ItemStack in(int slot) {
+        return ((Slot) win().inventorySlots.get(slot)).getStack();
+    }
+
+    protected final void click(int slot, int button, int mode) {
+        Packets.click(a.handler, slot, button, mode, a.nextAction());
+        if (++clicks % CLICKS == 0) pause();
+    }
+
+    /** The open window's slot that shows a slot of the agent's own inventory (0 to 35), or -1. */
+    protected final int own(int mine) {
+        Container c = win();
+        for (int i = 0; i < c.inventorySlots.size(); i++) {
+            Integer m = a.mine((Slot) c.inventorySlots.get(i));
+            if (m != null && m == mine) return i;
+        }
+        return -1;
+    }
+
+    /** The open window's slots that are the agent's own inventory's, in the inventory's order (the hotbar first). */
+    protected final int[] owns() {
+        int[] out = new int[36];
+        java.util.Arrays.fill(out, -1);
+        Container c = win();
+        for (int i = 0; i < c.inventorySlots.size(); i++) {
+            Integer m = a.mine((Slot) c.inventorySlots.get(i));
+            if (m != null && m >= 0 && m < 36 && out[m] < 0) out[m] = i;
+        }
+        return out;
+    }
+
+    /** Put down what the mouse holds: into the agent's own inventory, or failing that on the ground. */
+    protected final void emptyCursor() {
+        ItemStack held = p().inventory.getItemStack();
+        if (held == null) return;
+        int[] own = owns();
+        for (int pass = 0; pass < 2 && p().inventory.getItemStack() != null; pass++) for (int i = 0; i < 36 && p().inventory.getItemStack() != null; i++) {
+            if (own[i] < 0) continue;
+            ItemStack st = in(own[i]);
+            held = p().inventory.getItemStack();
+            if (pass == 0 ? st != null && st.isItemEqual(held) && ItemStack.areItemStackTagsEqual(st, held) && st.stackSize < st.getMaxStackSize() : st == null) click(own[i], 0, 0);
+        }
+        if (p().inventory.getItemStack() != null) click(-999, 0, 0);
+    }
+
+    /**
+     * Move a number of a slot's stack to another slot of the open window (empty, or holding the same) by hand: the
+     * stack taken up, put down whole or one at a time, and the rest put back. The number moved.
+     */
+    protected final int move(int from, int to, int n) {
+        emptyCursor();
+        ItemStack src = in(from);
+        if (src == null || n <= 0) return 0;
+        int have = src.stackSize;
+        ItemStack dst = in(to);
+        int before = dst == null ? 0 : dst.stackSize;
+        click(from, 0, 0);
+        if (n >= have) click(to, 0, 0);
+        else {
+            for (int i = 0; i < n; i++) click(to, 1, 0);
+        }
+        if (p().inventory.getItemStack() != null) click(from, 0, 0);
+        emptyCursor();
+        dst = in(to);
+        return (dst == null ? 0 : dst.stackSize) - before;
+    }
+
+    /** A hand that does nothing to what it clicks: an empty one if there is one in the hotbar. */
+    protected final void freeHand() {
+        EntityPlayerMP p = p();
+        if (p.inventory.getCurrentItem() == null) return;
+        for (int i = 0; i < 9; i++) if (p.inventory.mainInventory[i] == null) {
+            Packets.held(a.handler, i);
+            return;
+        }
+        // None empty: something that is no tool and holds nothing.
+        for (int i = 0; i < 9; i++) {
+            ItemStack st = p.inventory.mainInventory[i];
+            if (st.getMaxStackSize() > 1 && !st.getItem().hasContainerItem(st)) {
+                Packets.held(a.handler, i);
+                return;
+            }
+        }
+    }
+
+    /** Open what a block opens (a chest, a table, a machine): gone to, and clicked with a hand that does nothing else. */
+    protected final void open(int x, int y, int z) {
+        World w = w();
+        String id = Agent.blockName(w.getBlock(x, y, z));
+        shut();
+        Map<String, Object> r = reach(x, y, z, 1200, 12000);
+        if (!ok(r)) throw new Failed(r);
+        freeHand();
+        MovingObjectPosition hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), -1, null);
+        if (hit == null) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is not in sight");
+        a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+        pause(2);
+        Packets.place(a.handler, x, y, z, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+        Packets.swing(a.handler);
+        pause();
+        if (ownWindow()) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " opened nothing");
+    }
+
+    /** Whether a slot of the open window is the opened thing's (not one of the agent's own). */
+    protected final boolean theirs(int slot) {
+        return a.mine((Slot) win().inventorySlots.get(slot)) == null;
+    }
+
+    private int carriedOf(ItemStack kind) {
+        int n = 0;
+        for (ItemStack st : p().inventory.mainInventory) if (st != null && st.isItemEqual(kind) && ItemStack.areItemStackTagsEqual(st, kind)) n += st.stackSize;
+        return n;
+    }
+
+    /** An empty slot of the agent's own, as the open window numbers it; or -1. */
+    protected final int freeOwn() {
+        int[] own = owns();
+        for (int i = 35; i >= 0; i--) if (own[i] >= 0 && in(own[i]) == null) return own[i];
+        return -1;
+    }
+
+    /**
+     * Take out of the open window: from one of its slots, or from all of them that hold the kind; so many (or all
+     * there is). The number that came into the agent's inventory.
+     */
+    protected final int take(Spec what, int count, int slot) {
+        Container c = win();
+        int got = 0;
+        for (int i = slot < 0 ? 0 : slot; i < (slot < 0 ? c.inventorySlots.size() : slot + 1) && got < count; i++) {
+            if (i >= c.inventorySlots.size() || !theirs(i)) continue;
+            ItemStack st = in(i);
+            if (st == null || (what != null && !what.matches(st))) continue;
+            ItemStack kind = st.copy();
+            int had = carriedOf(kind), want = Math.min(count - got, st.stackSize);
+            if (want >= st.stackSize) {
+                // The whole of it: a shift click, and by hand if the window does not know that.
+                click(i, 0, 1);
+                if (carriedOf(kind) == had && in(i) != null) {
+                    int to = freeOwn();
+                    if (to >= 0) move(i, to, in(i).stackSize);
+                }
+            } else {
+                int to = freeOwn();
+                if (to < 0) break;
+                move(i, to, want);
+            }
+            int came = carriedOf(kind) - had;
+            if (came <= 0) {
+                if (Inv.freeSlots(p()) == 0) break;
+                continue;
+            }
+            got += came;
+        }
+        return got;
+    }
+
+    /**
+     * Put what is carried into the open window: into one slot of it, or wherever the window puts a thing shift
+     * clicked (a chest's first room, a furnace's right slot); so many (or all carried). The number that left the
+     * agent's inventory.
+     */
+    protected final int put(Spec what, int count, int slot) {
+        int put = 0;
+        int[] own = owns();
+        for (int s = 0; s < 36 && put < count; s++) {
+            if (own[s] < 0) continue;
+            ItemStack st = in(own[s]);
+            if (st == null || !what.matches(st)) continue;
+            ItemStack kind = st.copy();
+            int had = carriedOf(kind), want = Math.min(count - put, st.stackSize);
+            if (slot >= 0) move(own[s], slot, want);
+            else if (want >= st.stackSize) click(own[s], 0, 1);
+            else {
+                // A part of a stack: split off to an empty slot, and that sent.
+                int to = freeOwn();
+                if (to < 0) break;
+                if (move(own[s], to, want) > 0) click(to, 0, 1);
+            }
+            int went = had - carriedOf(kind);
+            if (went <= 0) {
+                // (No room for this kind where it was to go; another kind may still fit.)
+                if (slot >= 0) {
+                    ItemStack there = in(slot);
+                    if (there != null && there.stackSize >= there.getMaxStackSize()) break;
+                }
+                continue;
+            }
+            put += went;
+        }
+        return put;
+    }
+
+    protected final void shut() {
+        if (!ownWindow()) {
+            emptyCursor();
+            Packets.closeWindow(a.handler);
+        }
     }
 }

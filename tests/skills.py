@@ -114,5 +114,65 @@ def t_place():
     return f"dirt put down on the floor and on itself from across the square; in mid air refused ({c['error'][:50]}), and where a block is"
 
 
+@check('recipes')
+def t_recipes():
+    r = agent('recipes', what='minecraft:crafting_table')
+    st = agent('recipes', what='minecraft:stone', limit=2)
+    one = r['crafting'][0]
+    assert r['ok'] and one['makes']['id'] == 'minecraft:crafting_table' and any(c and 'flint' in c for c in one['takes']), r
+    assert st['furnace'] and 'cobblestone' in st['furnace'][0]['of'].lower(), st
+    return f"the crafting table as this pack makes it: {[c for c in one['takes'] if c]}; stone, of a furnace: {st['furnace'][0]['of']}"
+
+
+@check('craft')
+def t_craft():
+    clear()
+    give('minecraft:log', 5)
+    give('minecraft:flint', 2)
+    t0 = time.time()
+    c = agent('craft', what='minecraft:wooden_pickaxe')
+    s = state()
+    assert c['ok'] and count(s, 'minecraft:wooden_pickaxe') == 1 and count(s, 'minecraft:crafting_table') == 1 and count(s, 'minecraft:log') == 0, (c, s['inventory'])
+    assert s['window']['own'] and not agent('find', what='minecraft:crafting_table', radius=12)['count'], s['window']
+    many = agent('craft', what='minecraft:stick', count=6)
+    none = agent('craft', what='minecraft:furnace')
+    odd = agent('craft', what='minecraft:stone')
+    assert not many['ok'] and not none['ok'] and 'missing' in none['error'] and 'obble' in none['error'] and not odd['ok'] and 'no crafting recipe' in odd['error'], (many, none, odd)
+    return f"a wooden pickaxe of 5 logs and 2 flint by one order in {time.time() - t0:.0f} s ({c['steps']}), the table put down and taken up; a furnace refused: {none['error'][:110]}"
+
+
+@check('tend')
+def t_tend():
+    clear()
+    build([blk(210, 4, -1170, 'minecraft:chest')])
+    give('minecraft:dirt', 40)
+    give('minecraft:stick', 5)
+    a = agent('tend', at=[210, 4, -1170], put=['minecraft:dirt', {'what': 'minecraft:stick', 'count': 2}])
+    s = state()
+    assert a['ok'] and count(s, 'minecraft:dirt') == 0 and count(s, 'minecraft:stick') == 3 and sum(i['count'] for i in a['holds']) == 42, (a, s['inventory'])
+    b = agent('tend', at=[210, 4, -1170], take=[{'what': 'minecraft:dirt', 'count': 7}])
+    s = state()
+    assert b['ok'] and count(s, 'minecraft:dirt') == 7 and s['window']['own'], (b, s['inventory'])
+    c = agent('tend', at=[210, 4, -1170], take='all')
+    s = state()
+    assert c['ok'] and count(s, 'minecraft:dirt') == 40 and count(s, 'minecraft:stick') == 5 and not c['holds'], (c, s['inventory'])
+    return "a chest across the square: 40 dirt and 2 of 5 sticks put in by one order, 7 dirt taken by the next, all by a third"
+
+
+@check('smelt')
+def t_smelt():
+    clear()
+    build([blk(210, 4, -1170, 'minecraft:furnace'), blk(205, 4, -1176, 'minecraft:furnace')])
+    give('minecraft:cobblestone', 8)
+    none = agent('smelt', what='minecraft:cobblestone', stay=True)
+    give('minecraft:coal', 2)
+    t0 = time.time()
+    m = agent('smelt', what='minecraft:cobblestone', stay=True)
+    s = state()
+    assert not none['ok'] and 'fuel' in none['error'], none
+    assert m['ok'] and count(s, 'minecraft:stone') == 8 and count(s, 'minecraft:cobblestone') == 0, (m, s['inventory'])
+    return f"8 cobblestone shared between 2 furnaces with the coal for it and brought out as stone in {time.time() - t0:.0f} s; with no fuel refused"
+
+
 if __name__ == '__main__':
     spike.main()

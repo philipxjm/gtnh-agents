@@ -1,0 +1,481 @@
+package com.philipxjm.agents;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.CraftingManager;
+import net.minecraft.item.crafting.FurnaceRecipes;
+import net.minecraft.item.crafting.IRecipe;
+import net.minecraft.item.crafting.ShapedRecipes;
+import net.minecraft.item.crafting.ShapelessRecipes;
+import net.minecraftforge.oredict.OreDictionary;
+import net.minecraftforge.oredict.ShapedOreRecipe;
+import net.minecraftforge.oredict.ShapelessOreRecipe;
+
+import cpw.mods.fml.relauncher.ReflectionHelper;
+
+/**
+ * What the server's own recipe book says: the crafting recipes as grids of what each cell takes, read from the game's
+ * list as it stands (so a pack's changes are in it and nothing is written down here), and a solver that says how a
+ * thing is made from what is carried, through the things between, or what is missing.
+ */
+final class Recipes {
+
+    static final int ANY = OreDictionary.WILDCARD_VALUE;
+    /** How many recipes deep a thing is made through things between. */
+    static final int DEPTH = 4;
+
+    private Recipes() {}
+
+    /** One recipe: what comes out, and what each cell of its grid takes (null, a stack, or a list of stacks). */
+    static final class Entry {
+
+        IRecipe recipe;
+        ItemStack out;
+        /** The grid's width and height; 0 for a recipe that takes its things in any places. */
+        int w, h;
+        Object[] in;
+
+        int cells() {
+            int n = 0;
+            for (Object o : in) if (o != null) n++;
+            return n;
+        }
+
+        /** Whether it can be laid out in a grid so many cells a side. */
+        boolean fits(int grid) {
+            if (w == 0) return cells() <= grid * grid;
+            // (A recipe written three wide with its right and bottom empty lies as well in the corner of a small grid.)
+            for (int i = 0; i < in.length; i++) if (in[i] != null && (i % w >= grid || i / w >= grid)) return false;
+            return true;
+        }
+
+        /** The cells that are used up, for each thing made: what a recipe costs, to choose between two. */
+        double cost() {
+            int n = 0;
+            for (Object o : in) if (o != null && !tool(first(o))) n++;
+            return (n + 0.01D * cells()) / Math.max(1, out.stackSize);
+        }
+
+        Map<String, Object> json() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("makes", Agent.stack(out));
+            m.put("grid", w > 0 ? w + "x" + h : "any places");
+            if (tool(out)) m.put("tool", true);
+            List<Object> cells = new ArrayList<>();
+            for (Object o : in) cells.add(o == null ? null : name(o));
+            m.put("takes", cells);
+            if (!fits(2)) m.put("table", true);
+            return m;
+        }
+    }
+
+    private static List<Entry> all;
+    private static Map<Item, List<Entry>> byItem;
+    private static Map<Object, String> oreNames;
+    private static int unread;
+
+    private static synchronized void index() {
+        if (all != null) return;
+        List<Entry> list = new ArrayList<>();
+        Map<Item, List<Entry>> by = new HashMap<>();
+        for (Object o : CraftingManager.getInstance()
+            .getRecipeList()) {
+            Entry e = null;
+            try {
+                e = read((IRecipe) o);
+            } catch (RuntimeException x) {
+                // A recipe of a kind not known here.
+            }
+            if (e == null) {
+                unread++;
+                continue;
+            }
+            list.add(e);
+            by.computeIfAbsent(e.out.getItem(), k -> new ArrayList<>())
+                .add(e);
+        }
+        Map<Object, String> names = new IdentityHashMap<>();
+        for (String n : OreDictionary.getOreNames()) names.put(OreDictionary.getOres(n), n);
+        oreNames = names;
+        byItem = by;
+        all = list;
+        AgentLog.info("recipes: " + list.size() + " read, " + unread + " of kinds not known");
+    }
+
+    private static Entry read(IRecipe r) {
+        ItemStack out = r.getRecipeOutput();
+        if (out == null || out.getItem() == null) return null;
+        Entry e = new Entry();
+        e.recipe = r;
+        e.out = out;
+        if (r instanceof ShapedRecipes) {
+            ShapedRecipes s = (ShapedRecipes) r;
+            e.w = s.recipeWidth;
+            e.h = s.recipeHeight;
+            e.in = s.recipeItems.clone();
+        } else if (r instanceof ShapelessRecipes) {
+            e.in = ((ShapelessRecipes) r).recipeItems.toArray();
+        } else if (r instanceof ShapedOreRecipe) {
+            ShapedOreRecipe s = (ShapedOreRecipe) r;
+            e.in = s.getInput()
+                .clone();
+            e.w = ReflectionHelper.<Integer, ShapedOreRecipe>getPrivateValue(ShapedOreRecipe.class, s, "width");
+            e.h = ReflectionHelper.<Integer, ShapedOreRecipe>getPrivateValue(ShapedOreRecipe.class, s, "height");
+        } else if (r instanceof ShapelessOreRecipe) {
+            e.in = ((ShapelessOreRecipe) r).getInput()
+                .toArray();
+        } else return null;
+        if (e.w > 0 && e.in.length != e.w * e.h) return null;
+        if (e.cells() == 0) return null;
+        for (Object o : e.in) {
+            if (o == null) continue;
+            if (o instanceof ItemStack) {
+                if (((ItemStack) o).getItem() == null) return null;
+            } else if (o instanceof List) {
+                // (An ore name nothing is registered under: a recipe that cannot be made.)
+                if (((List<?>) o).isEmpty()) return null;
+            } else return null;
+        }
+        return e;
+    }
+
+    // ---------------------------------------------------------------------------------------------- reading them
+
+    /** The recipes that make what the words say, the cheapest first. */
+    static List<Entry> making(Spec want) {
+        index();
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : all) if (want.matches(e.out)) out.add(e);
+        out.sort((a, b) -> Double.compare(a.cost(), b.cost()));
+        return out;
+    }
+
+    /** The recipes that make a stack's kind (any kind of the item, for a stack that stands for all of them). */
+    static List<Entry> making(ItemStack pattern) {
+        index();
+        List<Entry> of = byItem.get(pattern.getItem());
+        if (of == null) return Collections.emptyList();
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : of) if (OreDictionary.itemMatches(pattern, e.out, false)) out.add(e);
+        out.sort((a, b) -> Double.compare(a.cost(), b.cost()));
+        return out;
+    }
+
+    /** What a furnace makes of a stack, or null. */
+    static ItemStack smelted(ItemStack in) {
+        return in == null ? null
+            : FurnaceRecipes.smelting()
+                .getSmeltingResult(in);
+    }
+
+    /** The furnace's recipes that make what the words say: each the stack that goes in and what comes out. */
+    static List<ItemStack[]> smelting(Spec want) {
+        List<ItemStack[]> out = new ArrayList<>();
+        for (Object o : FurnaceRecipes.smelting()
+            .getSmeltingList()
+            .entrySet()) {
+            Map.Entry<?, ?> e = (Map.Entry<?, ?>) o;
+            if (e.getKey() instanceof ItemStack && e.getValue() instanceof ItemStack && want.matches((ItemStack) e.getValue())) out.add(new ItemStack[] { (ItemStack) e.getKey(), (ItemStack) e.getValue() });
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<ItemStack> alternatives(Object ing) {
+        return ing instanceof ItemStack ? Collections.singletonList((ItemStack) ing) : (List<ItemStack>) ing;
+    }
+
+    static ItemStack first(Object ing) {
+        return alternatives(ing).get(0);
+    }
+
+    /** Whether a cell of a recipe takes a stack. */
+    static boolean takes(Object ing, ItemStack st) {
+        if (st == null) return false;
+        if (ing instanceof ItemStack) return OreDictionary.itemMatches((ItemStack) ing, st, false);
+        for (ItemStack alt : alternatives(ing)) if (OreDictionary.itemMatches(alt, st, false)) return true;
+        return false;
+    }
+
+    /** Whether a cell of a recipe takes something the words name. */
+    static boolean takes(Object ing, Spec spec) {
+        for (ItemStack alt : alternatives(ing)) {
+            if (spec.matches(alt)) return true;
+            if (alt.getItemDamage() == ANY && spec.matches(new ItemStack(alt.getItem(), 1, 0))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * A thing a recipe uses and gives back in its place (a hammer, a mortar): one to a slot, and left in the grid by
+     * the craft.
+     */
+    static boolean tool(ItemStack st) {
+        try {
+            Item it = st.getItem();
+            ItemStack one = st.getItemDamage() == ANY ? new ItemStack(it, 1, 0) : st;
+            return it.getItemStackLimit(one) == 1 && it.hasContainerItem(one) && !it.doesContainerItemLeaveCraftingGrid(one);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** What a cell takes, in words: a thing's name, or the name things of the kind go by. */
+    static String name(Object ing) {
+        index();
+        if (ing instanceof ItemStack) return name((ItemStack) ing);
+        String ore = oreNames.get(ing);
+        List<ItemStack> alts = alternatives(ing);
+        if (ore != null) return "ore:" + ore + " (" + name(alts.get(0)) + (alts.size() > 1 ? " or " + (alts.size() - 1) + " more" : "") + ")";
+        return name(alts.get(0)) + (alts.size() > 1 ? " or " + (alts.size() - 1) + " more" : "");
+    }
+
+    static String name(ItemStack st) {
+        boolean any = st.getItemDamage() == ANY;
+        ItemStack one = any ? new ItemStack(st.getItem(), 1, 0) : st;
+        String id = String.valueOf(Item.itemRegistry.getNameForObject(st.getItem()));
+        String label = Spec.label(one);
+        return (label.isEmpty() ? id : label) + " [" + id + (any ? "" : "@" + st.getItemDamage()) + "]";
+    }
+
+    // ---------------------------------------------------------------------------------------------- the solver
+
+    /** A recipe to be made a number of times over. */
+    static final class Step {
+
+        final Entry e;
+        final int crafts;
+
+        Step(Entry e, int crafts) {
+            this.e = e;
+            this.crafts = crafts;
+        }
+    }
+
+    /** How a thing is made from what is carried: the steps in order, or what is missing for the nearest way. */
+    static final class Plan {
+
+        final List<Step> steps = new ArrayList<>();
+        final Map<String, Integer> missing = new LinkedHashMap<>();
+        boolean ok;
+        /** Recipes there are for it at all, and those that fit the grid. */
+        int known, fitting;
+    }
+
+    /**
+     * Plan the making of n of what the words say from a list of stacks (not changed), in a grid so many cells a side;
+     * 'using' (or null) names something the recipe must take, to choose between two ways.
+     */
+    static Plan plan(List<ItemStack> have, Spec want, int n, Spec using, int grid) {
+        Plan plan = new Plan();
+        List<Entry> ways = new ArrayList<>();
+        for (Entry e : making(want)) {
+            plan.known++;
+            if (!e.fits(grid)) continue;
+            if (using != null) {
+                boolean with = false;
+                for (Object o : e.in) if (o != null && takes(o, using)) with = true;
+                if (!with) continue;
+            }
+            plan.fitting++;
+            ways.add(e);
+        }
+        Solver s = new Solver(grid, copy(have));
+        int least = Integer.MAX_VALUE;
+        // First what can be made of what is carried as it is; then through things made on the way.
+        for (int depth = 0; depth <= DEPTH; depth += DEPTH) for (Entry e : ways) {
+            s.sim = copy(have);
+            s.steps.clear();
+            Map<String, Integer> miss = new LinkedHashMap<>();
+            Set<Item> path = new HashSet<>();
+            path.add(e.out.getItem());
+            if (s.attempt(e, (n + e.out.stackSize - 1) / e.out.stackSize, depth, path, miss)) {
+                plan.steps.addAll(s.steps);
+                plan.ok = true;
+                return plan;
+            }
+            int total = 0;
+            for (int v : miss.values()) total += v;
+            if (total < least) {
+                least = total;
+                plan.missing.clear();
+                plan.missing.putAll(miss);
+            }
+        }
+        return plan;
+    }
+
+    static List<ItemStack> copy(List<ItemStack> from) {
+        List<ItemStack> out = new ArrayList<>(from.size());
+        for (ItemStack st : from) if (st != null) out.add(st.copy());
+        return out;
+    }
+
+    static List<ItemStack> carried(EntityPlayerMP p) {
+        List<ItemStack> out = new ArrayList<>();
+        for (ItemStack st : p.inventory.mainInventory) if (st != null && st.getItem() != null) out.add(st);
+        return out;
+    }
+
+    private static final class Solver {
+
+        final int grid;
+        int budget = 6000;
+        List<ItemStack> sim;
+        final List<Step> steps = new ArrayList<>();
+
+        /** The stock at the start, and what was found of whether a thing can be come by at all (counts aside). */
+        final List<ItemStack> first;
+        final Map<String, Boolean> can = new HashMap<>();
+
+        Solver(int grid, List<ItemStack> first) {
+            this.grid = grid;
+            this.first = first;
+        }
+
+        /**
+         * Whether what a cell asks is carried, or could be made through so many recipes from things carried, whatever
+         * the numbers: what cannot is not gone into again.
+         */
+        boolean can(Object ing, int depth) {
+            for (ItemStack st : first) if (takes(ing, st)) return true;
+            if (depth <= 0) return false;
+            int tried = 0;
+            for (ItemStack alt : alternatives(ing)) {
+                if (++tried > 12) break;
+                if (canMake(alt, depth)) return true;
+            }
+            return false;
+        }
+
+        boolean canMake(ItemStack alt, int depth) {
+            String key = Item.getIdFromItem(alt.getItem()) + "@" + alt.getItemDamage() + "/" + depth;
+            Boolean known = can.get(key);
+            if (known != null) return known;
+            // (Asked again on the way round a ring of recipes: not this way.)
+            can.put(key, false);
+            for (Entry e : making(alt)) {
+                if (!e.fits(grid)) continue;
+                boolean all = true;
+                for (Object ing : e.in) if (ing != null && !can(ing, depth - 1)) {
+                    all = false;
+                    break;
+                }
+                if (all) {
+                    can.put(key, true);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        boolean canAll(Entry e, int depth) {
+            for (Object ing : e.in) if (ing != null && !can(ing, depth)) return false;
+            return true;
+        }
+
+        /**
+         * Take up to n of what a cell asks from the stock: the number got. A tool serves any number and is not
+         * taken; what leaves something behind (a bucket of water its bucket) leaves it in the stock.
+         */
+        int take(Object ing, int n) {
+            int got = 0;
+            List<ItemStack> back = null;
+            for (int i = 0; i < sim.size() && got < n; i++) {
+                ItemStack st = sim.get(i);
+                if (st.stackSize <= 0 || !takes(ing, st)) continue;
+                if (tool(st)) return n;
+                int k = Math.min(st.stackSize, n - got);
+                Item it = st.getItem();
+                if (it.hasContainerItem(st)) {
+                    ItemStack c = null;
+                    try {
+                        c = it.getContainerItem(st);
+                    } catch (RuntimeException e) {
+                        // Nothing left behind, then.
+                    }
+                    if (c != null && c.getItem() != null) {
+                        c = c.copy();
+                        c.stackSize = k;
+                        if (back == null) back = new ArrayList<>();
+                        back.add(c);
+                    }
+                }
+                st.stackSize -= k;
+                got += k;
+            }
+            if (back != null) sim.addAll(back);
+            return got;
+        }
+
+        void add(ItemStack out, int times) {
+            ItemStack st = out.copy();
+            st.stackSize = out.stackSize * times;
+            if (st.getItemDamage() == ANY) st.setItemDamage(0);
+            sim.add(st);
+        }
+
+        /** Try a recipe so many times over on the stock: done (the stock changed, the steps written) or not (nothing changed). */
+        boolean attempt(Entry e, int crafts, int depth, Set<Item> path, Map<String, Integer> miss) {
+            if (--budget < 0) return false;
+            List<ItemStack> save = copy(sim);
+            int mark = steps.size();
+            boolean failed = false;
+            // What can be only one thing before what can be any of several.
+            for (int pass = 0; pass < 2; pass++) for (Object ing : e.in) {
+                if (ing == null || (ing instanceof ItemStack && ((ItemStack) ing).getItemDamage() != ANY) != (pass == 0)) continue;
+                int need = crafts - take(ing, crafts);
+                if (need > 0 && depth > 0 && can(ing, depth) && make(ing, need, depth - 1, path)) need -= take(ing, need);
+                if (need > 0) {
+                    miss.merge(name(ing), need, Integer::sum);
+                    failed = true;
+                }
+            }
+            if (failed) {
+                sim = save;
+                while (steps.size() > mark) steps.remove(steps.size() - 1);
+                return false;
+            }
+            add(e.out, crafts);
+            steps.add(new Step(e, crafts));
+            return true;
+        }
+
+        /** Make k of what a cell asks, by any recipe for any of the things it takes. */
+        boolean make(Object ing, int k, int depth, Set<Item> path) {
+            List<ItemStack> alts = alternatives(ing);
+            Map<String, Integer> scratch = new HashMap<>();
+            for (int d = 0; d <= depth; d += Math.max(1, depth)) {
+                int tried = 0;
+                for (ItemStack alt : alts) {
+                    if (path.contains(alt.getItem())) continue;
+                    // (Through things between, only the first few of a long list of kinds are tried.)
+                    if (d > 0 && ++tried > 8) break;
+                    for (Entry e : making(alt)) {
+                        if (!e.fits(grid) || !canAll(e, d)) continue;
+                        // A tool is made once; what is used up, as many times as it takes.
+                        int crafts = tool(e.out) ? 1 : (k + e.out.stackSize - 1) / e.out.stackSize;
+                        path.add(alt.getItem());
+                        boolean ok = attempt(e, crafts, d, path, scratch);
+                        path.remove(alt.getItem());
+                        if (ok) return true;
+                        if (budget < 0) return false;
+                    }
+                }
+                if (depth == 0) break;
+            }
+            return false;
+        }
+    }
+}
