@@ -107,10 +107,15 @@ final class Smelt extends Skill {
         List<int[]> all = furnaces();
         if (all.isEmpty()) throw new Failed("no furnace within " + radius + " blocks");
         int toLoad = 0;
+        // What this order's smelting makes: that, and what its own furnaces hold, is its to take out.
+        List<ItemStack> makes = new ArrayList<>();
         if (what != null) {
             if (Inv.count(p(), what) == 0) throw new Failed("carries no " + what);
             if (feed() == null) throw new Failed("a furnace makes nothing of " + what);
-            for (ItemStack st : p().inventory.mainInventory) if (st != null && what.matches(st) && Recipes.smelted(st) != null) toLoad += st.stackSize;
+            for (ItemStack st : p().inventory.mainInventory) if (st != null && what.matches(st) && Recipes.smelted(st) != null) {
+                toLoad += st.stackSize;
+                makes.add(Recipes.smelted(st));
+            }
             toLoad = Math.min(toLoad, n);
             // (What is named for the fire and carried, and does not burn: said outright, not as a want of fuel.)
             if (fuel != null && Inv.count(p(), fuel) > 0) {
@@ -137,7 +142,10 @@ final class Smelt extends Skill {
                 if (t == null) continue;
                 ItemStack in = t.getStackInSlot(0), out = t.getStackInSlot(2);
                 ItemStack kind = loaded < toLoad && !noFuel ? feed() : null;
-                if (out == null && !free(t, kind)) {
+                // (Another's work, done or doing, in a furnace this order never used: left to them.)
+                boolean take = out != null && (what == null || ours.contains(Burrow.key(f[0], f[1], f[2])));
+                for (ItemStack mk : makes) if (same(out, mk)) take = true;
+                if (!take && !free(t, kind)) {
                     if (in != null) lit.add(f);
                     continue;
                 }
@@ -148,7 +156,7 @@ final class Smelt extends Skill {
                     notes.add("the furnace at " + f[0] + " " + f[1] + " " + f[2] + ": " + e.answer.get("error"));
                     continue;
                 }
-                if (in(2) != null) take(null, Tend.ALL, 2);
+                if (take && in(2) != null) take(null, Tend.ALL, 2);
                 // Free for this: nothing in it, or the same going in and the same coming out.
                 if (free(t, kind)) {
                     // (The rest shared between the furnaces still to come that are free for it.)

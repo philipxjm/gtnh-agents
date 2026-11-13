@@ -27,16 +27,26 @@ final class Inv {
         return -1;
     }
 
+    private static boolean toldSize;
+
     static int freeSlots(EntityPlayerMP p) {
         int n = 0;
-        for (ItemStack st : p.inventory.mainInventory) if (st == null) n++;
+        ItemStack[] inv = p.inventory.mainInventory;
+        // (The 36 places a window shows: what a mod adds beyond them is no room a thing taken can go to.)
+        for (int i = 0; i < inv.length && i < 36; i++) if (inv[i] == null) n++;
+        if (inv.length != 36 && !toldSize) {
+            toldSize = true;
+            AgentLog.info("an inventory of " + inv.length + " places (36 are counted)");
+        }
         return n;
     }
 
     /** How many of a stack's kind the inventory still has room for. */
     static int room(EntityPlayerMP p, ItemStack kind) {
         int n = 0;
-        for (ItemStack st : p.inventory.mainInventory) {
+        ItemStack[] inv = p.inventory.mainInventory;
+        for (int i = 0; i < inv.length && i < 36; i++) {
+            ItemStack st = inv[i];
             if (st == null) n += kind.getMaxStackSize();
             else if (st.isItemEqual(kind) && ItemStack.areItemStackTagsEqual(st, kind)) n += Math.max(0, st.getMaxStackSize() - st.stackSize);
         }

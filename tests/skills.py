@@ -225,6 +225,82 @@ def t_bucket():
     return f"2 buckets filled at the nearest still water, one order: {r['at']}"
 
 
+@check('fullhands')
+def t_fullhands():
+    clear()
+    build([blk(210, 4, -1170, 'minecraft:chest')])
+    give('minecraft:dirt', 30)
+    give('minecraft:stick', 4)
+    put = agent('tend', at=[210, 4, -1170], put=[{'what': 'minecraft:dirt', 'count': 20}, 'minecraft:stick'])
+    for _ in range(35):
+        rcon(f'give {NAME} minecraft:wooden_pickaxe 1 0')
+    wait(10)
+    s = state()
+    assert put['ok'] and len(s['inventory']) == 36 and count(s, 'minecraft:dirt') == 10, (put, len(s['inventory']))
+    f = agent('fetch', what='minecraft:dirt', count=5)
+    none = agent('fetch', what='minecraft:stick', count=1)
+    s = state()
+    assert f['ok'] and count(s, 'minecraft:dirt') == 15 and len(s['inventory']) == 36, (f, s['inventory'])
+    assert not none['ok'] and 'no room' in none['error'] and count(s, 'minecraft:stick') == 0, none
+    return f"every place taken, 10 dirt among it: 5 more fetched onto that stack; a stick there is no place for: {none['error'][:60]}"
+
+
+@check('solver')
+def t_solver():
+    clear()
+    G = 'gregtech:gt.metaitem.01'
+    build([blk(210, 4, -1170, 'minecraft:crafting_table')])
+    give('minecraft:water_bucket', 1)
+    give('minecraft:water_bucket', 1)
+    give('minecraft:bucket', 1)
+    for meta, n in ((2823, 4), (2299, 2), (2939, 2), (2805, 2)):
+        give(G, n, meta)
+    c = agent('craft', what='dreamcraft:dreamcraft_Concrete_bucket', count=2)
+    s = state()
+    assert c['ok'] and c['made'] == 2 and count(s, 'minecraft:bucket') == 1 and count(s, 'minecraft:water_bucket') == 0, (c, s['inventory'])
+    rcon(f'clear {NAME}')
+    give(G, 8, 1805)
+    more = agent('craft', what=G + '@1805', count=12)
+    s = state()
+    assert not more['ok'] and 'missing' in more['error'] and count(s, G) == 8 and all(i['meta'] == 1805 for i in s['inventory'] if i['id'] == G), (more, s['inventory'])
+    return f"2 buckets of concrete of 2 water buckets and 1 empty (the water's bucket serves the next); more small piles are not made of the small piles carried: {more['error'][:90]}"
+
+
+@check('others')
+def t_others():
+    clear()
+    G = 'gregtech:gt.metaitem.01'
+    build([blk(210, 4, -1170, 'minecraft:furnace'), blk(205, 4, -1176, 'minecraft:furnace')])
+    give('minecraft:cobblestone', 2)
+    give('minecraft:coal', 2)
+    a = agent('smelt', what='minecraft:cobblestone')
+    give(G, 2, 2300)
+    wait(450)
+    b = agent('smelt', what=G + '@2300', stay=True)
+    s = state()
+    assert a['ok'] and b['ok'] and sum(i['count'] for i in s['inventory'] if i['meta'] == 11300) == 2 and count(s, 'minecraft:stone') == 0, (a, b, s['inventory'])
+    c = agent('smelt')
+    s = state()
+    assert c['ok'] and count(s, 'minecraft:stone') == 2, (c, s['inventory'])
+    return "2 cobblestone left in a furnace by one order; the next smelts its bronze dust in the other and leaves the stone lying; an order naming nothing brings out all there is"
+
+
+@check('sources')
+def t_sources():
+    clear()
+    # A trench in the ground: a source at its far end, what flows from it nearer the agent; and a source under a roof.
+    build([blk(x, 3, -1166, 'minecraft:air') for x in (211, 212, 213)] + [blk(214, 3, -1166, 'minecraft:flowing_water'), blk(208, 3, -1168, 'minecraft:water'), blk(208, 4, -1168, 'minecraft:glass')])
+    wait(100)
+    flows = agent('block', at=[212, 3, -1166])
+    give('minecraft:bucket', 2)
+    r = agent('use', on='minecraft:water|minecraft:flowing_water', times=2, radius=10, **{'with': 'minecraft:bucket'})
+    s = state()
+    build([blk(x, 3, -1166, 'minecraft:grass') for x in (211, 212, 213, 214)] + [blk(208, 3, -1168, 'minecraft:grass'), blk(208, 4, -1168, 'minecraft:air')])
+    assert 'water' in flows['id'] and flows['meta'] != 0, flows
+    assert r.get('times') == 1 and r['at'] == [[214, 3, -1166]] and count(s, 'minecraft:water_bucket') == 1 and count(s, 'minecraft:bucket') == 1, (r, s['inventory'])
+    return f"water flowing down a trench, and a source under glass: the one bucket filled is filled at the open source at the trench's end ({r.get('error') or r.get('note') or 'one of two'})"
+
+
 @check('facing')
 def t_facing():
     clear()
