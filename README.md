@@ -4,8 +4,10 @@ A server-side mod for GT New Horizons (Minecraft 1.7.10): helper agents that are
 account. An agent is a real `EntityPlayerMP` on a connection that leads nowhere. The server's own code moves it,
 feeds it, hurts it and checks what it does; mods see a player. A planner (Claude Code) gives the orders.
 
-Status: the body works, finds its way, and takes its orders from Claude Code over MCP (see `tests/`); the skills
-and the recipe solver are not written, so a planner still has to say each step.
+Status: the body works and finds its way; the skills (find, gather, break, place, craft by the server's recipes,
+tend, smelt, store, mend, eat) make whole errands of one order; a planner (Claude Code) says what is wanted and
+the mod sees to how. With it eight agents went from bare hands to a running Bricked Blast Furnace in a generated
+survival world (see "The Bricked Blast Furnace run").
 
 ## How it works
 
@@ -60,6 +62,29 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/wait {wait}` | the answer of what the agent is at, when it is over (or of what it did last) |
 | `/chat {text}` | say it (a leading `/` runs a command as the agent) |
 
+The skills: each a whole errand, the way to it found by the mod (the tool descriptions at `/mcp` say all each takes).
+
+| | |
+|---|---|
+| `/find {what, radius, exposed?, y?}` | where the blocks of a kind are, the nearest first |
+| `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
+| `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the best tool carried, the drops picked up, till there is enough |
+| `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up |
+| `/place {what, at, from?, side?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again |
+| `/equip {what}`, `/eat {what?}` | a carried thing brought to hand; eating till fed |
+| `/recipes {what}` | what the server's recipe book says makes a thing |
+| `/craft {what, count, using?}` | made from what is carried: the way worked out through the things between, laid out by hand in the grid or at a crafting table |
+| `/tend {at, take?, put?, then?}` | one visit to a chest, furnace, machine or table of parts: things taken out and put in by slot or by kind |
+| `/smelt {what, count?, fuel?, stay?}` | what is carried shared between the furnaces near, each with the fuel for its share |
+| `/use {at or on, with, times?}` | a carried thing used on a block, or on the nearest blocks of a kind (buckets filled at water sources, dusts washed in a cauldron) |
+| `/fetch`, `/stow`, `/store` | the chests about a place as a store: what the agents saw in them is remembered by all |
+| `/mend {what?, with?}` | worn Tinkers tools mended at a Tool Station near |
+| `/queue {orders:[…]}` | orders one after another as one task (`"anyway": true` to go on past one that fails) |
+| `/next {after, wait}` | wait for any agent's task to end: for a planner with several agents at long tasks |
+
+A kind is written `minecraft:log` (any sort), `minecraft:log@1`, `ore:logWood`, `~copper ore` (what is called so),
+`any:food`, `any:fuel`, or several with `|` between.
+
 ## What an agent being a player means
 
 - It counts for sleeping, mob spawning, chunk loading and the player list, and mobs hunt it.
@@ -75,9 +100,13 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 mod's machine need no names), `Pathfinder` searches places a body can stand, float or cling (A*, a few milliseconds
 of each tick, 40000 places at most; a search cut short by that or by chunks not loaded gives the part of the way
 found, and the rest is searched from its end), and `Navigate` walks it with a player's keys, opening doors by hand
-and searching again when the world is not as planned. Nothing is dug or placed on the way yet. An answer says how
-long it took (`ticks`), how much of that was search (`thought`), and, when there is no way, the nearest place a body
-gets to.
+and searching again when the world is not as planned. An answer says how long it took (`ticks`), how much of that
+was search (`thought`), and, when there is no way, the nearest place a body gets to.
+
+Where no way goes on foot, `Burrow` searches over whole cells whose steps may break what is in the way (a tunnel, a
+stair down to an ore, out of a hole into the open) or build a pillar under the feet of the dirt or cobblestone
+carried. It never breaks what holds something (a chest, a machine), nor what wants a better tool than is carried
+(an ore, a casing: broken so, it would be lost), nor glass, nor a block with lava against it.
 
 ## Building and testing
 
@@ -86,8 +115,31 @@ gets to.
     tests/spike.py           # the body: walk, dig, place, chest, craft, a GT machine, fall, eat, fight, sleep, die
     tests/path.py            # the way: walls, a one-wide lane, steps, slabs, drops, water, a ladder, doors, lava
     tests/terrain.py         # the way over real ground: round the compass and home (needs ./deploy.sh terrain)
+    tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
 
 The tests need the factory harness mod on the test server (it builds their props) and, for `seen.js`, the Mineflayer
 bot of `~/fun/gtnh-mineflayer`.
+
+## The Bricked Blast Furnace run
+
+The mod's proof: the Stone Age speedrun of `~/fun/gtnh-mineflayer` (`SPEEDRUN=bbf`: from nothing to a Bricked Blast
+Furnace) done again with this mod, Claude Code planning over the control port and eight agents (Ada to Hal) doing.
+On `~/fun/gtnh-minetest` (a generated world), 2026-11-12:
+
+- Survival, Peaceful, `keepInventory` on, hunger real and fed from the wild gardens. Nothing given, nothing built
+  for them, no protection: the harness only read machine states. One death (an agent suffocated in a wall).
+- Flint picks at a Tinkers Tool Station, iron and coal and copper and tin from veins found by `find`, a hammer and
+  the other GregTech tools, bronze by mortar and by hand, a Small Coal Boiler watered by bucket from a lake, a Steam
+  Alloy Smelter (red alloy for the pistons), a Steam Compressor, 216 fireclay dust pressed and fired to firebricks,
+  36 buckets of concrete, 36 firebrick casings, the furnace built 3 x 3 x 4 with the controller in its front.
+- The controller went in 3 h 39 min after the start by the clock (restarts of the server for fixes to the mod, and
+  the planner's own thinking, included), took iron and coal by an agent's hand, and made steel.
+- The old run took 115.6 min with 23 Mineflayer bots, a script written for that one
+  goal, and the harness keeping the bots alive. This one had no script: the planner's orders were of the kind
+  "gather 40 of this ore near there", "craft 6 of these", "smelt that", "place a casing here".
+
+What the run taught went into the mod as it went: sources only for a bucket, a solver that does not make a thing of
+itself and reuses a bucket given back, scaffolds for what cannot be reached from the ground, casings never broken to
+get by, furnaces shared between agents without one taking another's work.

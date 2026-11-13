@@ -131,7 +131,9 @@ final class Tools {
             + "'anyhow'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
         tool("collect", "Pick up the items lying round the agent: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
             "ticks:integer:give up after this many ticks (1200 unless given)", WAIT);
-        tool("place", "Put a carried block into a cell: the agent goes to where it can, and clicks a face of a neighbour of the cell (crouching, so nothing is opened).",
+        tool("place", "Put a carried block into a cell: the agent goes to where it can, and clicks a face of a neighbour of the cell (crouching, so nothing is opened). "
+            + "Where no face of it is in sight from the ground (the top course of a wall) it builds itself a scaffold of the dirt or cobblestone it carries, and "
+            + "takes that down again when the block is put.",
             NAME, "at:xyz!:[x, y, z] of the cell the block is to be in", "what:string!:the kind of block, as for 'find'",
             "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given",
             "from:xyz:[x, y, z] of a cell to stand in for it: what turns to face the one who puts it down (a GregTech machine, a furnace) then faces that way", WAIT);
@@ -203,7 +205,8 @@ final class Tools {
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
-                + "{\"on\": \"minecraft:water@0\", \"with\": \"minecraft:bucket\", \"times\": 4})",
+                + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, and what "
+                + "could not be used is told in \"failed\")",
             "radius:integer:with 'on': how far to look (32 unless given)",
             "release:integer:without 'at': let go after this many ticks (a bow)", WAIT);
         tool("look", "Turn the head: at a point, or to a yaw (0 south +z, 90 west -x, 180 north, -90 east) and pitch (90 down, -90 up).", NAME, "at:pos:[x, y, z]",
