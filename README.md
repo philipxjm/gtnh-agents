@@ -52,8 +52,9 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
   server stops come back when it starts).
 - `/tell {to, text, from, at}` puts an ask in the inbox from outside the game (another front end, a test);
   `/say {text, player}` says a line to players from the mod.
-- The session has only the agents' tools and its notes: no shell, no web, none of your own Claude Code settings,
-  hooks or MCP servers. `--budget` caps what one ask may cost; logs are under `brain/worlds/<server>/logs/`.
+- The session has only the agents' tools and its one notes file (the only file it may read or write): no shell,
+  no web, none of your own Claude Code settings, hooks or MCP servers. Whoever may ask in chat steers a planner on
+  your machine and spends your tokens: set `masters` on a server that is not yours alone. `--budget` caps what one ask may cost; logs are under `brain/worlds/<server>/logs/`.
 
 Without `agentd.py`: a Claude Code session with the MCP server added (below) can be asked to "watch the inbox
 and do what players ask" (the `inbox` tool waits for the next line), with `brain/PLAYBOOK.md` given it to read.

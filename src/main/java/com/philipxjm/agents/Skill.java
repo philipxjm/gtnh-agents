@@ -451,7 +451,9 @@ abstract class Skill extends Routine {
     }
 
     private Map<String, Object> into(Burrow.Step s, int ticks) {
-        return go(Pathfinder.near(s.x + 0.5D, (double) s.y, s.z + 0.5D, 0.6D), "the cell at " + s.x + " " + s.y + " " + s.z, ticks, 2000, false);
+        Navigate n = new Navigate(Pathfinder.near(s.x + 0.5D, (double) s.y, s.z + 0.5D, 0.6D), "the cell at " + s.x + " " + s.y + " " + s.z, Math.max(3D, s.drop + 0.5D), false, ticks);
+        n.nodes = 2000;
+        return sub(n);
     }
 
     protected final void land() {
@@ -487,6 +489,12 @@ abstract class Skill extends Routine {
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
             Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000);
+            // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
+            int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
+            if (!plan.found && deep > 3) {
+                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep);
+                if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
+            }
             if (plan.steps.isEmpty()) {
                 why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)";
                 break;

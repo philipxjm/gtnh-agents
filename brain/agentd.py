@@ -50,7 +50,7 @@ class Worker(threading.Thread):
         super().__init__(daemon=True, name=f'worker-{key}')
         self.d, self.key = daemon, key
         self.asks, self.cv = [], threading.Condition()
-        self.proc, self.current, self.interrupted = None, None, False
+        self.proc, self.current, self.interrupted, self.stopped = None, None, False, False
         self.agents = set() if key == '*' else {key}     # the agents this planner has given orders to
         self.logf = open(os.path.join(daemon.dir, 'logs', f"{'team' if key == '*' else key}.log"), 'a')
 
@@ -68,7 +68,10 @@ class Worker(threading.Thread):
         with self.cv:
             was = self.current
             self.asks.clear()
+            self.stopped = True
             self.kill()
+        if was is None:
+            self.stopped = False
         for a in sorted(self.agents):
             self.d.api.quiet('stop', name=a)
         who = next(iter(self.agents), None) if self.key != '*' else None
@@ -133,7 +136,8 @@ class Worker(threading.Thread):
         prompt = self.prompt(batch, cut, fresh=resume is None)
         cmd = [d.args.claude, '-p', prompt, '--output-format', 'stream-json', '--verbose',
                '--mcp-config', d.mcp, '--strict-mcp-config', '--setting-sources', 'project',
-               '--tools', 'Read,Write,Edit', '--allowedTools', 'mcp__gtnh Read Write Edit', '--permission-mode', 'dontAsk',
+               # (The agents' tools, and its notes: nothing else of this machine. What a player types reaches the planner.)
+               '--tools', 'Read,Write,Edit', '--allowedTools', 'mcp__gtnh', 'Read(./NOTES.md)', 'Edit(./NOTES.md)', '--permission-mode', 'dontAsk',
                '--append-system-prompt', d.playbook]
         if resume:
             cmd += ['--resume', resume]
@@ -198,10 +202,14 @@ class Worker(threading.Thread):
             d.save()
         with self.cv:
             cut_now = self.interrupted or bool(self.asks)
+            halted, self.stopped = self.stopped, False
         if result is not None and not result.get('is_error'):
             cost = result.get('total_cost_usd')
             log(f"[{self.key}] done in {took:.0f} s, {calls} orders" + (f", ${cost:.2f}" if cost else '') + f": {str(result.get('result', ''))[:160]}")
             self.logf.write(f"==== done in {took:.0f} s, {calls} orders, cost {cost}\n")
+        elif halted:
+            log(f'[{self.key}] stopped after {took:.0f} s at the player\'s word')
+            self.logf.write('==== stopped at the player\'s word\n')
         elif cut_now:
             log(f'[{self.key}] cut short after {took:.0f} s by a new line')
         else:

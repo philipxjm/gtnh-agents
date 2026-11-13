@@ -383,8 +383,11 @@ def t_field():
 @check('eat')
 def t_eat():
     clear()
-    rcon(f'effect {NAME} 17 3 40')
-    wait(90)
+    for _ in range(8):
+        if state()['food'] <= 10:
+            break
+        rcon(f'effect {NAME} 17 2 40')
+        wait(50)
     rcon(f'effect {NAME} clear')
     low = state()['food']
     none = agent('eat')
@@ -398,6 +401,24 @@ def t_eat():
     assert low <= 10 and not none['ok'] and 'nothing to eat' in none['error'], (low, none)
     assert g['ok'] and mid > low and e['ok'] and s['food'] >= mid and count(s, 'minecraft:bread') < 12, (low, mid, g, e, s['food'])
     return f"hungry ({low} of 20) and nothing carried: said so; with bread, a bite taken of itself in the middle of gathering ({mid}), and the rest eaten on the order ({s['food']})"
+
+
+@check('aloft')
+def t_aloft():
+    clear()
+    # On one block in the air, six over the ground: no way down that does not hurt.
+    build([blk(208, 9, -1172, 'minecraft:wool')])
+    rcon(f'tp {NAME} 208.5 10 -1171.5')
+    wait(10)
+    walk = agent('goto', to=[204.5, 4, -1176.5], walk=True, ticks=200)
+    t0 = time.time()
+    r = agent('goto', to=[204.5, 4, -1176.5])
+    s = state()
+    rcon(f'effect {NAME} 6 1 4')
+    build([blk(208, 9, -1172, 'minecraft:air')])
+    assert not walk['ok'], walk
+    assert r['ok'] and s['pos'][1] < 4.5 and 14 <= s['health'] < 20, (r, s['pos'], s['health'])
+    return f"on a block six up in the air: on foot no way; as a journey, the drop taken for want of another way down ({20 - s['health']:.0f} of 20 health it cost), and on to the place in {time.time() - t0:.0f} s"
 
 
 @check('facing')

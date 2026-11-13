@@ -106,6 +106,8 @@ final class Burrow {
         final int x, y, z;
         final int[][] digs;
         final boolean pillar;
+        /** How far the body falls in this step, in cells (more than 3 hurts). */
+        int drop;
 
         Step(int x, int y, int z, int[][] digs, boolean pillar) {
             this.x = x;
@@ -173,6 +175,9 @@ final class Burrow {
     private final Map<Long, Node> nodes = new HashMap<>();
     private final PriorityQueue<Entry> open = new PriorityQueue<>();
     private float weight = WALK;
+
+    /** The deepest drop taken: 3 does not hurt; deeper is for when there is no other way down. */
+    private int fall = 3;
 
     private Burrow(EntityPlayerMP p, Goal goal, int spare) {
         this.p = p;
@@ -270,6 +275,17 @@ final class Burrow {
         return n;
     }
 
+    /** What a drop costs: nothing much down to three cells, dear beyond (it hurts: a way without is taken if there is one). */
+    private static float fallen(int k) {
+        return 3F * k + (k > 3 ? 400F * (k - 3) : 0F);
+    }
+
+    private void drop(Node from, int x, int y, int z, float cost, int k, int... digs) {
+        Node n = node(x, y, z);
+        to(from, x, y, z, cost, false, digs);
+        if (n.from == from && n.step != null) n.step.drop = k;
+    }
+
     private void to(Node from, int x, int y, int z, float cost, boolean pillar, int... digs) {
         if (cost >= INF) return;
         Node n = node(x, y, z);
@@ -304,12 +320,12 @@ final class Burrow {
                     // A step cut down into the floor, if what is under it holds.
                     if (floor(nx, y - 2, nz)) to(n, nx, y - 1, nz, sum(WALK + 2F, head, feet, pass(nx, y - 1, nz)), false, nx, y + 1, nz, nx, y, nz, nx, y - 1, nz);
                 } else if (kind(nx, y - 1, nz) == OPEN || kind(nx, y - 1, nz) == WATER) {
-                    // Off an edge: down to the first floor, three cells at the most.
-                    for (int k = 1; k <= 3; k++) {
+                    // Off an edge: down to the first floor, three cells at the most (deeper only where that is let).
+                    for (int k = 1; k <= fall; k++) {
                         byte c = kind(nx, y - k, nz);
                         if (c != OPEN && c != WATER) break;
                         if (floor(nx, y - k - 1, nz)) {
-                            to(n, nx, y - k, nz, sum(WALK + 3F * k + (c == WATER ? 8F : 0F), head, feet), false, nx, y + 1, nz, nx, y, nz);
+                            drop(n, nx, y - k, nz, sum(WALK + fallen(k) + (c == WATER ? 8F : 0F), head, feet), k, nx, y + 1, nz, nx, y, nz);
                             break;
                         }
                     }
@@ -321,8 +337,16 @@ final class Burrow {
                 to(n, nx, y + 1, nz, sum(WALK + 4F, over, in, top), false, x, y + 2, z, nx, y + 1, nz, nx, y + 2, nz);
             }
         }
-        // Straight down, if what is under the floor holds.
-        if (solid(x, y - 1, z) && floor(x, y - 2, z)) to(n, x, y - 1, z, sum(4F, pass(x, y - 1, z)), false, x, y - 1, z);
+        // Straight down, if what is under the floor holds: or through the floor (the leaves of a tree's top, a
+        // ledge) and down the open air under it to the first thing that does.
+        if (solid(x, y - 1, z)) for (int k = 1; k <= fall; k++) {
+            if (floor(x, y - k - 1, z)) {
+                drop(n, x, y - k, z, sum(4F + (k > 1 ? fallen(k) : 0F), pass(x, y - 1, z)), k, x, y - 1, z);
+                break;
+            }
+            byte c = kind(x, y - k - 1, z);
+            if (c != OPEN && c != WATER) break;
+        }
         // Straight up on a block put under the feet.
         // (And up again from the top of that: a pillar as high as there are blocks to spare.)
         int built = 0;
@@ -335,12 +359,17 @@ final class Burrow {
      * of cells it may look at (found false).
      */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit) {
+        return plan(p, sx, sy, sz, goal, spare, limit, 3);
+    }
+
+    /** The same, with drops of up to so many cells taken (more than 3 hurts: for where there is no way down else). */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall) {
         // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
         // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
         Plan best = null;
         int looked = 0;
         for (float keen = 1F; keen <= 9F; keen *= 3F) {
-            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen);
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall);
             looked += plan.looked;
             if (best == null || plan.found || plan.left < best.left) best = plan;
             if (plan.found) break;
@@ -349,8 +378,9 @@ final class Burrow {
         return best;
     }
 
-    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen) {
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall) {
         Burrow s = new Burrow(p, goal, spare);
+        s.fall = fall;
         Plan plan = new Plan();
         Node start = s.node(sx, sy, sz);
         // What a cell on the way costs, by the look of the straight line: so that a long tunnel is not searched as

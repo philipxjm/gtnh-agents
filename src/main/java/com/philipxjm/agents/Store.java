@@ -30,6 +30,8 @@ final class Store {
         long when;
         /** What stood there then (another thing standing there now is not what was seen). */
         net.minecraft.block.Block block;
+        /** A mark of what it held then: with another mark now, somebody else has been at it, and it is not known any more. */
+        int mark;
 
         int count(Spec what) {
             int n = 0;
@@ -52,11 +54,26 @@ final class Store {
 
     static Seen seen(World w, int x, int y, int z) {
         Seen s = SEEN.get(key(w, x, y, z));
-        if (s != null && s.block != w.getBlock(x, y, z)) {
+        // (Only to forget by: what it holds now is not told to anyone till an agent has opened it again.)
+        if (s != null && (s.block != w.getBlock(x, y, z) || s.mark != mark(w, x, y, z))) {
             SEEN.remove(key(w, x, y, z));
+            dirty = true;
             return null;
         }
         return s;
+    }
+
+    /** A mark of what the thing at a place holds (0 for what holds nothing that can be told). */
+    private static int mark(World w, int x, int y, int z) {
+        net.minecraft.tileentity.TileEntity te = w.getTileEntity(x, y, z);
+        if (!(te instanceof net.minecraft.inventory.IInventory)) return 0;
+        net.minecraft.inventory.IInventory inv = (net.minecraft.inventory.IInventory) te;
+        int h = 17 + inv.getSizeInventory();
+        for (int i = 0; i < inv.getSizeInventory(); i++) {
+            ItemStack st = inv.getStackInSlot(i);
+            h = h * 31 + (st == null || st.getItem() == null ? 0 : Spec.key(st).hashCode() * 131 + st.stackSize + (st.hasTagCompound() ? st.getTagCompound().hashCode() : 0));
+        }
+        return h == 0 ? 1 : h;
     }
 
     /** An open window looked over: what the thing at a place holds now. */
@@ -74,6 +91,7 @@ final class Store {
         }
         s.when = a.player.worldObj.getTotalWorldTime();
         s.block = a.player.worldObj.getBlock(x, y, z);
+        s.mark = mark(a.player.worldObj, x, y, z);
         SEEN.put(key(a.player.worldObj, x, y, z), s);
         dirty = true;
     }
@@ -103,6 +121,7 @@ final class Store {
                 s.slots = c.getInteger("slots");
                 s.free = c.getInteger("free");
                 s.when = c.getLong("when");
+                s.mark = c.getInteger("mark");
                 s.block = net.minecraft.block.Block.getBlockFromName(c.getString("block"));
                 net.minecraft.nbt.NBTTagList stacks = c.getTagList("stacks", 10);
                 for (int j = 0; j < stacks.tagCount(); j++) {
@@ -133,6 +152,7 @@ final class Store {
                 c.setInteger("slots", s.slots);
                 c.setInteger("free", s.free);
                 c.setLong("when", s.when);
+                c.setInteger("mark", s.mark);
                 c.setString("block", String.valueOf(net.minecraft.block.Block.blockRegistry.getNameForObject(s.block)));
                 net.minecraft.nbt.NBTTagList stacks = new net.minecraft.nbt.NBTTagList();
                 for (ItemStack st : s.stacks) stacks.appendTag(st.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
