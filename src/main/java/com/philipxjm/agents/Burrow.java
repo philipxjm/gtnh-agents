@@ -1,0 +1,362 @@
+package com.philipxjm.agents;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockFalling;
+import net.minecraft.block.material.Material;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.world.World;
+
+/**
+ * A way through what is in the way: where the pathfinder finds no way on foot, a search over whole cells whose steps
+ * may break the blocks before them (a tunnel, a stair down to an ore, up through leaves) and, with blocks to spare,
+ * build a pillar under the feet. What a step costs is the time it takes with the tools carried. It never breaks what
+ * holds something (a chest, a machine), nor a block with lava against it, and it never opens the floor it lands on.
+ */
+final class Burrow {
+
+    static final float INF = Float.MAX_VALUE;
+    private static final float WALK = 5F, AIM = 6F, PUT = 16F, WET = 80F;
+    private static final byte OPEN = 1, SOLID = 2, FIXED = 3, WATER = 4, LAVA = 5;
+    private static final int[] DX = { 1, -1, 0, 0 }, DZ = { 0, 0, 1, -1 };
+
+    interface Goal {
+
+        boolean met(int x, int y, int z);
+
+        /** How many cells are left to go, at the least. */
+        double left(int x, int y, int z);
+    }
+
+    /** Where a block can be touched from: beside it at the height of the feet or the head, on it, or under it. */
+    static Goal touch(final World w, final int tx, final int ty, final int tz) {
+        return new Goal() {
+
+            @Override
+            public boolean met(int x, int y, int z) {
+                int dy = ty - y, man = Math.abs(tx - x) + Math.abs(tz - z);
+                if (man == 1) return dy == 0 || dy == 1;
+                if (man != 0) return false;
+                if (dy == -1 || dy == 2) return true;
+                if (dy < 2 || dy > 5) return false;
+                // Higher over the head: with nothing between.
+                for (int yy = y + 2; yy < ty; yy++) {
+                    Block b = w.getBlock(x, yy, z);
+                    if (!b.isAir(w, x, yy, z) && b.getCollisionBoundingBoxFromPool(w, x, yy, z) != null) return false;
+                }
+                return true;
+            }
+
+            @Override
+            public double left(int x, int y, int z) {
+                int dy = ty - y;
+                return Math.max(0, Math.abs(tx - x) + Math.abs(tz - z) + (dy > 1 ? dy - 1 : dy < 0 ? -dy : 0) - 1);
+            }
+        };
+    }
+
+    /** A cell to stand in. */
+    static Goal cell(final int tx, final int ty, final int tz) {
+        return new Goal() {
+
+            @Override
+            public boolean met(int x, int y, int z) {
+                return x == tx && y == ty && z == tz;
+            }
+
+            @Override
+            public double left(int x, int y, int z) {
+                return Math.abs(tx - x) + Math.abs(ty - y) + Math.abs(tz - z);
+            }
+        };
+    }
+
+    /** One step of a way: the cells to break (in order), a block to put under the feet with a jump, the cell come to. */
+    static final class Step {
+
+        final int x, y, z;
+        final int[][] digs;
+        final boolean pillar;
+
+        Step(int x, int y, int z, int[][] digs, boolean pillar) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.digs = digs;
+            this.pillar = pillar;
+        }
+
+        boolean plain() {
+            return digs.length == 0 && !pillar;
+        }
+    }
+
+    static final class Plan {
+
+        final List<Step> steps = new ArrayList<>();
+        /** Whether the way ends at the goal (or at the nearest the search came). */
+        boolean found;
+        int looked;
+        float cost;
+    }
+
+    /** A place in the queue: a node as dear as it was when it was put there. */
+    private static final class Entry implements Comparable<Entry> {
+
+        final Node node;
+        final float f;
+
+        Entry(Node node, float f) {
+            this.node = node;
+            this.f = f;
+        }
+
+        @Override
+        public int compareTo(Entry o) {
+            return Float.compare(f, o.f);
+        }
+    }
+
+    private static final class Node {
+
+        final int x, y, z;
+        float g = INF, f;
+        Node from;
+        Step step;
+        boolean closed;
+
+        Node(int x, int y, int z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+    }
+
+    private final EntityPlayerMP p;
+    private final World w;
+    private final Goal goal;
+    /** Blocks to spare for pillars. */
+    private final int spare;
+    private final Map<Long, Byte> kinds = new HashMap<>();
+    private final Map<Integer, Float> times = new HashMap<>();
+    private final Map<Long, Node> nodes = new HashMap<>();
+    private final PriorityQueue<Entry> open = new PriorityQueue<>();
+    private float weight = WALK;
+
+    private Burrow(EntityPlayerMP p, Goal goal, int spare) {
+        this.p = p;
+        this.w = p.worldObj;
+        this.goal = goal;
+        this.spare = spare;
+    }
+
+    static long key(int x, int y, int z) {
+        return ((long) (x + 30000000) << 36) | ((long) (z + 30000000) << 10) | (y & 1023);
+    }
+
+    private byte kind(int x, int y, int z) {
+        long k = key(x, y, z);
+        Byte got = kinds.get(k);
+        if (got != null) return got;
+        byte v;
+        if (y < 0 || y > 255 || !w.blockExists(x, y, z)) v = FIXED;
+        else {
+            Block b = w.getBlock(x, y, z);
+            Material m = b.getMaterial();
+            if (b.isAir(w, x, y, z)) v = OPEN;
+            else if (m == Material.lava || m == Material.fire) v = LAVA;
+            else if (m.isLiquid()) v = WATER;
+            else if (b.getCollisionBoundingBoxFromPool(w, x, y, z) == null && m != Material.web) v = OPEN;
+            else {
+                int meta = w.getBlockMetadata(x, y, z);
+                v = b.hasTileEntity(meta) || b.getBlockHardness(w, x, y, z) < 0F || kept(b) ? FIXED : SOLID;
+            }
+        }
+        kinds.put(k, v);
+        return v;
+    }
+
+    /** What is not broken to get by, though it could be: what somebody made and uses. */
+    static boolean kept(Block b) {
+        return b == net.minecraft.init.Blocks.crafting_table || b == net.minecraft.init.Blocks.bed
+            || b instanceof net.minecraft.block.BlockDoor
+            || b instanceof net.minecraft.block.BlockLadder
+            || b instanceof net.minecraft.block.BlockRailBase
+            || b == net.minecraft.init.Blocks.farmland;
+    }
+
+    /** The time to break a block with the best of what is carried. */
+    private float time(int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        int id = Block.getIdFromBlock(b) << 16 | w.getBlockMetadata(x, y, z) & 0xFFFF;
+        Float got = times.get(id);
+        if (got != null) return got;
+        int t = Inv.best(p, x, y, z).ticks();
+        float v = t > 600 ? INF : t + AIM;
+        times.put(id, v);
+        return v;
+    }
+
+    private boolean floor(int x, int y, int z) {
+        byte k = kind(x, y, z);
+        return k == SOLID || k == FIXED;
+    }
+
+    /** What it costs to have a cell free for the body: nothing if it is; the breaking of it; INF if it may not be. */
+    private float pass(int x, int y, int z) {
+        byte k = kind(x, y, z);
+        if (k == OPEN) return 0F;
+        if (k == WATER) return 8F;
+        if (k != SOLID) return INF;
+        float t = time(x, y, z);
+        if (t == INF) return INF;
+        // Never a block with lava against it; and water against it is let in only at a price.
+        for (int f = 0; f < 6; f++) {
+            byte n = kind(x + Skill.FX[f], y + Skill.FY[f], z + Skill.FZ[f]);
+            if (n == LAVA) return INF;
+            if (n == WATER) t += WET;
+        }
+        // What lies on it comes down, and is broken in its turn.
+        for (int up = 1; up <= 6 && y + up < 256; up++) {
+            if (kind(x, y + up, z) != SOLID || !(w.getBlock(x, y + up, z) instanceof BlockFalling)) break;
+            t += time(x, y + up, z) == INF ? 60F : time(x, y + up, z) + 12F;
+        }
+        return t;
+    }
+
+    private boolean solid(int x, int y, int z) {
+        return kind(x, y, z) == SOLID;
+    }
+
+    private Node node(int x, int y, int z) {
+        long k = key(x, y, z);
+        Node n = nodes.get(k);
+        if (n == null) nodes.put(k, n = new Node(x, y, z));
+        return n;
+    }
+
+    private void to(Node from, int x, int y, int z, float cost, boolean pillar, int... digs) {
+        if (cost >= INF) return;
+        Node n = node(x, y, z);
+        float g = from.g + cost;
+        if (n.closed || g >= n.g) return;
+        List<int[]> d = new ArrayList<>();
+        for (int i = 0; i + 2 < digs.length; i += 3) if (solid(digs[i], digs[i + 1], digs[i + 2])) d.add(new int[] { digs[i], digs[i + 1], digs[i + 2] });
+        n.g = g;
+        n.f = g + weight * (float) goal.left(x, y, z);
+        n.from = from;
+        n.step = new Step(x, y, z, d.toArray(new int[0][]), pillar);
+        open.add(new Entry(n, n.f));
+    }
+
+    private static float sum(float... c) {
+        float s = 0F;
+        for (float v : c) {
+            if (v >= INF) return INF;
+            s += v;
+        }
+        return s;
+    }
+
+    private void expand(Node n) {
+        int x = n.x, y = n.y, z = n.z;
+        for (int d = 0; d < 4; d++) {
+            int nx = x + DX[d], nz = z + DZ[d];
+            float head = pass(nx, y + 1, nz), feet = pass(nx, y, nz);
+            if (head < INF && feet < INF) {
+                if (floor(nx, y - 1, nz)) {
+                    to(n, nx, y, nz, sum(WALK, head, feet), false, nx, y + 1, nz, nx, y, nz);
+                    // A step cut down into the floor, if what is under it holds.
+                    if (floor(nx, y - 2, nz)) to(n, nx, y - 1, nz, sum(WALK + 2F, head, feet, pass(nx, y - 1, nz)), false, nx, y + 1, nz, nx, y, nz, nx, y - 1, nz);
+                } else if (kind(nx, y - 1, nz) == OPEN || kind(nx, y - 1, nz) == WATER) {
+                    // Off an edge: down to the first floor, three cells at the most.
+                    for (int k = 1; k <= 3; k++) {
+                        byte c = kind(nx, y - k, nz);
+                        if (c != OPEN && c != WATER) break;
+                        if (floor(nx, y - k - 1, nz)) {
+                            to(n, nx, y - k, nz, sum(WALK + 3F * k + (c == WATER ? 8F : 0F), head, feet), false, nx, y + 1, nz, nx, y, nz);
+                            break;
+                        }
+                    }
+                }
+            }
+            // A step up onto what stands there: room over the head for the jump, and room on it.
+            if (floor(nx, y, nz)) {
+                float over = pass(x, y + 2, z), in = pass(nx, y + 1, nz), top = pass(nx, y + 2, nz);
+                to(n, nx, y + 1, nz, sum(WALK + 4F, over, in, top), false, x, y + 2, z, nx, y + 1, nz, nx, y + 2, nz);
+            }
+        }
+        // Straight down, if what is under the floor holds.
+        if (solid(x, y - 1, z) && floor(x, y - 2, z)) to(n, x, y - 1, z, sum(4F, pass(x, y - 1, z)), false, x, y - 1, z);
+        // Straight up on a block put under the feet.
+        if (spare > 0 && floor(x, y - 1, z) && kind(x, y, z) == OPEN) to(n, x, y + 1, z, sum(PUT, pass(x, y + 2, z)), true, x, y + 2, z);
+    }
+
+    /**
+     * The way from a cell to a goal: the steps of it, or of the way to the nearest the search came within the number
+     * of cells it may look at (found false).
+     */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit) {
+        Burrow s = new Burrow(p, goal, spare);
+        Plan plan = new Plan();
+        Node start = s.node(sx, sy, sz);
+        // What a cell on the way costs, by the look of the straight line: so that a long tunnel is not searched as
+        // a ball of every tunnel as long.
+        double left = goal.left(sx, sy, sz);
+        s.weight = WALK;
+        if (left > 6) {
+            float stone = 0F;
+            int n = 0;
+            for (int d = 1; d <= 3; d++) for (int f = 0; f < 6; f++) {
+                int x = sx + Skill.FX[f] * d, y = sy + Skill.FY[f] * d, z = sz + Skill.FZ[f] * d;
+                if (s.kind(x, y, z) == SOLID && s.time(x, y, z) < INF) {
+                    stone += s.time(x, y, z);
+                    n++;
+                }
+            }
+            if (n >= 9) s.weight = Math.max(WALK, 0.8F * stone / n);
+        }
+        start.g = 0F;
+        start.f = s.weight * (float) left;
+        s.open.add(new Entry(start, start.f));
+        Node best = start;
+        double bestLeft = left;
+        while (!s.open.isEmpty() && plan.looked < limit) {
+            Node n = s.open.poll().node;
+            if (n.closed) continue;
+            n.closed = true;
+            plan.looked++;
+            double l = goal.left(n.x, n.y, n.z);
+            if (goal.met(n.x, n.y, n.z)) {
+                best = n;
+                plan.found = true;
+                break;
+            }
+            if (l < bestLeft) {
+                bestLeft = l;
+                best = n;
+            }
+            s.expand(n);
+        }
+        plan.cost = best.g;
+        for (Node n = best; n != null && n.step != null; n = n.from) plan.steps.add(n.step);
+        Collections.reverse(plan.steps);
+        return plan;
+    }
+
+    /** Whether breaking a block would let lava in, as things stand now. */
+    static boolean lavaBy(World w, int x, int y, int z) {
+        for (int f = 0; f < 6; f++) {
+            Material m = w.getBlock(x + Skill.FX[f], y + Skill.FY[f], z + Skill.FZ[f])
+                .getMaterial();
+            if (m == Material.lava) return true;
+        }
+        return false;
+    }
+}

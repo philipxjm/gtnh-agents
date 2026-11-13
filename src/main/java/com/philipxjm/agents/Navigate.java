@@ -30,6 +30,12 @@ final class Navigate extends Task {
     private final boolean sprint;
     private final int maxTicks;
 
+    /** How many places a search may look at before it gives the way to the nearest it found. */
+    int nodes = NODES;
+    /** With no way there: go as near as a body gets, and then say there is no way. */
+    boolean nearer;
+    private String shortOf;
+
     private Pathfinder search;
     private List<Node> path;
     private boolean partial;
@@ -58,7 +64,7 @@ final class Navigate extends Task {
             if (search == null) {
                 if (!p.onGround && !p.isInWater() && !p.isOnLadder()) return null; // in the air: wait to land
                 if (searches >= 40) return over(a, false, "the way to " + words + " keeps changing under the agent");
-                search = new Pathfinder(p, goal, maxFall, NODES);
+                search = new Pathfinder(p, goal, maxFall, nodes);
                 searches++;
                 if (search.start == null) return over(a, false, "the agent is nowhere a body can stand (inside a block, or over nothing)");
             }
@@ -72,11 +78,14 @@ final class Navigate extends Task {
             if (!s.found) {
                 // Part of a way is worth walking only where the search stopped short of all there is to see (out of
                 // places to look at, or at chunks not loaded), and only while each part ends nearer than the last.
-                boolean more = s.expanded >= NODES || s.t.sawUnloaded;
-                if (!more || way.size() < 2 || s.best.h > nearest - 2D) return over(a, false, noWay(s));
+                boolean more = s.expanded >= nodes || s.t.sawUnloaded;
+                if (!more || way.size() < 2 || s.best.h > nearest - 2D) {
+                    if (shortOf != null || !nearer || way.size() < 2) return over(a, false, shortOf != null ? shortOf : noWay(s));
+                    shortOf = noWay(s); // walk what there is of a way, and end there
+                }
                 nearest = s.best.h;
             }
-            partial = !s.found;
+            partial = !s.found && shortOf == null;
             path = way;
             at = off(p, way.get(0)) > 0.3D || way.size() < 2 ? 0 : 1;
             begin(p);
@@ -108,6 +117,7 @@ final class Navigate extends Task {
             walked++;
             if (++sinceStuck >= 3) stuck = 0;
             if (next == null) {
+                if (shortOf != null) return over(a, false, shortOf);
                 if (!partial) return over(a, true, null);
                 path = null; // as far as the search saw: look again from here
                 still(a);
@@ -265,7 +275,7 @@ final class Navigate extends Task {
     private String noWay(Pathfinder s) {
         Node n = s.best;
         String why = "no way to " + words + ": the nearest a body gets is " + n.x + " " + n.y + " " + n.z;
-        if (s.expanded >= NODES) why += " (of " + s.expanded + " places searched; there may be a way further round)";
+        if (s.expanded >= nodes) why += " (of " + s.expanded + " places searched; there may be a way further round)";
         else if (s.t.sawUnloaded) why += " (the search stopped at chunks that are not loaded)";
         return why;
     }

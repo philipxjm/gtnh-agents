@@ -285,6 +285,7 @@ final class Agent {
         m.put("deaths", deaths);
         m.put("gameMode", p.theItemInWorldManager.getGameType().getName());
         m.put("task", task == null ? null : task.what);
+        if (task instanceof Routine) m.put("doing", ((Routine) task).doing);
         m.put("usingItem", p.isUsingItem());
         m.put("held", p.inventory.currentItem);
         m.put("cursor", stack(p.inventory.getItemStack()));

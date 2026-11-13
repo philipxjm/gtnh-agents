@@ -1,0 +1,378 @@
+package com.philipxjm.agents;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockFalling;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
+import net.minecraft.world.World;
+
+/**
+ * A routine with the hands a skill is made of: go to where a block can be touched, break it with the best of what is
+ * carried, pick up what fell, put a block down. Each is what a player does, by the same clicks.
+ */
+abstract class Skill extends Routine {
+
+    /** Faces of a block: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); and the way each points. */
+    static final int[] FX = { 0, 0, 0, 0, -1, 1 }, FY = { -1, 1, 0, 0, 0, 0 }, FZ = { 0, 0, -1, 1, 0, 0 };
+
+    Skill(String what) {
+        super(what);
+    }
+
+    protected final EntityPlayerMP p() {
+        return a.player;
+    }
+
+    protected final World w() {
+        return a.player.worldObj;
+    }
+
+    protected final void say(String doing) {
+        this.doing = doing;
+    }
+
+    // ---------------------------------------------------------------------------------------------- going
+
+    /** Walk to a goal. The answer is Navigate's (ok, or why not). */
+    protected final Map<String, Object> go(Pathfinder.Goal goal, String words, int ticks, int nodes, boolean nearer) {
+        Navigate n = new Navigate(goal, words, 3D, false, ticks);
+        n.nodes = nodes;
+        n.nearer = nearer;
+        return sub(n);
+    }
+
+    /** Come to where a block can be touched, if it cannot be from here. */
+    protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes) {
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
+        return go(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
+    }
+
+    protected final boolean settled() {
+        EntityPlayerMP p = p();
+        return (p.onGround || p.isOnLadder()) && Math.abs(p.motionX) + Math.abs(p.motionZ) < 0.05D;
+    }
+
+    // ---------------------------------------------------------------------------------------------- breaking
+
+    /**
+     * Break a block within reach with the best of what is carried. With 'drops' asked for, a block that would break
+     * into nothing (stone by a hand) is not broken. Sand and gravel that fall into the place are broken too, up to
+     * 'falls' of them.
+     */
+    protected final Map<String, Object> dig(int x, int y, int z, boolean drops, int falls) {
+        World w = w();
+        Map<String, Object> r = null;
+        for (int i = 0; i <= falls; i++) {
+            Block b = w.getBlock(x, y, z);
+            if (b.isAir(w, x, y, z) || b.getMaterial()
+                .isLiquid()) break;
+            if (i > 0 && !(b instanceof BlockFalling)) break;
+            Inv.Tool tool = Inv.best(p(), x, y, z);
+            if (drops && !tool.harvests) throw new Failed(
+                "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
+                    + b.getHarvestLevel(w.getBlockMetadata(x, y, z)) + ")");
+            if (tool.ticks() > 1200) throw new Failed(Agent.blockName(b) + " at " + x + " " + y + " " + z + " would take " + tool.ticks() + " ticks to break with what is carried");
+            if (tool.slot >= 0) Inv.hold(a, tool.slot);
+            r = sub(new Tasks.Dig(x, y, z, 1200));
+            if (!ok(r)) return r;
+            // (What stood on it comes down over the next ticks.)
+            pause(3);
+            if (w.getBlock(x, y + 1, z) instanceof BlockFalling || !w.getEntitiesWithinAABB(net.minecraft.entity.item.EntityFallingBlock.class, AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 3, z + 1))
+                .isEmpty()) pause(12);
+        }
+        return r != null ? r : Agent.yes();
+    }
+
+    // ---------------------------------------------------------------------------------------------- picking up
+
+    /**
+     * Pick up the items lying within a range of a point, or fallen from there (those the words name; all with null):
+     * each walked to, the nearest first. The number picked up.
+     */
+    protected final int collect(double x, double y, double z, double range, Spec only, int ticks) {
+        int got = 0, end = age + ticks;
+        List<Integer> skip = new ArrayList<>();
+        // (Thrown out of a broken block, an item is a few ticks landing.)
+        pause(4);
+        while (age < end) {
+            EntityPlayerMP p = p();
+            List<EntityItem> items = new ArrayList<>();
+            for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
+                EntityItem e = (EntityItem) o;
+                ItemStack st = e.getEntityItem();
+                if (e.isDead || st == null || skip.contains(e.getEntityId())) continue;
+                if (only != null && !only.matches(st)) continue;
+                if (Inv.room(p, st) <= 0) continue;
+                items.add(e);
+            }
+            if (items.isEmpty()) break;
+            items.sort(Comparator.comparingDouble(e -> e.getDistanceSqToEntity(p)));
+            EntityItem e = items.get(0);
+            int before = e.getEntityItem().stackSize;
+            say("picking up " + Spec.label(e.getEntityItem()));
+            if (!within(e)) {
+                Map<String, Object> r = go(Pathfinder.near(e.posX, e.posY, e.posZ, 0.9D), "the item at " + Agent.r(e.posX) + " " + Agent.r(e.posY) + " " + Agent.r(e.posZ), 400, 4000, false);
+                // (No way on foot: from the top of a pillar, down through it.)
+                if (!ok(r) && !within(e) && !e.isDead) r = tunnel(Burrow.cell(Terrain.floor(e.posX), Terrain.floor(e.posY + 0.2D), Terrain.floor(e.posZ)), "the item", 600);
+                if (!ok(r) && !within(e)) {
+                    skip.add(e.getEntityId());
+                    continue;
+                }
+            }
+            // In reach of it: it is taken when its delay runs out.
+            for (int i = 0; i < 50 && !e.isDead && e.getEntityItem() != null && e.getEntityItem().stackSize == before; i++) pause();
+            if (e.isDead || e.getEntityItem() == null || e.getEntityItem().stackSize < before) got++;
+            else skip.add(e.getEntityId());
+        }
+        return got;
+    }
+
+    /** Whether an item is where the body takes it up of itself. */
+    private boolean within(EntityItem e) {
+        return p().boundingBox.expand(0.9D, 0.4D, 0.9D)
+            .intersectsWith(e.boundingBox);
+    }
+
+    // ---------------------------------------------------------------------------------------------- putting down
+
+    /** Whether a block can be put where another is: air, water, grass and the like give way. */
+    protected static boolean gives(World w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        return b.isAir(w, x, y, z) || b.isReplaceable(w, x, y, z);
+    }
+
+    /** From an eye: the face of a neighbour of a cell that a block for the cell can be clicked onto. */
+    static MovingObjectPosition faceFor(World w, Vec3 eye, int x, int y, int z, double reach) {
+        for (int f = 0; f < 6; f++) {
+            // The neighbour on the side opposite to the face clicked: its face f looks into the cell.
+            int nx = x - FX[f], ny = y - FY[f], nz = z - FZ[f];
+            if (ny < 0 || ny > 255 || !w.blockExists(nx, ny, nz)) continue;
+            Block nb = w.getBlock(nx, ny, nz);
+            if (nb.isAir(w, nx, ny, nz) || nb.getMaterial()
+                .isLiquid() || nb.isReplaceable(w, nx, ny, nz)) continue;
+            MovingObjectPosition hit = Agent.sight(w, eye, nx, ny, nz, reach, f, null);
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    /** Where a body can put a block into a cell: not in the cell, and with a face to click in sight. */
+    static Pathfinder.Goal placing(final EntityPlayerMP p, final int x, final int y, final int z) {
+        return new Pathfinder.Goal() {
+
+            private double far(Pathfinder.Node n) {
+                double dx = n.x - x, dy = n.feet + Terrain.EYE - (y + 0.5D), dz = n.z - z;
+                return Math.sqrt(dx * dx + dy * dy + dz * dz);
+            }
+
+            @Override
+            public boolean met(Pathfinder.Node n) {
+                if (far(n) > 4.5D) return false;
+                if (n.x == x && n.z == z && n.feet < y + 1 && n.feet + Terrain.HEIGHT > y) return false;
+                return faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D, n.feet + Terrain.EYE, n.z + 0.5D), x, y, z, 4.2D) != null;
+            }
+
+            @Override
+            public double left(Pathfinder.Node n) {
+                return Math.max(0D, far(n) - 3.5D) * Pathfinder.T_WALK;
+            }
+        };
+    }
+
+    /**
+     * Put the block in an inventory slot into a cell: walked to where a face of a neighbour is in sight, the block
+     * brought to hand, the face clicked (crouching, so that a chest or a machine clicked on is not opened instead).
+     */
+    protected final Map<String, Object> place(int x, int y, int z, Spec what, int side) {
+        World w = w();
+        if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " already");
+        if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
+        MovingObjectPosition hit = side < 0 && settled() && !inCell(x, y, z) ? faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D) : null;
+        if (hit == null && side < 0) {
+            Map<String, Object> r = go(placing(p(), x, y, z), "where a block can be put at " + x + " " + y + " " + z, 1200, 12000, false);
+            if (!ok(r)) return r;
+            hit = faceFor(w, a.eye(), x, y, z, a.reach());
+        } else if (side >= 0) {
+            int nx = x - FX[side], ny = y - FY[side], nz = z - FZ[side];
+            Map<String, Object> r = reach(nx, ny, nz, 1200, 12000);
+            if (!ok(r)) return r;
+            hit = Agent.sight(w, a.eye(), nx, ny, nz, a.reach(), side, null);
+        }
+        if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight");
+        if (inCell(x, y, z)) throw new Failed("the agent stands where the block would go");
+        if (!Inv.hold(a, what)) throw new Failed("no " + what + " is carried");
+        a.sneak = true;
+        try {
+            pause(2);
+            a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+            Packets.place(a.handler, hit.blockX, hit.blockY, hit.blockZ, hit.sideHit, p().inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - hit.blockX), (float) (hit.hitVec.yCoord - hit.blockY),
+                (float) (hit.hitVec.zCoord - hit.blockZ));
+            Packets.swing(a.handler);
+            pause();
+        } finally {
+            a.sneak = false;
+        }
+        if (gives(w, x, y, z)) throw new Failed("the block did not go down at " + x + " " + y + " " + z + " (something in the way, or the place is protected)");
+        Map<String, Object> m = Agent.yes();
+        m.put("placed", Agent.blockName(w.getBlock(x, y, z)));
+        m.put("at", new int[] { x, y, z });
+        return m;
+    }
+
+    // ---------------------------------------------------------------------------------------------- digging a way
+
+    private static Spec fill;
+
+    /** What a pillar is built of: what there is always more of. */
+    static Spec fill() {
+        if (fill == null) fill = new Spec("minecraft:dirt|minecraft:cobblestone|minecraft:netherrack|minecraft:stone");
+        return fill;
+    }
+
+    /** The cell the feet are in. */
+    protected final int[] cell() {
+        EntityPlayerMP p = p();
+        return new int[] { Terrain.floor(p.posX), Terrain.floor(p.posY + 0.2D), Terrain.floor(p.posZ) };
+    }
+
+    private boolean at(Burrow.Step s) {
+        int[] c = cell();
+        return c[0] == s.x && c[1] == s.y && c[2] == s.z;
+    }
+
+    private Map<String, Object> into(Burrow.Step s, int ticks) {
+        return go(Pathfinder.near(s.x + 0.5D, (double) s.y, s.z + 0.5D, 0.6D), "the cell at " + s.x + " " + s.y + " " + s.z, ticks, 2000, false);
+    }
+
+    private void land() {
+        for (int i = 0; i < 40 && !settled(); i++) pause();
+    }
+
+    /**
+     * Come to where a block can be touched: on foot if there is a way, and if there is none by breaking through to
+     * it (and that failing, as near as could be come).
+     */
+    protected final Map<String, Object> approach(int x, int y, int z, int ticks) {
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
+        int end = age + ticks;
+        Navigate n = new Navigate(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, 3D, false, ticks);
+        n.nodes = 6000;
+        n.nearer = true;
+        Map<String, Object> r = sub(n);
+        if (ok(r)) return r;
+        land();
+        r = tunnel(Burrow.touch(w(), x, y, z), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
+        if (!ok(r)) return r;
+        land();
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null) return Agent.yes();
+        return reach(x, y, z, 200, 2000);
+    }
+
+    /** Go to a goal by a way that may be broken through what stands in it. */
+    protected final Map<String, Object> tunnel(Burrow.Goal goal, String words, int ticks) {
+        int end = age + ticks;
+        String why = "out of time";
+        for (int tries = 0; tries < 16 && age < end; tries++) {
+            land();
+            int[] c = cell();
+            if (goal.met(c[0], c[1], c[2])) return Agent.yes();
+            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000);
+            if (plan.steps.isEmpty()) {
+                why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)";
+                break;
+            }
+            say("breaking a way to " + words + " (" + plan.steps.size() + " steps)");
+            why = follow(plan, end);
+            if (why == null && plan.found) {
+                c = cell();
+                if (goal.met(c[0], c[1], c[2])) return Agent.yes();
+            }
+            if (why == null) why = "the way to " + words + " ended short";
+        }
+        return Agent.no(why);
+    }
+
+    /** Walk a plan's steps; null if all of them were done, or what stopped it. */
+    private String follow(Burrow.Plan plan, int end) {
+        World w = w();
+        List<Burrow.Step> steps = plan.steps;
+        for (int i = 0; i < steps.size(); i++) {
+            if (age > end) return "out of time";
+            Burrow.Step s = steps.get(i);
+            if (s.plain()) {
+                // A run of steps with nothing to break: walked at once.
+                int j = i;
+                while (j + 1 < steps.size() && steps.get(j + 1).plain()) j++;
+                if (j > i && ok(into(steps.get(j), 60 + 30 * (j - i))) && at(steps.get(j))) {
+                    i = j;
+                    continue;
+                }
+                if (at(s)) continue;
+                Map<String, Object> r = into(s, 100);
+                land();
+                if (!at(s)) return "could not step to " + s.x + " " + s.y + " " + s.z + (ok(r) ? "" : ": " + r.get("error"));
+                continue;
+            }
+            for (int[] d : s.digs) {
+                Block b = w.getBlock(d[0], d[1], d[2]);
+                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null) continue;
+                if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];
+                if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null) {
+                    int[] c = cell();
+                    sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.12D, false, 40));
+                    if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null && !ok(reach(d[0], d[1], d[2], 100, 1500))) return "the block at " + d[0] + " " + d[1] + " " + d[2] + " is in the way and out of sight";
+                }
+                Map<String, Object> r = dig(d[0], d[1], d[2], false, 8);
+                if (!ok(r)) return String.valueOf(r.get("error"));
+            }
+            land();
+            if (s.pillar) {
+                if (!pillar()) return "could not build up at " + s.x + " " + s.y + " " + s.z;
+            } else if (!at(s)) {
+                Map<String, Object> r = into(s, 120);
+                land();
+                if (!at(s)) return "could not step to " + s.x + " " + s.y + " " + s.z + (ok(r) ? "" : ": " + r.get("error"));
+            }
+        }
+        return null;
+    }
+
+    /** Up by one: a jump, and a block put under the feet at the top of it. */
+    protected final boolean pillar() {
+        int[] c = cell();
+        if (!Inv.hold(a, fill())) return false;
+        sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.15D, false, 40));
+        land();
+        pause();
+        a.look(c[0] + 0.5D, c[1], c[2] + 0.5D);
+        a.jump = true;
+        try {
+            for (int i = 0; i < 14; i++) {
+                pause();
+                if (p().posY >= c[1] + 1.02D) {
+                    Packets.place(a.handler, c[0], c[1] - 1, c[2], 1, p().inventory.getCurrentItem(), 0.5F, 1F, 0.5F);
+                    Packets.swing(a.handler);
+                    break;
+                }
+            }
+        } finally {
+            a.jump = false;
+        }
+        pause(2);
+        land();
+        return cell()[1] == c[1] + 1;
+    }
+
+    private boolean inCell(int x, int y, int z) {
+        return p().boundingBox.intersectsWith(AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1));
+    }
+}

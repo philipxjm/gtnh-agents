@@ -113,6 +113,27 @@ final class Tools {
         tool("dig", "Break a block within reach and sight, at the speed of what is in hand (select the right tool first; some blocks need one to break at all or to "
             + "drop anything). The drop falls where the block was: walk over it to pick it up.", NAME, "at:xyz!:[x, y, z]",
             "ticks:integer:refuse a dig that would take longer than this (1200 unless given)", WAIT);
+        tool("find", "Where the blocks of a kind are round an agent, the nearest first, in the chunks loaded about it (to the depth of the world: what is buried is "
+            + "found too). A kind is written \"minecraft:log\" (any sort of it), \"minecraft:log@1\" (one sort), \"ore:logWood\" (the ore dictionary's name; * for any run "
+            + "of letters, as ore:ore*), \"~copper ore\" (what is called so, in part), or several with | between.", NAME, "what:string!:the kind",
+            "radius:integer:blocks, 96 at most (32 unless given)", "limit:integer:how many to list (16 unless given)", "exposed:boolean:only what has a side open to air or water",
+            "y:array:[lowest, highest] height to look between");
+        tool("equip", "Bring a carried item to hand (from anywhere in the inventory), by its kind as for 'find'.", NAME, "what:string!:the kind");
+        tool("break", "Break one block and pick up what it drops: the agent goes to it (on foot, and where there is no way by breaking through what is in the way, or "
+            + "building up under itself with dirt or cobblestone), takes the best tool it carries, breaks it. Refused if nothing carried would get its drops, unless "
+            + "'anyhow'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
+        tool("collect", "Pick up the items lying round the agent: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
+            "ticks:integer:give up after this many ticks (1200 unless given)", WAIT);
+        tool("place", "Put a carried block into a cell: the agent goes to where it can, and clicks a face of a neighbour of the cell (crouching, so nothing is opened).",
+            NAME, "at:xyz!:[x, y, z] of the cell the block is to be in", "what:string!:the kind of block, as for 'find'",
+            "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given", WAIT);
+        tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
+            + "need be), broken with the best tool carried, and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
+            + "'want' in how many more of an item are carried than at the start (the dust an ore drops, the flint of gravel). Answers with what was gained; ok false "
+            + "says what ended it short. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",
+            "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
+            "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
+            "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
         tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
             + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
             "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "

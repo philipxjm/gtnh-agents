@@ -1,0 +1,177 @@
+package com.philipxjm.agents;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import net.minecraft.block.Block;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
+import net.minecraft.world.World;
+import net.minecraftforge.common.ForgeHooks;
+
+/** What an agent carries: counted, chosen from, and brought to hand by the clicks a player makes in its inventory. */
+final class Inv {
+
+    private Inv() {}
+
+    static int count(EntityPlayerMP p, Spec spec) {
+        int n = 0;
+        for (ItemStack st : p.inventory.mainInventory) if (st != null && spec.matches(st)) n += st.stackSize;
+        return n;
+    }
+
+    /** The first slot (0 to 35; the hotbar first) holding what the words say, or -1. */
+    static int slot(EntityPlayerMP p, Spec spec) {
+        ItemStack[] inv = p.inventory.mainInventory;
+        for (int i = 0; i < inv.length; i++) if (inv[i] != null && spec.matches(inv[i])) return i;
+        return -1;
+    }
+
+    static int freeSlots(EntityPlayerMP p) {
+        int n = 0;
+        for (ItemStack st : p.inventory.mainInventory) if (st == null) n++;
+        return n;
+    }
+
+    /** How many of a stack's kind the inventory still has room for. */
+    static int room(EntityPlayerMP p, ItemStack kind) {
+        int n = 0;
+        for (ItemStack st : p.inventory.mainInventory) {
+            if (st == null) n += kind.getMaxStackSize();
+            else if (st.isItemEqual(kind) && ItemStack.areItemStackTagsEqual(st, kind)) n += Math.max(0, st.getMaxStackSize() - st.stackSize);
+        }
+        return n;
+    }
+
+    /** Everything carried, by kind ("id@meta": count). */
+    static Map<String, Integer> totals(EntityPlayerMP p) {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        for (ItemStack st : p.inventory.mainInventory) if (st != null && st.getItem() != null) m.merge(Spec.key(st), st.stackSize, Integer::sum);
+        return m;
+    }
+
+    /** What was gained between two countings: kinds with more now than before. */
+    static Map<String, Integer> gained(Map<String, Integer> before, Map<String, Integer> now) {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> e : now.entrySet()) {
+            int d = e.getValue() - before.getOrDefault(e.getKey(), 0);
+            if (d > 0) m.put(e.getKey(), d);
+        }
+        return m;
+    }
+
+    /**
+     * How fast a block breaks with a stack in hand (the part of it broken each tick; null the bare hand), as the game
+     * would reckon it for this player.
+     */
+    static float speed(EntityPlayerMP p, ItemStack with, Block b, int x, int y, int z) {
+        int cur = p.inventory.currentItem;
+        ItemStack keep = p.inventory.mainInventory[cur];
+        p.inventory.mainInventory[cur] = with;
+        try {
+            return b.getPlayerRelativeBlockHardness(p, p.worldObj, x, y, z);
+        } catch (RuntimeException e) {
+            return 0F;
+        } finally {
+            p.inventory.mainInventory[cur] = keep;
+        }
+    }
+
+    /** Whether the block breaks into its drops with the stack in hand (stone by a pickaxe), or into nothing. */
+    static boolean harvests(EntityPlayerMP p, ItemStack with, Block b, int meta) {
+        int cur = p.inventory.currentItem;
+        ItemStack keep = p.inventory.mainInventory[cur];
+        p.inventory.mainInventory[cur] = with;
+        try {
+            return ForgeHooks.canHarvestBlock(b, p, meta);
+        } catch (RuntimeException e) {
+            return false;
+        } finally {
+            p.inventory.mainInventory[cur] = keep;
+        }
+    }
+
+    /** A choice of what to break a block with: a slot (-1: any hand will do), how long it takes, whether it drops. */
+    static final class Tool {
+
+        int slot = -1;
+        float speed;
+        boolean harvests;
+
+        int ticks() {
+            return speed <= 0F ? Integer.MAX_VALUE : speed >= 1F ? 1 : (int) Math.ceil(1F / speed);
+        }
+    }
+
+    /**
+     * The best of what is carried to break a block with: what gets its drops before what does not, then the fastest,
+     * and of those as fast as each other what does not wear (a hand, a block) before a tool.
+     */
+    static Tool best(EntityPlayerMP p, int x, int y, int z) {
+        World w = p.worldObj;
+        Block b = w.getBlock(x, y, z);
+        int meta = w.getBlockMetadata(x, y, z);
+        Tool best = new Tool();
+        best.speed = speed(p, null, b, x, y, z);
+        best.harvests = harvests(p, null, b, meta);
+        // (The slot in hand, if it is as good as a bare one, saves a change of hands.)
+        ItemStack[] inv = p.inventory.mainInventory;
+        for (int i = 0; i < inv.length; i++) {
+            ItemStack st = inv[i];
+            if (st == null || st.getMaxStackSize() > 1) continue; // (a tool is one to a slot)
+            float s = speed(p, st, b, x, y, z);
+            boolean h = harvests(p, st, b, meta);
+            if (h && !best.harvests || h == best.harvests && s > best.speed * 1.05F) {
+                best.slot = i;
+                best.speed = s;
+                best.harvests = h;
+            }
+        }
+        if (best.slot < 0) {
+            // A hand: the one held if it wears nothing, else any slot that does not.
+            ItemStack held = inv[p.inventory.currentItem];
+            if (held != null && held.getMaxStackSize() == 1) {
+                for (int i = 0; i < 9; i++) if (inv[i] == null || inv[i].getMaxStackSize() > 1) {
+                    best.slot = i;
+                    break;
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * Bring an inventory slot (0 to 35) to hand: a hotbar slot is chosen; one of the rest is swapped into the hotbar
+     * by a click in the agent's own window (any other window is closed first).
+     */
+    static void hold(Agent a, int slot) {
+        EntityPlayerMP p = a.player;
+        if (slot < 0 || slot >= 36) throw new IllegalArgumentException("inventory slots are 0 to 35");
+        if (slot < 9) {
+            if (p.inventory.currentItem != slot) Packets.held(a.handler, slot);
+            return;
+        }
+        if (p.openContainer != p.inventoryContainer) Packets.closeWindow(a.handler);
+        // Into the slot in hand if it is empty or no tool, else the first empty hotbar slot, else the one in hand.
+        int to = p.inventory.currentItem;
+        ItemStack held = p.inventory.mainInventory[to];
+        if (held != null && held.getMaxStackSize() == 1) for (int i = 0; i < 9; i++) if (p.inventory.mainInventory[i] == null) {
+            to = i;
+            break;
+        }
+        // (The agent's own window: slots 9 to 35 are the inventory's, by the same numbers.)
+        Packets.click(a.handler, slot, to, 2, a.nextAction());
+        if (p.inventory.currentItem != to) Packets.held(a.handler, to);
+    }
+
+    /** Bring what the words say to hand; false if none is carried. */
+    static boolean hold(Agent a, Spec spec) {
+        EntityPlayerMP p = a.player;
+        ItemStack held = p.inventory.getCurrentItem();
+        if (held != null && spec.matches(held)) return true;
+        int s = slot(p, spec);
+        if (s < 0) return false;
+        hold(a, s);
+        return true;
+    }
+}

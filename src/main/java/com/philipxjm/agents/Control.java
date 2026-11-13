@@ -136,6 +136,46 @@ final class Control {
             int[] at = ints(q, "at", 3);
             return order(q, new Tasks.Dig(at[0], at[1], at[2], ticks(q, "ticks", 1200)));
         });
+        route("/find", q -> now(() -> {
+            Agent a = living(q);
+            Spec what = new Spec(str(q, "what"));
+            int radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue())), limit = Math.max(1, Math.min(200, num(q, "limit", 16).intValue()));
+            int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
+            Scan.Found f = Scan.find(a.player, what, radius, y[0], y[1], limit, flag(q, "exposed"));
+            Map<String, Object> m = Agent.yes();
+            m.put("count", f.count);
+            List<Object> hits = new ArrayList<>();
+            for (Scan.Hit h : f.hits) hits.add(h.json(a.player.worldObj));
+            m.put("nearest", hits);
+            if (f.unloaded > 0) m.put("note", f.unloaded + " of the " + (f.chunks + f.unloaded) + " chunks in the radius are not loaded, and were not looked in");
+            return m;
+        }));
+        route("/equip", q -> now(() -> {
+            Agent a = living(q);
+            Spec what = new Spec(str(q, "what"));
+            if (!Inv.hold(a, what)) return Agent.no("no " + what + " is carried");
+            Map<String, Object> m = Agent.yes();
+            m.put("held", a.player.inventory.currentItem);
+            m.put("item", Agent.stack(a.player.inventory.getCurrentItem()));
+            return m;
+        }));
+        route("/break", q -> {
+            int[] at = ints(q, "at", 3);
+            return skill(q, new Skills.Break(at[0], at[1], at[2], flag(q, "anyhow"), span(q, 2400)), 2400);
+        });
+        route("/collect", q -> skill(q, new Skills.Collect(Math.max(1D, Math.min(32D, num(q, "range", 8).doubleValue())), q.has("what") ? new Spec(str(q, "what")) : null, span(q, 1200)), 1200));
+        route("/place", q -> {
+            int[] at = ints(q, "at", 3);
+            int side = num(q, "side", -1).intValue();
+            if (side < -1 || side > 5) throw new IllegalArgumentException("side must be 0 to 5");
+            return skill(q, new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side), 2400);
+        });
+        route("/gather", q -> {
+            Spec what = new Spec(str(q, "what"));
+            int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
+            int n = Math.max(1, num(q, "count", 1).intValue()), radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
+            return skill(q, new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000)), 12000);
+        });
         route("/use", q -> {
             if (!q.has("at")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
             // A right click on a block: over at once.
@@ -287,6 +327,19 @@ final class Control {
         return Agents.call(job, 30);
     }
 
+    /** How long a skill may take, in ticks: an hour at the most. */
+    private static int span(JsonObject q, int otherwise) {
+        int t = num(q, "ticks", otherwise).intValue();
+        if (t < 1 || t > 72000) throw new IllegalArgumentException("ticks must be 1 to 72000");
+        return t;
+    }
+
+    /** Start a skill and wait till it is over. */
+    private static Object skill(JsonObject q, Task task, int otherwise) throws Exception {
+        now(() -> living(q).start(task));
+        return await(q, task, span(q, otherwise) + 600);
+    }
+
     /** Start a task and wait till it is over: as long as the task may take, and a little. */
     private static Object order(JsonObject q, Task task) throws Exception {
         now(() -> living(q).start(task));
@@ -308,6 +361,7 @@ final class Control {
                     if (task.done.isDone()) return task.done.getNow(null);
                     Map<String, Object> m = Agent.yes();
                     m.put("running", task.what);
+                    if (task instanceof Routine) m.put("doing", ((Routine) task).doing);
                     m.put("ticks", task.age);
                     m.put("pos", new double[] { Agent.r(a.player.posX), Agent.r(a.player.posY), Agent.r(a.player.posZ) });
                     m.put("note", "not over yet: 'wait' to go on waiting for it, 'stop' to end it");
