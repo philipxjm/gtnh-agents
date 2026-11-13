@@ -51,7 +51,14 @@ final class Craft extends Skill {
                 int left = n - (Inv.count(p(), want) - had);
                 if (left <= 0) break;
                 say("working out how to make " + want);
-                Recipes.Plan plan = plan(want, left, using);
+                Recipes.Plan plan;
+                try {
+                    plan = plan(want, left, using);
+                } catch (Failed f) {
+                    // (What went wrong at the bench is the news, not what the count comes to after it.)
+                    if (why == null) throw f;
+                    throw new Failed(f.answer.get("error") + " (after a step went wrong: " + why + ")");
+                }
                 why = null;
                 for (Recipes.Step s : plan.steps) {
                     why = make(s);

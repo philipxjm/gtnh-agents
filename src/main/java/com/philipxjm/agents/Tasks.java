@@ -13,6 +13,72 @@ final class Tasks {
 
     private Tasks() {}
 
+    /**
+     * Dig the head out of what came down on it (gravel, sand): a body's own doing, before whatever it was at, as
+     * its breath is. The block the head is in is broken with what is in hand, and the next, till the head is free.
+     */
+    static final class Unbury extends Task {
+
+        private int[] cell;
+        private Block block;
+        private float progress;
+        private boolean begun;
+        int dug;
+
+        Unbury() {
+            super("unbury");
+        }
+
+        /** The cell a body's head is stuck in, if it is (what the game suffocates it for). */
+        static int[] cell(EntityPlayerMP p) {
+            for (int i = 0; i < 8; i++) {
+                double fx = ((i >> 0) % 2 - 0.5D) * p.width * 0.8D, fy = ((i >> 1) % 2 - 0.5D) * 0.1D, fz = ((i >> 2) % 2 - 0.5D) * p.width * 0.8D;
+                int x = MathHelper.floor_double(p.posX + fx), y = MathHelper.floor_double(p.posY + p.getEyeHeight() + fy), z = MathHelper.floor_double(p.posZ + fz);
+                if (p.worldObj.getBlock(x, y, z)
+                    .isNormalCube()) return new int[] { x, y, z };
+            }
+            return null;
+        }
+
+        @Override
+        Map<String, Object> tick(Agent a) {
+            EntityPlayerMP p = a.player;
+            World w = p.worldObj;
+            if (cell == null) {
+                cell = cell(p);
+                if (cell == null) return Agent.yes();
+                block = w.getBlock(cell[0], cell[1], cell[2]);
+                progress = 0F;
+                begun = false;
+            }
+            if (w.getBlock(cell[0], cell[1], cell[2]) != block) {
+                cell = null; // gone (or another come down in its place): looked at again
+                return null;
+            }
+            float speed = block.getPlayerRelativeBlockHardness(p, w, cell[0], cell[1], cell[2]);
+            if (speed <= 0F) return Agent.no(Agent.blockName(block) + " cannot be broken");
+            if (!begun) {
+                if (a.hitDelay > 0) return null;
+                Packets.dig(a.handler, Packets.DIG_START, cell[0], cell[1], cell[2], 0);
+                Packets.swing(a.handler);
+                begun = true;
+                if (speed >= 1F) {
+                    dug++;
+                    cell = null;
+                }
+                return null;
+            }
+            progress += speed;
+            Packets.swing(a.handler);
+            if (progress < 1F) return null;
+            Packets.dig(a.handler, Packets.DIG_FINISH, cell[0], cell[1], cell[2], 0);
+            a.hitDelay = 5;
+            dug++;
+            cell = null;
+            return null;
+        }
+    }
+
     /** Hold the controls as given for some ticks, then let go. (All let go: a wait.) */
     static final class Hold extends Task {
 

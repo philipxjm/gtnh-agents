@@ -82,7 +82,7 @@ final class Pathfinder {
         };
     }
 
-    private static final double[][] OFF = { { 0D, 0D }, { 0.2D, 0D }, { -0.2D, 0D }, { 0D, 0.2D }, { 0D, -0.2D } };
+    static final double[][] OFF = { { 0D, 0D }, { 0.2D, 0D }, { -0.2D, 0D }, { 0D, 0.2D }, { 0D, -0.2D } };
 
     /** Where a block can be touched: within the arm of the eye, and in its sight. */
     static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz) {

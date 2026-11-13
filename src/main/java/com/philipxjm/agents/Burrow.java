@@ -126,6 +126,8 @@ final class Burrow {
         boolean found;
         int looked;
         float cost;
+        /** How far the nearest the search came is from the goal (by the goal's own count). */
+        double left;
     }
 
     /** A place in the queue: a node as dear as it was when it was put there. */
@@ -326,6 +328,21 @@ final class Burrow {
      * of cells it may look at (found false).
      */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit) {
+        // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
+        // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
+        Plan best = null;
+        int looked = 0;
+        for (float keen = 1F; keen <= 9F; keen *= 3F) {
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen);
+            looked += plan.looked;
+            if (best == null || plan.found || plan.left < best.left) best = plan;
+            if (plan.found) break;
+        }
+        best.looked = looked;
+        return best;
+    }
+
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen) {
         Burrow s = new Burrow(p, goal, spare);
         Plan plan = new Plan();
         Node start = s.node(sx, sy, sz);
@@ -345,6 +362,7 @@ final class Burrow {
             }
             if (n >= 9) s.weight = Math.max(WALK, 0.8F * stone / n);
         }
+        s.weight *= keen;
         start.g = 0F;
         start.f = s.weight * (float) left;
         s.open.add(new Entry(start, start.f));
@@ -368,6 +386,7 @@ final class Burrow {
             s.expand(n);
         }
         plan.cost = best.g;
+        plan.left = bestLeft;
         for (Node n = best; n != null && n.step != null; n = n.from) plan.steps.add(n.step);
         Collections.reverse(plan.steps);
         return plan;

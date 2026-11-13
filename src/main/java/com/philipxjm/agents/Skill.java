@@ -291,7 +291,13 @@ abstract class Skill extends Routine {
             public boolean met(Pathfinder.Node n) {
                 if (far(n) > 4.5D) return false;
                 if (n.x == x && n.z == z && n.feet < y + 1 && n.feet + Terrain.HEIGHT > y) return false;
-                return faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D, n.feet + Terrain.EYE, n.z + 0.5D), x, y, z, 4.2D) != null;
+                for (Object o : p.worldObj.playerEntities) {
+                    net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                }
+                // (In sight from the middle of the place and a little off it each way, as for a block to be touched.)
+                for (double[] o : Pathfinder.OFF) if (faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]), x, y, z, 4.2D) == null) return false;
+                return true;
             }
 
             @Override
@@ -329,6 +335,7 @@ abstract class Skill extends Routine {
         } else if (hit == null && side < 0) {
             Map<String, Object> r = go(placing(p(), x, y, z), "where a block can be put at " + x + " " + y + " " + z, 1200, 12000, false);
             if (!ok(r)) return r;
+            land();
             hit = faceFor(w, a.eye(), x, y, z, a.reach());
         } else if (side >= 0) {
             int nx = x - FX[side], ny = y - FY[side], nz = z - FZ[side];

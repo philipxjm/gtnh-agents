@@ -46,6 +46,9 @@ final class Agent {
     float forward, strafe;
     boolean jump, sneak, sprint;
     Task task;
+    /** The body's own doing, before the task: its head dug out of what came down on it. */
+    Tasks.Unbury reflex;
+    int unburied;
     /** The task before, over: its answer can be asked for again. */
     Task last;
     /** Ticks till the next block may be hit: a client rests five after each block it breaks. */
@@ -73,7 +76,24 @@ final class Agent {
             fail("died");
         }
         wasAlive = alive;
-        if (task != null) {
+        // A body's own care for its head: what comes down on it is dug away before anything else is gone on with.
+        if (alive && reflex == null && Tasks.Unbury.cell(player) != null) {
+            reflex = new Tasks.Unbury();
+            AgentLog.info(name + " is buried at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": digging its head out");
+        }
+        if (reflex != null) {
+            Map<String, Object> over;
+            try {
+                over = alive ? reflex.tick(this) : no("died");
+            } catch (RuntimeException e) {
+                over = no(String.valueOf(e.getMessage()));
+            }
+            if (over != null) {
+                AgentLog.info(name + " dug " + reflex.dug + " blocks off its head" + (Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error")));
+                unburied += reflex.dug;
+                reflex = null;
+            }
+        } else if (task != null) {
             Task t = task;
             Map<String, Object> result;
             try {
@@ -113,7 +133,7 @@ final class Agent {
             && !p.isUsingItem()
             && !p.isCollidedHorizontally;
         if (run != p.isSprinting()) Packets.entityAction(handler, run ? Packets.SPRINT : Packets.UNSPRINT);
-        float f = forward, s = strafe;
+        float f = reflex != null ? 0F : forward, s = reflex != null ? 0F : strafe;
         if (sneak) {
             f *= 0.3F;
             s *= 0.3F;
@@ -126,7 +146,7 @@ final class Agent {
         p.moveStrafing = s;
         // A body's own care for its breath: with nothing to do it floats, and at work it comes up before the air is out.
         boolean under = alive() && p.isInsideOfMaterial(net.minecraft.block.material.Material.water) && (task == null || p.getAir() < 100);
-        p.setJumping(jump || under);
+        p.setJumping((jump && reflex == null) || under);
         double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
         // The living update: gravity, the move itself (and the hunger it costs), breath, food, the item in use, sleep,
         // the items walked over.
