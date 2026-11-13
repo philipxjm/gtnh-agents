@@ -4,6 +4,7 @@ import java.util.Map;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.world.World;
 
@@ -73,8 +74,19 @@ final class Tasks {
             EntityPlayerMP p = a.player;
             double dx = x - p.posX, dz = z - p.posZ;
             double d = Math.sqrt(dx * dx + dz * dz);
-            if (d <= range) return over(a, true, null);
+            // Arrived is there and at rest: a body let go at a walk slides on a quarter block (further on ice).
+            double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
+            float slide = !p.onGround ? 0.91F
+                : p.worldObj.getBlock(MathHelper.floor_double(p.posX), MathHelper.floor_double(p.boundingBox.minY) - 1, MathHelper.floor_double(p.posZ)).slipperiness * 0.91F;
+            double coast = speed / (1D - Math.min(slide, 0.99F));
+            if (d <= range && speed < 0.003D) return over(a, true, null);
             if (age >= maxTicks) return over(a, false, "out of time, " + Agent.r(d) + " short");
+            if (d <= range || coast >= d - range * 0.5D) {
+                // Let go and slide in (or back, by the steps below, if the slide goes past).
+                a.forward = a.strafe = 0F;
+                a.jump = a.sprint = a.sneak = false;
+                return null;
+            }
             if (age == 0 || age - markAge >= 60) {
                 if (age > 0 && Math.abs(p.posX - markX) + Math.abs(p.posZ - markZ) < 0.3D) return over(a, false, "stuck, " + Agent.r(d) + " short");
                 markX = p.posX;
@@ -85,7 +97,8 @@ final class Tasks {
             p.rotationPitch = 0F;
             a.forward = 1F;
             a.strafe = 0F;
-            a.sprint = sprint;
+            a.sprint = sprint && d > 2D;
+            a.sneak = d < 0.4D;   // the last of it at a creep
             a.jump = p.isInWater() || p.isCollidedHorizontally && p.onGround;
             return null;
         }
@@ -101,7 +114,7 @@ final class Tasks {
         @Override
         void stop(Agent a) {
             a.forward = a.strafe = 0F;
-            a.jump = a.sprint = false;
+            a.jump = a.sprint = a.sneak = false;
         }
     }
 
@@ -137,7 +150,7 @@ final class Tasks {
                 side = hit.sideHit;
                 boolean creative = p.theItemInWorldManager.isCreative();
                 float speed = block.getPlayerRelativeBlockHardness(p, w, x, y, z);
-                if (!creative && speed <= 0F) throw new IllegalArgumentException(Agent.blockName(block) + " cannot be broken");
+                if (!creative && speed <= 0F) throw new IllegalArgumentException(Agent.blockName(block) + " cannot be broken with what is in hand");
                 if (!creative && speed < 1F && 1F / speed > maxTicks) throw new IllegalArgumentException(
                     Agent.blockName(block) + " would take " + (int) Math.ceil(1F / speed) + " ticks with what is in hand (the limit given: " + maxTicks + ")");
                 Packets.dig(a.handler, Packets.DIG_START, x, y, z, side);

@@ -196,6 +196,10 @@ final class Agent {
         double z0 = z + b.getBlockBoundsMinZ(), z1 = z + b.getBlockBoundsMaxZ();
         double reach = reach();
         Vec3 eye = eye();
+        double nx = Math.max(x0, Math.min(eye.xCoord, x1)), ny = Math.max(y0, Math.min(eye.yCoord, y1)), nz = Math.max(z0, Math.min(eye.zCoord, z1));
+        double nearest = eye.distanceTo(Vec3.createVectorHelper(nx, ny, nz));
+        if (nearest > reach) throw new IllegalArgumentException(
+            "the block at " + x + " " + y + " " + z + " is out of reach (" + r(nearest) + " from the eye, " + r(reach) + " the arm)");
         String blocked = null;
         boolean near = false;
         final double[] at = { 0.5D, 0.15D, 0.85D };
@@ -224,7 +228,7 @@ final class Agent {
         }
         if (near) throw new IllegalArgumentException("side " + wantSide + " of the block at " + x + " " + y + " " + z + " is not in sight");
         if (blocked != null) throw new IllegalArgumentException("the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + " is in the way");
-        throw new IllegalArgumentException("the block at " + x + " " + y + " " + z + " is out of reach (" + r(reach) + " from the eye)");
+        throw new IllegalArgumentException("no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
     }
 
     /** An entity within the arm's reach and in sight, turned to; an error if it is not. */
@@ -259,6 +263,7 @@ final class Agent {
         m.put("saturation", r(p.getFoodStats().getSaturationLevel()));
         m.put("air", p.getAir());
         m.put("level", p.experienceLevel);
+        m.put("time", p.worldObj.getWorldTime() % 24000L);
         m.put("onGround", p.onGround);
         m.put("inWater", p.isInWater());
         m.put("sleeping", p.isPlayerSleeping());
@@ -297,11 +302,47 @@ final class Agent {
             if (st == null) continue;
             Map<String, Object> e = stack(st);
             e.put("slot", i);
-            if (s.inventory == p.inventory) e.put("mine", s.getSlotIndex());
+            Integer mine = mine(s);
+            if (mine != null) e.put("mine", mine);
             slots.add(e);
         }
         m.put("slots", slots);
+        m.put("free", free());
         return m;
+    }
+
+    /**
+     * The slot of the agent's own inventory a window's slot shows, or null for a slot of the thing opened. Vanilla
+     * slots say whose they are; the slots of the GUI libraries (ModularUI, both) stand on an item handler, the
+     * player's own being one named for it.
+     */
+    Integer mine(Slot s) {
+        EntityPlayerMP p = player;
+        if (s.inventory == p.inventory) return s.getSlotIndex();
+        ItemStack st = s.getStack();
+        if (st != null) for (int i = 0; i < p.inventory.mainInventory.length; i++) if (p.inventory.mainInventory[i] == st) return i;
+        try {
+            Object handler = s.getClass()
+                .getMethod("getItemHandler")
+                .invoke(s);
+            String kind = handler == null ? "" : handler.getClass().getSimpleName();
+            if (kind.startsWith("Player") && kind.endsWith("InvWrapper")) return s.getSlotIndex();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            // Not a slot of that kind.
+        }
+        return null;
+    }
+
+    /** The window's slots that are the agent's own and empty: where a stack in hand can be put down. */
+    List<Integer> free() {
+        List<Integer> out = new ArrayList<>();
+        Container c = player.openContainer;
+        for (int i = 0; i < c.inventorySlots.size(); i++) {
+            Slot s = (Slot) c.inventorySlots.get(i);
+            Integer mine = s.getStack() == null ? mine(s) : null;
+            if (mine != null && mine < 36) out.add(i);
+        }
+        return out;
     }
 
     private static void slot(List<Object> out, int slot, ItemStack st) {
