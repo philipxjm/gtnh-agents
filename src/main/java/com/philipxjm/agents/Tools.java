@@ -1,0 +1,139 @@
+package com.philipxjm.agents;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+
+/** The orders as a planner is told of them: a name, what it does in words, and what it takes. */
+final class Tools {
+
+    private Tools() {}
+
+    static final String INSTRUCTIONS = "Agents are player-like bodies in a Minecraft 1.7.10 GregTech New Horizons world, on the server, with no account. "
+        + "Each is bound by what binds a player in survival: a reach of about 4.5 blocks and a line of sight, the time a block takes to break with "
+        + "what is in hand, hunger, falls, monsters, and an inventory of 36 slots. You plan; the tools do. "
+        + "Positions are [x, y, z] with y up; an agent's pos is its feet, and the block it stands on is one below. 20 ticks are a second. "
+        + "Begin with 'agents' (who is in the world) or 'spawn', read 'state' often (health, food, inventory, the open window), travel with 'goto' "
+        + "(to a point, or with 'block' to where that block can be touched), then 'dig', 'use', 'click'. "
+        + "An agent does one thing at a time. An order that takes time (goto, walk, dig, hold, use of an item) answers when it is over, or after "
+        + "'wait' seconds (45 unless given) with \"running\": then 'wait' to go on waiting for it, or 'stop' to end it. "
+        + "An answer with ok false says why in words; what it says is true of the world (out of reach, no line of sight, no way), so change the plan rather than repeat the order.";
+
+    static final class Tool {
+
+        final String name, description;
+        final JsonObject schema = new JsonObject();
+
+        Tool(String name, String description, String... params) {
+            this.name = name;
+            this.description = description;
+            JsonObject props = new JsonObject();
+            JsonArray required = new JsonArray();
+            for (String p : params) {
+                String[] part = p.split(":", 3);
+                String type = part[1];
+                if (type.endsWith("!")) {
+                    type = type.substring(0, type.length() - 1);
+                    required.add(new com.google.gson.JsonPrimitive(part[0]));
+                }
+                JsonObject prop = new JsonObject();
+                switch (type) {
+                    case "xyz":
+                        array(prop, "integer", 3, 3);
+                        break;
+                    case "point":
+                        array(prop, "number", 2, 3);
+                        break;
+                    case "pos":
+                        array(prop, "number", 3, 3);
+                        break;
+                    case "xz":
+                        array(prop, "number", 2, 2);
+                        break;
+                    default:
+                        prop.addProperty("type", type);
+                }
+                prop.addProperty("description", part[2]);
+                props.add(part[0], prop);
+            }
+            schema.addProperty("type", "object");
+            schema.add("properties", props);
+            if (required.size() > 0) schema.add("required", required);
+        }
+
+        private static void array(JsonObject prop, String of, int min, int max) {
+            JsonObject items = new JsonObject();
+            items.addProperty("type", of);
+            prop.addProperty("type", "array");
+            prop.add("items", items);
+            prop.addProperty("minItems", min);
+            prop.addProperty("maxItems", max);
+        }
+
+        JsonObject json() {
+            JsonObject t = new JsonObject();
+            t.addProperty("name", name);
+            t.addProperty("description", description);
+            t.add("inputSchema", schema);
+            return t;
+        }
+    }
+
+    static final Map<String, Tool> ALL = new LinkedHashMap<>();
+
+    private static final String NAME = "name:string!:the agent's name", WAIT = "wait:number:seconds to wait for it to be over before answering that it is still running (45 unless given)";
+
+    private static void tool(String name, String description, String... params) {
+        ALL.put(name, new Tool(name, description, params));
+    }
+
+    static {
+        tool("agents", "The agents in the world, each with its state.");
+        tool("spawn", "Bring an agent into the world: where it left off if it has been before, else at the world's spawn. Answers with its state.",
+            "name:string!:a player's name for it, 3 to 16 letters, digits or _ (not a real player's)", "dimension:integer:the dimension to join in (0 the overworld), for a first join",
+            "at:pos:[x, y, z] to join at, for a first join");
+        tool("despawn", "Take an agent out of the world (its inventory and place are kept for the next spawn).", NAME);
+        tool("state", "An agent's place (pos: its feet), dimension, health and food (20 is full), what is in hand, its inventory, the window open before it (a chest, a "
+            + "machine: its slots), the time of day, and what it has heard in chat.", NAME);
+        tool("block", "The block at a place: its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]");
+        tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
+            "range:number:blocks, 64 at most (16 unless given)");
+        tool("goto", "Travel: a way is found and walked, round walls, up by jumps and ladders, down by drops that do not hurt, through water and wooden doors, never "
+            + "through lava or fire. Nothing is dug or placed on the way. Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
+            + "block can be touched: before 'dig' or 'use' on it). When there is no way the answer says the nearest place a body gets to.", NAME,
+            "to:point:[x, y, z] of where the feet should be, or [x, z]", "block:xyz:[x, y, z] of a block to come within reach and sight of",
+            "range:number:how near to 'to' is near enough, in blocks (0.75 unless given)", "maxFall:number:the highest drop taken, in blocks (3 unless given: more hurts)",
+            "sprint:boolean:run (faster, hungrier)", "ticks:integer:give up after this many ticks (2400 unless given, 12000 at most)", WAIT);
+        tool("walk", "Walk in a straight line to a point with no way found, jumping at what is in the way: for a step or two where 'goto' is too much. Use 'goto' to travel.",
+            NAME, "to:xz!:[x, z]", "range:number:how near is near enough (0.3 unless given)", "sprint:boolean:run", "ticks:integer:give up after this many ticks (600 unless given)", WAIT);
+        tool("hold", "Hold movement keys for some ticks, then let go (all let go: a wait). The agent moves the way it faces: 'look' first.", NAME,
+            "forward:number:1 forward, -1 back", "strafe:number:1 left, -1 right", "jump:boolean:", "sneak:boolean:", "sprint:boolean:", "ticks:integer:for how long (20 unless given)", WAIT);
+        tool("dig", "Break a block within reach and sight, at the speed of what is in hand (select the right tool first; some blocks need one to break at all or to "
+            + "drop anything). The drop falls where the block was: walk over it to pick it up.", NAME, "at:xyz!:[x, y, z]",
+            "ticks:integer:refuse a dig that would take longer than this (1200 unless given)", WAIT);
+        tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
+            + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
+            "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "
+                + "on that side (unless given, the first face in sight)",
+            "release:integer:without 'at': let go after this many ticks (a bow)", WAIT);
+        tool("look", "Turn the head: at a point, or to a yaw (0 south +z, 90 west -x, 180 north, -90 east) and pitch (90 down, -90 up).", NAME, "at:pos:[x, y, z]",
+            "yaw:number:", "pitch:number:");
+        tool("select", "Choose the hotbar slot in hand (0 to 8; inventory slots 0 to 8 are the hotbar).", NAME, "slot:integer!:0 to 8");
+        tool("click", "Click a slot of the open window (or of the agent's own inventory window when none is open), as a player's mouse does: the stack goes onto the "
+            + "cursor, or the cursor's into the slot. 'state' and 'use' list the window's slots. Mode 0: a click (button 0 left: all, 1 right: half or one); mode 1: a "
+            + "shift-click (moves the stack across); mode 2: swap with hotbar slot 'button'; mode 4: drop from the slot (button 0 one, 1 all). Slot -999 is outside the "
+            + "window (drops the cursor).", NAME, "slot:integer!:", "button:integer:0 unless given", "mode:integer:0 unless given");
+        tool("close", "Close the open window.", NAME);
+        tool("attack", "Hit an entity within reach and sight (a left click) with what is in hand. Hits land about twice a second at most.", NAME,
+            "entity:integer!:its id, from 'entities'");
+        tool("interact", "Right click an entity within reach and sight (trade, shear, feed, mount).", NAME, "entity:integer!:its id, from 'entities'");
+        tool("drop", "Drop from the stack in hand: one item, or the stack.", NAME, "stack:boolean:the whole stack");
+        tool("wake", "Leave a bed.", NAME);
+        tool("chat", "Say something in chat, or run a command the agent is allowed (/…); answers with what it heard back.", NAME, "text:string!:1 to 100 characters");
+        tool("respawn", "Come back after dying (at the bed, or the world's spawn).", NAME);
+        tool("stop", "End what the agent is at, unfinished.", NAME);
+        tool("wait", "Go on waiting for what the agent is at: answers with that order's answer when it is over (or, with nothing begun, that the agent is idle).", NAME, WAIT);
+    }
+}

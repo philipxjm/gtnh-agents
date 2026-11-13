@@ -24,6 +24,7 @@ public class AgentsMod {
     static String bindHost = "127.0.0.1";
     static int port = 25620;
     static boolean httpEnabled = true;
+    static String token = "";
     static int maxAgents = 8;
 
     private Control http;
@@ -34,6 +35,7 @@ public class AgentsMod {
         httpEnabled = cfg.getBoolean("enabled", "control", true, "Serve the control API (a planner outside the game talks to it).");
         bindHost = cfg.getString("host", "control", "127.0.0.1", "Address the control API listens on (keep it local: whoever reaches it commands the agents).");
         port = cfg.getInt("port", "control", 25620, 1, 65535, "Port of the control API.");
+        token = cfg.getString("token", "control", "", "A secret every request must carry (Authorization: Bearer <token>). Empty: none asked for; set one if the port can be reached by anyone but the planner.");
         maxAgents = cfg.getInt("max", "agents", 8, 0, 64, "How many agents may be in the world at once.");
         if (cfg.hasChanged()) cfg.save();
         FMLCommonHandler.instance()
@@ -47,8 +49,8 @@ public class AgentsMod {
         Agents.INSTANCE.serverStarted();
         if (!httpEnabled) return;
         try {
-            http = new Control(bindHost, port);
-            AgentLog.info("control API on " + bindHost + ":" + port);
+            http = new Control(bindHost, port, token);
+            AgentLog.info("control API on " + bindHost + ":" + port + " (MCP at /mcp" + (token.trim().isEmpty() ? "" : ", token asked for") + ")");
         } catch (Exception e) {
             AgentLog.error("control API failed to start", e);
         }

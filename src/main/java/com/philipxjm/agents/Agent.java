@@ -46,6 +46,8 @@ final class Agent {
     float forward, strafe;
     boolean jump, sneak, sprint;
     Task task;
+    /** The task before, over: its answer can be asked for again. */
+    Task last;
     /** Ticks till the next block may be hit: a client rests five after each block it breaks. */
     int hitDelay;
     int deaths;
@@ -82,6 +84,7 @@ final class Agent {
             }
             if (result != null && task == t) {
                 task = null;
+                last = t;
                 t.stop(this);
                 t.done.complete(result);
             }
@@ -149,6 +152,7 @@ final class Agent {
         Task t = task;
         if (t == null) return;
         task = null;
+        last = t;
         try {
             t.stop(this);
         } catch (Throwable e) {

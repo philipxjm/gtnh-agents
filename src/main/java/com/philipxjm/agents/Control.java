@@ -7,7 +7,9 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -40,13 +42,17 @@ final class Control {
         .create();
 
     private final HttpServer server;
+    /** The orders by name: what a POST to /name runs, and what the tool of that name runs for a planner over /mcp. */
+    private final Map<String, Route> routes = new LinkedHashMap<>();
+    private final String token;
 
     private interface Route {
 
         Object run(JsonObject q) throws Exception;
     }
 
-    Control(String host, int port) throws IOException {
+    Control(String host, int port, String token) throws IOException {
+        this.token = token == null ? "" : token.trim();
         server = HttpServer.create(new InetSocketAddress(host, port), 0);
         server.setExecutor(Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "gtnhagents-control");
@@ -86,6 +92,20 @@ final class Control {
         }));
 
         // ---- orders that take time
+        route("/wait", q -> {
+            // What the agent is at, waited on (again): the answer of the order that began it, when it is over.
+            Task t = now(() -> {
+                Agent a = agent(q);
+                return a.task != null ? a.task : a.last;
+            });
+            if (t == null) {
+                Map<String, Object> m = Agent.yes();
+                m.put("idle", true);
+                return m;
+            }
+            if (!q.has("wait")) q.addProperty("wait", 45);
+            return await(q, t, 12000);
+        });
         route("/hold", q -> order(q, new Tasks.Hold(num(q, "forward", 0).floatValue(), num(q, "strafe", 0).floatValue(), flag(q, "jump"), flag(q, "sneak"), flag(q, "sprint"), ticks(q, "ticks", 20))));
         route("/walk", q -> {
             double[] to = doubles(q, "to", 2);
@@ -212,7 +232,26 @@ final class Control {
             a.player = a.handler.playerEntity;
             return a.state();
         }));
+        server.createContext("/mcp", ex -> {
+            try {
+                if (allowed(ex)) Mcp.serve(ex, this);
+            } catch (Throwable e) {
+                AgentLog.error("control /mcp", e);
+                send(ex, 500, GSON.toJson(Agent.no(String.valueOf(e))));
+            }
+        });
         server.start();
+    }
+
+    /** Run an order by its name, as a POST to its path would. */
+    Object call(String name, JsonObject q) throws Exception {
+        Route r = routes.get(name);
+        if (r == null) throw new IllegalArgumentException("no such order: " + name);
+        return r.run(q);
+    }
+
+    boolean has(String name) {
+        return routes.containsKey(name);
     }
 
     void stop() {
@@ -251,7 +290,31 @@ final class Control {
     /** Start a task and wait till it is over: as long as the task may take, and a little. */
     private static Object order(JsonObject q, Task task) throws Exception {
         now(() -> living(q).start(task));
-        int ticks = ticks(q, "ticks", task instanceof Navigate ? 2400 : 1200);
+        return await(q, task, ticks(q, "ticks", task instanceof Navigate ? 2400 : 1200));
+    }
+
+    /**
+     * Wait for a task to be over. With "wait" (seconds) asked for and the task not over by then, the answer says it
+     * is still running and the task goes on: for a planner that would rather look in on a long walk than hang on it.
+     */
+    private static Object await(JsonObject q, Task task, int ticks) throws Exception {
+        Number wait = num(q, "wait", null);
+        if (wait != null && wait.doubleValue() < 30 + ticks / 4) {
+            try {
+                return task.done.get((long) (Math.max(0D, wait.doubleValue()) * 1000D), TimeUnit.MILLISECONDS);
+            } catch (TimeoutException e) {
+                return now(() -> {
+                    Agent a = agent(q);
+                    if (task.done.isDone()) return task.done.getNow(null);
+                    Map<String, Object> m = Agent.yes();
+                    m.put("running", task.what);
+                    m.put("ticks", task.age);
+                    m.put("pos", new double[] { Agent.r(a.player.posX), Agent.r(a.player.posY), Agent.r(a.player.posZ) });
+                    m.put("note", "not over yet: 'wait' to go on waiting for it, 'stop' to end it");
+                    return m;
+                });
+            }
+        }
         try {
             // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
             return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
@@ -266,7 +329,9 @@ final class Control {
     }
 
     private void route(String path, Route route) {
+        routes.put(path.substring(1), route);
         server.createContext(path, ex -> {
+            if (!allowed(ex)) return;
             Object out;
             int code = 200;
             try {
@@ -278,15 +343,64 @@ final class Control {
                 out = Agent.no(String.valueOf(e));
                 code = 500;
             }
-            byte[] body = GSON.toJson(out)
-                .getBytes(StandardCharsets.UTF_8);
-            ex.getResponseHeaders()
-                .set("Content-Type", "application/json; charset=utf-8");
-            ex.sendResponseHeaders(code, body.length);
-            try (OutputStream os = ex.getResponseBody()) {
-                os.write(body);
-            }
+            send(ex, code, GSON.toJson(out));
         });
+    }
+
+    static String json(Object o) {
+        return GSON.toJson(o);
+    }
+
+    /** Answer with JSON; with null, with nothing (a 202 says a notification was taken). */
+    static void send(HttpExchange ex, int code, String json) throws IOException {
+        if (json == null) {
+            ex.sendResponseHeaders(code, -1);
+            ex.close();
+            return;
+        }
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders()
+            .set("Content-Type", "application/json; charset=utf-8");
+        ex.sendResponseHeaders(code, body.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(body);
+        }
+    }
+
+    /**
+     * Who may ask. A page in a browser must not reach the agents by way of the user's own machine, so a request that
+     * names an origin other than this machine is turned away; and with a token set in the config, every request
+     * carries it.
+     */
+    private boolean allowed(HttpExchange ex) throws IOException {
+        String origin = ex.getRequestHeaders()
+            .getFirst("Origin");
+        if (origin != null && !origin.matches("https?://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:[0-9]+)?")) {
+            send(ex, 403, GSON.toJson(Agent.no("requests from " + origin + " are not taken")));
+            return false;
+        }
+        if (token.isEmpty()) return true;
+        String auth = ex.getRequestHeaders()
+            .getFirst("Authorization");
+        byte[] want = ("Bearer " + token).getBytes(StandardCharsets.UTF_8);
+        if (auth != null && MessageDigest.isEqual(want, auth.trim()
+            .getBytes(StandardCharsets.UTF_8))) return true;
+        send(ex, 401, GSON.toJson(Agent.no("the token set in the server's config/gtnhagents.cfg goes in the header: Authorization: Bearer <token>")));
+        return false;
+    }
+
+    /** A request's body as text (a megabyte at most). */
+    static String body(HttpExchange ex) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try (InputStream in = ex.getRequestBody()) {
+            byte[] chunk = new byte[4096];
+            int n;
+            while ((n = in.read(chunk)) > 0) {
+                buf.write(chunk, 0, n);
+                if (buf.size() > 1 << 20) throw new IllegalArgumentException("the request is too large");
+            }
+        }
+        return new String(buf.toByteArray(), StandardCharsets.UTF_8).trim();
     }
 
     /** What was asked: a POST's JSON body, a GET's query (values as strings). */
@@ -305,16 +419,7 @@ final class Control {
                 q.add(k, arr);
             } else q.addProperty(k, v);
         }
-        ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        try (InputStream in = ex.getRequestBody()) {
-            byte[] chunk = new byte[4096];
-            int n;
-            while ((n = in.read(chunk)) > 0) {
-                buf.write(chunk, 0, n);
-                if (buf.size() > 1 << 20) throw new IllegalArgumentException("the request is too large");
-            }
-        }
-        String body = new String(buf.toByteArray(), StandardCharsets.UTF_8).trim();
+        String body = body(ex);
         if (!body.isEmpty()) {
             JsonElement el;
             try {

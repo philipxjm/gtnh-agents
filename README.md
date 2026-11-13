@@ -4,8 +4,8 @@ A server-side mod for GT New Horizons (Minecraft 1.7.10): helper agents that are
 account. An agent is a real `EntityPlayerMP` on a connection that leads nowhere. The server's own code moves it,
 feeds it, hurts it and checks what it does; mods see a player. A planner (Claude Code) gives the orders.
 
-Status: the body works and finds its way (see `tests/`); the skills, the recipe solver and the MCP server are not
-written.
+Status: the body works, finds its way, and takes its orders from Claude Code over MCP (see `tests/`); the skills
+and the recipe solver are not written, so a planner still has to say each step.
 
 ## How it works
 
@@ -19,6 +19,20 @@ written.
   reach, a clear line of sight to the block's face, the ticks a block takes to break with what is in hand.
 - **Orders** come over local HTTP (`config/gtnhagents.cfg`: 127.0.0.1:25620 by default). The mod's own log is
   `logs/gtnhagents.log`.
+
+## Hooking up Claude Code
+
+The control port speaks the Model Context Protocol at `/mcp` (plain HTTP, JSON answers): each order below is a tool
+of the same name, with what it does and takes written for a planner.
+
+    claude mcp add --transport http gtnh-agents http://127.0.0.1:25620/mcp
+
+and then, in Claude Code: "spawn an agent called Ada and walk it to the chest at 120 64 -30". With `token` set in
+`config/gtnhagents.cfg`, every request must carry it (`--header "Authorization: Bearer <token>"`); set one whenever
+anything but the planner can reach the port. Requests naming a foreign `Origin` (a web page) are refused.
+
+An order that takes time answers when it is over, or after `wait` seconds (45 over MCP unless given; over plain HTTP
+only when given) with `running`; `/wait` takes up the waiting and `/stop` ends the order.
 
 ## Orders
 
@@ -43,6 +57,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/click {slot, button, mode}`, `/close` | the open window, as a mouse does (slot -999: outside) |
 | `/attack {entity}`, `/interact {entity}` | |
 | `/drop {stack?}`, `/wake`, `/respawn`, `/stop` | |
+| `/wait {wait}` | the answer of what the agent is at, when it is over (or of what it did last) |
 | `/chat {text}` | say it (a leading `/` runs a command as the agent) |
 
 ## What an agent being a player means
@@ -71,6 +86,7 @@ gets to.
     tests/spike.py           # the body: walk, dig, place, chest, craft, a GT machine, fall, eat, fight, sleep, die
     tests/path.py            # the way: walls, a one-wide lane, steps, slabs, drops, water, a ladder, doors, lava
     tests/terrain.py         # the way over real ground: round the compass and home (needs ./deploy.sh terrain)
+    tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
 
 The tests need the factory harness mod on the test server (it builds their props) and, for `seen.js`, the Mineflayer
