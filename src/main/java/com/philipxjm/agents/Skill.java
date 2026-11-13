@@ -317,6 +317,15 @@ abstract class Skill extends Routine {
 
     /** The same from a cell to stand in (what faces the one who puts it down, a machine, then faces that way). */
     protected final Map<String, Object> place(int x, int y, int z, Spec what, int side, int[] from) {
+        int mark = raised.size();
+        try {
+            return put(x, y, z, what, side, from);
+        } finally {
+            if (raised.size() > mark) takeDown(mark);
+        }
+    }
+
+    private Map<String, Object> put(int x, int y, int z, Spec what, int side, int[] from) {
         World w = w();
         if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " already");
         if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
@@ -334,7 +343,16 @@ abstract class Skill extends Routine {
             pause(4);
         } else if (hit == null && side < 0) {
             Map<String, Object> r = go(placing(p(), x, y, z), "where a block can be put at " + x + " " + y + " " + z, 1200, 12000, false);
-            if (!ok(r)) return r;
+            if (!ok(r)) {
+                // No stand for it on foot: a scaffold, built up of what is carried to spare to where a face comes in
+                // sight (and taken down again when the block is put).
+                if (Inv.count(p(), fill()) == 0) {
+                    r.put("error", r.get("error") + "; and nothing to build a scaffold of is carried (" + fill() + ")");
+                    return r;
+                }
+                Map<String, Object> t = tunnel(scaffold(w, x, y, z, a.reach()), "where a block can be put at " + x + " " + y + " " + z, 1200);
+                if (!ok(t)) return t;
+            }
             land();
             hit = faceFor(w, a.eye(), x, y, z, a.reach());
         } else if (side >= 0) {
@@ -522,7 +540,59 @@ abstract class Skill extends Routine {
         }
         pause(2);
         land();
-        return cell()[1] == c[1] + 1;
+        if (cell()[1] != c[1] + 1) return false;
+        raised.add(c);
+        return true;
+    }
+
+    /** The blocks put under the feet in this order's course, the lowest first. */
+    protected final List<int[]> raised = new ArrayList<>();
+
+    /**
+     * A scaffold taken down again: the blocks built up under the feet since a mark, broken from the top one down by
+     * the one standing on them (who comes down with them, and has them back). How many came down.
+     */
+    protected final int takeDown(int mark) {
+        World w = w();
+        int down = 0;
+        for (int i = raised.size() - 1; i >= mark; i--) {
+            int[] b = raised.remove(i);
+            Block there = w.getBlock(b[0], b[1], b[2]);
+            if (there.isAir(w, b[0], b[1], b[2]) || !fill().matches(new ItemStack(there, 1, w.getBlockMetadata(b[0], b[1], b[2])))) continue;
+            land();
+            int[] c = cell();
+            // (Only from on top of it, or from beside it: a scaffold another has since built on is left.)
+            if (!w.isAirBlock(b[0], b[1] + 1, b[2]) && !(c[0] == b[0] && c[1] == b[1] + 1 && c[2] == b[2])) continue;
+            if (Agent.sight(w, a.eye(), b[0], b[1], b[2], a.reach(), -1, null) == null && !ok(reach(b[0], b[1], b[2], 100, 1500))) continue;
+            say("taking the scaffold down (" + (i - mark + 1) + " blocks)");
+            if (ok(dig(b[0], b[1], b[2], false, 8))) down++;
+            land();
+            collect(p().posX, p().posY, p().posZ, 3D, fill(), 40);
+        }
+        return down;
+    }
+
+    /** Where a body can put a block into a cell from, reckoned over whole cells (for a way built or broken to it). */
+    static Burrow.Goal scaffold(final World w, final int x, final int y, final int z, final double reach) {
+        return new Burrow.Goal() {
+
+            @Override
+            public boolean met(int cx, int cy, int cz) {
+                if (cx == x && cz == z && (cy == y || cy + 1 == y)) return false;
+                double dx = cx - x, dy = cy + Terrain.EYE - (y + 0.5D), dz = cz - z;
+                if (dx * dx + dy * dy + dz * dz > (reach + 1D) * (reach + 1D)) return false;
+                // (Not the bottom of a shaft, walled in on all four sides: there may be no way back out of it.)
+                boolean room = false;
+                for (int f = 2; f < 6 && !room; f++) room = !firm(w, cx + FX[f], cy, cz + FZ[f]) && !firm(w, cx + FX[f], cy + 1, cz + FZ[f]);
+                if (!room) return false;
+                return faceFor(w, Vec3.createVectorHelper(cx + 0.5D, cy + Terrain.EYE, cz + 0.5D), x, y, z, reach - 0.2D) != null;
+            }
+
+            @Override
+            public double left(int cx, int cy, int cz) {
+                return Math.max(0, Math.abs(cx - x) + Math.abs(cy - y) + Math.abs(cz - z) - 4);
+            }
+        };
     }
 
     private boolean inCell(int x, int y, int z) {

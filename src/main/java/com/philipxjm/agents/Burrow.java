@@ -17,7 +17,8 @@ import net.minecraft.world.World;
  * A way through what is in the way: where the pathfinder finds no way on foot, a search over whole cells whose steps
  * may break the blocks before them (a tunnel, a stair down to an ore, up through leaves) and, with blocks to spare,
  * build a pillar under the feet. What a step costs is the time it takes with the tools carried. It never breaks what
- * holds something (a chest, a machine), nor a block with lava against it, and it never opens the floor it lands on.
+ * holds something (a chest, a machine), nor what wants a better tool than is carried (an ore, a casing: broken so, it
+ * is lost), nor a block with lava against it, and it never opens the floor it lands on.
  */
 final class Burrow {
 
@@ -201,6 +202,9 @@ final class Burrow {
                 int meta = w.getBlockMetadata(x, y, z);
                 // (Glass is no way through: in this pack it cuts the hand that breaks it, to the death.)
                 v = b.hasTileEntity(meta) || b.getBlockHardness(w, x, y, z) < 0F || kept(b) || m == Material.glass ? FIXED : SOLID;
+                // (What takes a better tool than is carried is left standing: broken, it would be lost. Plain rock
+                // and earth, which any pick or a hand gets, are what a way is broken through.)
+                if (v == SOLID && b.getHarvestLevel(meta) > 0 && !Inv.best(p, x, y, z).harvests) v = FIXED;
             }
         }
         kinds.put(k, v);
@@ -320,7 +324,10 @@ final class Burrow {
         // Straight down, if what is under the floor holds.
         if (solid(x, y - 1, z) && floor(x, y - 2, z)) to(n, x, y - 1, z, sum(4F, pass(x, y - 1, z)), false, x, y - 1, z);
         // Straight up on a block put under the feet.
-        if (spare > 0 && floor(x, y - 1, z) && kind(x, y, z) == OPEN) to(n, x, y + 1, z, sum(PUT, pass(x, y + 2, z)), true, x, y + 2, z);
+        // (And up again from the top of that: a pillar as high as there are blocks to spare.)
+        int built = 0;
+        for (Node b = n; b != null && b.step != null && b.step.pillar; b = b.from) built++;
+        if (spare > built && (built > 0 || floor(x, y - 1, z)) && kind(x, y, z) == OPEN) to(n, x, y + 1, z, sum(PUT, pass(x, y + 2, z)), true, x, y + 2, z);
     }
 
     /**

@@ -301,6 +301,22 @@ def t_sources():
     return f"water flowing down a trench, and a source under glass: the one bucket filled is filled at the open source at the trench's end ({r.get('error') or r.get('note') or 'one of two'})"
 
 
+@check('scaffold')
+def t_scaffold():
+    clear()
+    # A post three high: a block to go on top of it, out of sight from the ground.
+    build([blk(204, y, -1170, 'minecraft:glass') for y in range(4, 7)])
+    give('minecraft:wool', 1)
+    none = agent('place', what='minecraft:wool', at=[204, 7, -1170])
+    give('minecraft:dirt', 8)
+    t0 = time.time()
+    r = agent('place', what='minecraft:wool', at=[204, 7, -1170])
+    s = state()
+    assert not none['ok'] and 'scaffold' in none['error'], none
+    assert r['ok'] and at(204, 7, -1170) == 'minecraft:wool' and count(s, 'minecraft:dirt') == 8 and s['pos'][1] < 4.5, (r, s['pos'], s['inventory'])
+    return f"wool put on a post three high: no face of it in sight from the ground ({none['error'][-70:]}); with dirt a scaffold built, the wool put, the scaffold taken down again in {time.time() - t0:.0f} s"
+
+
 @check('facing')
 def t_facing():
     clear()
