@@ -153,4 +153,73 @@ final class Scan {
         Collections.sort(hits);
         if (hits.size() > limit) hits.subList(limit, hits.size()).clear();
     }
+
+    /**
+     * The lie of the land about a place, as one sees it looking over it: for each column the height of the ground
+     * (the topmost block that is not air, leaves, a trunk or a plant), drawn as a map of rows from north to south, each
+     * a string from west to east of how far the ground stands above the lowest ('0'-'9', then 'a'-'z'); '~' where
+     * water lies on top, '^' where something made stands (a block with a tile entity), '?' where the world is not
+     * loaded.
+     */
+    /** The height of the ground's top block in a column: trees, plants and water looked past (0 where none is known). */
+    static int top(World w, int x, int z) {
+        if (!w.blockExists(x, 64, z)) return 0;
+        for (int y = Math.min(255, w.getHeightValue(x, z) + 1); y > 0; y--) {
+            Block b = w.getBlock(x, y, z);
+            if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) continue;
+            net.minecraft.block.material.Material m = b.getMaterial();
+            if (m.isLiquid() || !m.blocksMovement() || m == net.minecraft.block.material.Material.plants || m == net.minecraft.block.material.Material.vine) continue;
+            return y;
+        }
+        return 0;
+    }
+
+    static Map<String, Object> ground(World w, int cx, int cz, int r) {
+        int n = 2 * r + 1;
+        int[][] h = new int[n][n];
+        char[][] mark = new char[n][n];
+        int low = 255, high = 0;
+        for (int dz = 0; dz < n; dz++) for (int dx = 0; dx < n; dx++) {
+            int x = cx - r + dx, z = cz - r + dz;
+            h[dz][dx] = -1;
+            if (!w.blockExists(x, 64, z)) continue;
+            for (int y = Math.min(255, w.getHeightValue(x, z) + 1); y > 0; y--) {
+                Block b = w.getBlock(x, y, z);
+                if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) continue;
+                net.minecraft.block.material.Material m = b.getMaterial();
+                if (m.isLiquid()) {
+                    mark[dz][dx] = '~';
+                    h[dz][dx] = y;
+                    break;
+                }
+                if (!m.blocksMovement() || m == net.minecraft.block.material.Material.plants || m == net.minecraft.block.material.Material.vine) continue;
+                if (b.hasTileEntity(w.getBlockMetadata(x, y, z))) mark[dz][dx] = '^';
+                h[dz][dx] = y;
+                break;
+            }
+            if (h[dz][dx] >= 0 && mark[dz][dx] != '~') {
+                low = Math.min(low, h[dz][dx]);
+                high = Math.max(high, h[dz][dx]);
+            }
+        }
+        List<String> rows = new ArrayList<>();
+        for (int dz = 0; dz < n; dz++) {
+            StringBuilder sb = new StringBuilder();
+            for (int dx = 0; dx < n; dx++) {
+                int v = h[dz][dx] - low;
+                if (h[dz][dx] < 0) sb.append('?');
+                else if (mark[dz][dx] != 0) sb.append(mark[dz][dx]);
+                else sb.append(v < 0 ? '0' : v < 10 ? (char) ('0' + v) : v < 36 ? (char) ('a' + v - 10) : '+');
+            }
+            rows.add(sb.toString());
+        }
+        Map<String, Object> m = Agent.yes();
+        m.put("west", cx - r);
+        m.put("north", cz - r);
+        m.put("low", low);
+        m.put("high", high);
+        m.put("rows", rows);
+        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ^ something made");
+        return m;
+    }
 }

@@ -81,6 +81,11 @@ final class Control {
             int[] at = ints(q, "at", 3);
             return flag(q, "machine") ? agent(q).machine(at[0], at[1], at[2]) : agent(q).block(at[0], at[1], at[2]);
         }));
+        route("/ground", q -> now(() -> {
+            Agent a = living(q);
+            int[] at = q.has("at") ? ints(q, "at", 2) : new int[] { Terrain.floor(a.player.posX), Terrain.floor(a.player.posZ) };
+            return Scan.ground(a.player.worldObj, at[0], at[1], Math.max(1, Math.min(40, num(q, "radius", 16).intValue())));
+        }));
         route("/store", q -> now(() -> {
             Agent a = living(q);
             double[] c = q.has("near") ? doubles(q, "near", 3) : new double[] { a.player.posX, a.player.posY, a.player.posZ };

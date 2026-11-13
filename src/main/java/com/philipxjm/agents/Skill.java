@@ -60,49 +60,107 @@ abstract class Skill extends Routine {
     protected final Map<String, Object> travel(Pathfinder.Goal goal, double gx, Double gy, double gz, String words, int ticks) {
         int end = age + ticks;
         Map<String, Object> r = null;
-        for (int tries = 0; tries < 5 && age < end; tries++) {
+        Burrow.Goal open = Burrow.open(w());
+        List<String> did = new ArrayList<>();
+        boolean out = false;
+        for (int tries = 0; tries < 10 && age < end; tries++) {
             int[] c = cell();
-            boolean covered = !w().canBlockSeeTheSky(c[0], c[1] + 1, c[2]), shut = false;
-            if (covered) {
-                // Under a roof: is it a hole with no way out? (Then not a step is walked in it: the nearest a body
-                // gets to the place may be the bottom of the hole.)
-                r = go(goal, words, end - age, 3000, false);
+            boolean shut = false;
+            if (out || !open.met(c[0], c[1], c[2])) {
+                // In a hole, or just out of one: is there a way on at all from here? (Not a step is walked till
+                // there is: the nearest a body gets to the place may be the bottom of the hole.)
+                r = go(goal, words, end - age, out ? 60000 : 3000, false);
                 if (ok(r) || age >= end) return r;
                 Object n = r.get("searched");
-                shut = n instanceof Number && ((Number) n).intValue() < 2500;
+                shut = out || n instanceof Number && ((Number) n).intValue() < 2500;
             }
             if (!shut) {
+                say("going to " + words);
                 r = go(goal, words, end - age, 60000, true);
                 if (ok(r) || age >= end) return r;
+                did.add("walked as near as " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
             }
             land();
             c = cell();
             Map<String, Object> t;
-            if (shut || !w().canBlockSeeTheSky(c[0], c[1] + 1, c[2])) {
-                t = tunnel(Burrow.open(w()), "the open", end - age);
+            if (!out && !open.met(c[0], c[1], c[2])) {
+                t = tunnel(open, "the open", end - age);
+                out = ok(t);
+                if (out) did.add("broke a way out into the open at " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
             } else {
+                out = false;
                 double dx = gx - p().posX, dz = gz - p().posZ;
-                if (Math.sqrt(dx * dx + dz * dz) > 40D) return r;
-                int ty = gy == null ? w().getHeightValue(Terrain.floor(gx), Terrain.floor(gz)) : Terrain.floor(gy);
-                t = tunnel(Burrow.cell(Terrain.floor(gx), ty, Terrain.floor(gz)), words, end - age);
-                if (ok(t)) {
-                    Map<String, Object> m = Agent.yes();
-                    m.put("arrived", true);
-                    return m;
+                double far = Math.sqrt(dx * dx + dz * dz);
+                if (far > 40D) {
+                    // Far off, and no way on from here (a wall of rock, a pit all round): a way is broken to the
+                    // ground some way on towards the place, and the walk taken up again from there.
+                    int wx = Terrain.floor(p().posX + dx * 20D / far), wz = Terrain.floor(p().posZ + dz * 20D / far);
+                    int top = Scan.top(w(), wx, wz);
+                    t = tunnel(Burrow.cell(wx, top > 0 ? top + 1 : Terrain.floor(p().posY), wz), "a way on towards " + words, end - age);
+                    if (ok(t)) did.add("broke a way on to " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
+                } else {
+                    int ty = gy == null ? Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz)) + 1 : Terrain.floor(gy);
+                    t = tunnel(Burrow.cell(Terrain.floor(gx), ty, Terrain.floor(gz)), words, end - age);
+                    if (ok(t)) {
+                        Map<String, Object> m = Agent.yes();
+                        m.put("arrived", true);
+                        return m;
+                    }
                 }
             }
             if (!ok(t)) {
                 r.put("error", r.get("error") + "; and " + t.get("error"));
+                if (!did.isEmpty()) r.put("did", did);
                 return r;
             }
         }
+        if (r != null && !did.isEmpty()) r.put("did", did);
         return r;
     }
 
     /** Come to where a block can be touched, if it cannot be from here. */
     protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes) {
         if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
-        return go(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
+        Map<String, Object> r = go(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
+        if (ok(r) && Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) == null) {
+            // The place was chosen for the sight from its middle: a body come to rest off the middle may not see.
+            int[] c = cell();
+            sub(new Tasks.Walk(c[0] + 0.5D, c[2] + 0.5D, 0.1D, false, 40));
+            land();
+        }
+        return r;
+    }
+
+    /**
+     * Off an edge: a body at rest on the rim of a block, its middle over nothing, steps onto the block (its cell is
+     * then one a body stands in, and a way can be reckoned from it).
+     */
+    protected final void foot() {
+        land();
+        EntityPlayerMP p = p();
+        World w = w();
+        int[] c = cell();
+        if (!p.onGround || firm(w, c[0], c[1] - 1, c[2])) return;
+        int bx = 0, bz = 0;
+        double least = Double.MAX_VALUE;
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+            int x = c[0] + dx, z = c[2] + dz;
+            if (!firm(w, x, c[1] - 1, z) || firm(w, x, c[1], z) || firm(w, x, c[1] + 1, z)) continue;
+            double ox = x + 0.5D - p.posX, oz = z + 0.5D - p.posZ, d = ox * ox + oz * oz;
+            if (d < least) {
+                least = d;
+                bx = dx;
+                bz = dz;
+            }
+        }
+        if (least == Double.MAX_VALUE) return;
+        sub(new Tasks.Walk(c[0] + bx + 0.5D, c[2] + bz + 0.5D, 0.12D, false, 40));
+        land();
+    }
+
+    private static boolean firm(World w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        return !b.isAir(w, x, y, z) && b.getCollisionBoundingBoxFromPool(w, x, y, z) != null;
     }
 
     protected final boolean settled() {
@@ -347,7 +405,7 @@ abstract class Skill extends Routine {
         int end = age + ticks;
         String why = "out of time";
         for (int tries = 0; tries < 16 && age < end; tries++) {
-            land();
+            foot();
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
             Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000);

@@ -61,13 +61,19 @@ final class Burrow {
         };
     }
 
-    /** Out from under the ground: any cell with the sky over the head. */
+    /**
+     * Out from under the ground: a cell with the sky over the head and the ground about it no higher than a step (the
+     * bottom of a shaft sees the sky too, and is no way out).
+     */
     static Goal open(final World w) {
         return new Goal() {
 
             @Override
             public boolean met(int x, int y, int z) {
-                return w.canBlockSeeTheSky(x, y + 1, z);
+                if (!w.canBlockSeeTheSky(x, y + 1, z)) return false;
+                int level = 0;
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if ((dx != 0 || dz != 0) && Scan.top(w, x + dx, z + dz) <= y) level++;
+                return level >= 6;
             }
 
             @Override

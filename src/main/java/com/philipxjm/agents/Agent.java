@@ -124,7 +124,9 @@ final class Agent {
         }
         p.moveForward = f;
         p.moveStrafing = s;
-        p.setJumping(jump);
+        // A body's own care for its breath: with nothing to do it floats, and at work it comes up before the air is out.
+        boolean under = alive() && p.isInsideOfMaterial(net.minecraft.block.material.Material.water) && (task == null || p.getAir() < 100);
+        p.setJumping(jump || under);
         double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
         // The living update: gravity, the move itself (and the hunger it costs), breath, food, the item in use, sleep,
         // the items walked over.

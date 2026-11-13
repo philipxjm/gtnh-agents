@@ -56,21 +56,27 @@ final class Tend extends Skill {
             int got = take(t.what, t.count, t.slot);
             if (t.count != ALL && got < t.count) notes.add("took " + got + " of " + t.count + " " + (t.what == null ? "from slot " + t.slot : t.what));
         }
+        String none = null;
         for (Move m : puts) {
             int put = put(m.what, m.count, m.slot);
+            // (Nothing at all of a thing put in: the visit has not done what it came for.)
+            if (put == 0 && none == null) none = "nothing of " + m.what + " went in" + (m.slot < 0 ? "" : " (slot " + m.slot + ")");
             if (put < (m.count == ALL ? 1 : m.count)) notes.add("put " + put + (m.count == ALL ? "" : " of " + m.count) + " " + m.what + (m.slot < 0 ? "" : " into slot " + m.slot));
         }
         pause(2);
+        boolean first = true;
         for (Move t : then) {
             int got = 0;
-            for (int tries = 0; tries < 10 && got < (t.count == ALL ? 1 : t.count); tries++) {
+            // (The first of them is waited for: a thing being made; the rest are there by then, or are not coming.)
+            for (int tries = 0; tries < (first ? 10 : 1) && got < (t.count == ALL ? 1 : t.count); tries++) {
                 got += take(t.what, t.count == ALL ? ALL : t.count - got, t.slot);
                 if (got < (t.count == ALL ? 1 : t.count)) pause(4);
             }
+            first = false;
             if (got < (t.count == ALL ? 1 : t.count)) notes.add("then took " + got + (t.count == ALL ? "" : " of " + t.count) + " " + (t.what == null ? "from slot " + t.slot : t.what));
         }
         Map<String, Integer> now = Inv.totals(p());
-        Map<String, Object> m = Agent.yes();
+        Map<String, Object> m = none == null ? Agent.yes() : Agent.no(none);
         m.put("took", Inv.gained(before, now));
         m.put("put", Inv.gained(now, before));
         m.put("holds", theirs());

@@ -82,6 +82,8 @@ final class Pathfinder {
         };
     }
 
+    private static final double[][] OFF = { { 0D, 0D }, { 0.2D, 0D }, { -0.2D, 0D }, { 0D, 0.2D }, { 0D, -0.2D } };
+
     /** Where a block can be touched: within the arm of the eye, and in its sight. */
     static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz) {
         return new Goal() {
@@ -96,8 +98,18 @@ final class Pathfinder {
             public boolean met(Node n) {
                 if (far(n) > 3.8D) return false;
                 if (n.x == bx && n.z == bz && (n.y == by || n.y + 1 == by)) return false; // in it, not at it
-                Vec3 eye = Vec3.createVectorHelper(n.x + 0.5D, n.feet + Terrain.EYE, n.z + 0.5D);
-                return Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, -1, null) != null;
+                // (Nor where another stands: two bodies do not come to rest in one place.)
+                for (Object o : p.worldObj.playerEntities) {
+                    net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                }
+                // In sight from the middle of the place and from a little off it each way: a body does not come to
+                // rest on the very middle, and a sight had by a hair there is none.
+                for (double[] o : OFF) {
+                    Vec3 eye = Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]);
+                    if (Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, -1, null) == null) return false;
+                }
+                return true;
             }
 
             @Override

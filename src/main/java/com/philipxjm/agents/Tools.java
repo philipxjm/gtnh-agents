@@ -100,6 +100,9 @@ final class Tools {
         tool("block", "The block at a place: its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]",
             "machine:boolean:also what a machine there shows of itself: the plain numbers it keeps (progress, heat, whether it is at work), the liquids in its "
                 + "tanks, and of a GregTech machine whether it is whole (mMachine) and running");
+        tool("ground", "The lie of the land about a place, as one sees it looking over it: a map of the height of the ground in each column (trees and plants "
+            + "looked past), with water and things made marked. For choosing where to build, and where is level.", NAME,
+            "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)");
         tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
             "range:number:blocks, 64 at most (16 unless given)");
         tool("goto", "Travel: a way is found and walked, round walls, up by jumps and ladders, down by drops that do not hurt, through water and wooden doors, never "
