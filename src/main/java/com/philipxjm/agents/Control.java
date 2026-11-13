@@ -79,7 +79,12 @@ final class Control {
         route("/state", q -> now(() -> agent(q).state()));
         route("/block", q -> now(() -> {
             int[] at = ints(q, "at", 3);
-            return agent(q).block(at[0], at[1], at[2]);
+            return flag(q, "machine") ? agent(q).machine(at[0], at[1], at[2]) : agent(q).block(at[0], at[1], at[2]);
+        }));
+        route("/store", q -> now(() -> {
+            Agent a = living(q);
+            double[] c = q.has("near") ? doubles(q, "near", 3) : new double[] { a.player.posX, a.player.posY, a.player.posZ };
+            return Store.told(a.player.worldObj, c, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests());
         }));
         route("/entities", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
@@ -205,7 +210,9 @@ final class Control {
             int[] at = ints(q, "at", 3);
             int side = num(q, "side", -1).intValue();
             if (side < -1 || side > 5) throw new IllegalArgumentException("side must be 0 to 5");
-            return skill(q, new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side), 2400);
+            Skills.Place pl = new Skills.Place(at[0], at[1], at[2], new Spec(str(q, "what")), side);
+            if (q.has("from")) pl.from = ints(q, "from", 3);
+            return skill(q, pl, 2400);
         });
         route("/gather", q -> {
             Spec what = new Spec(str(q, "what"));
@@ -243,9 +250,26 @@ final class Control {
             int n = Math.max(1, Math.min(2304, num(q, "count", 1).intValue()));
             return skill(q, new Craft(what, n, q.has("using") ? new Spec(str(q, "using")) : null), 2400);
         });
+        route("/fetch", q -> {
+            List<Tend.Move> takes = moves(q, "take", false);
+            if (q.has("what")) takes.add(new Tend.Move(new Spec(str(q, "what")), q.has("count") ? Math.max(1, num(q, "count", 1).intValue()) : Tend.ALL, -1));
+            if (takes.isEmpty()) throw new IllegalArgumentException("what to fetch: 'what' (and 'count'), or 'take': [{what, count}, ...]");
+            for (Tend.Move t : takes) if (t.what == null) throw new IllegalArgumentException("each thing to fetch needs a 'what'");
+            return skill(q, new Store.Fetch(takes, q.has("near") ? doubles(q, "near", 3) : null, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests()), 2400);
+        });
+        route("/stow", q -> {
+            List<Spec> what = new ArrayList<>();
+            if (q.has("what") && !"all".equals(str(q, "what"))) {
+                if (q.get("what").isJsonArray()) for (JsonElement e : q.getAsJsonArray("what")) what.add(new Spec(e.getAsString()));
+                else what.add(new Spec(str(q, "what")));
+            }
+            return skill(q, new Store.Stow(what, q.has("except") ? new Spec(str(q, "except")) : null, q.has("near") ? doubles(q, "near", 3) : null, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests()), 2400);
+        });
         route("/tend", q -> {
             int[] at = ints(q, "at", 3);
-            return skill(q, new Tend(at[0], at[1], at[2], moves(q, "take", true), moves(q, "put", false), flag(q, "keep")), 1200);
+            Tend t = new Tend(at[0], at[1], at[2], moves(q, "take", true), moves(q, "put", false), flag(q, "keep"));
+            t.then = moves(q, "then", true);
+            return skill(q, t, 1200);
         });
         route("/smelt", q -> {
             Spec what = q.has("what") ? new Spec(str(q, "what")) : null;
@@ -254,7 +278,15 @@ final class Control {
             return skill(q, new Smelt(what, n, fuel, radius, flag(q, "stay"), span(q, 14400)), 14400);
         });
         route("/use", q -> {
-            if (!q.has("at")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
+            if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
+            if (q.has("on")) {
+                // The nearest blocks of a kind, each used once (buckets filled at water).
+                String with = q.has("with") ? str(q, "with") : null;
+                Skills.Apply ap = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
+                ap.on = new Spec(str(q, "on"));
+                ap.radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
+                return skill(q, ap, 2400);
+            }
             int[] at = ints(q, "at", 3);
             int side = q.has("side") ? num(q, "side", -1).intValue() : -1;
             // With something named to use, or 'go': gone to first, and the thing brought to hand.

@@ -109,6 +109,8 @@ final class Skills {
 
         private final int x, y, z, side;
         private final Spec what;
+        /** A cell to stand in for it, if it matters. */
+        int[] from;
 
         Place(int x, int y, int z, Spec what, int side) {
             super("place");
@@ -121,7 +123,7 @@ final class Skills {
 
         @Override
         Map<String, Object> run() {
-            return place(x, y, z, what, side);
+            return place(x, y, z, what, side, from);
         }
     }
 
@@ -131,8 +133,12 @@ final class Skills {
      */
     static final class Apply extends Skill {
 
-        private final int x, y, z, side, times;
+        private int x, y, z;
+        private final int side, times;
         private final Spec with;
+        /** Instead of one block at a place: the nearest of a kind, one after another ('times' of them). */
+        Spec on;
+        int radius = 32;
 
         Apply(int x, int y, int z, Spec with, int side, int times) {
             super("use");
@@ -144,8 +150,62 @@ final class Skills {
             this.times = times;
         }
 
+        /** Each of the nearest blocks of a kind used once (water: only where it is still and open above). */
+        private Map<String, Object> each() {
+            World w = w();
+            Map<String, Integer> before = Inv.totals(p());
+            Set<Long> skip = new HashSet<>();
+            int done = 0;
+            String why = null;
+            List<int[]> used = new ArrayList<>();
+            while (done < times) {
+                if (with != null && Inv.count(p(), with) == 0) {
+                    why = done == 0 ? "carries no " + with : null;
+                    break;
+                }
+                Scan.Hit h = null;
+                for (Scan.Hit c : Scan.find(p(), on, radius, 0, 255, 200 + skip.size(), true).hits) {
+                    if (skip.contains(Burrow.key(c.x, c.y, c.z))) continue;
+                    if (c.block.getMaterial()
+                        .isLiquid() && !w.isAirBlock(c.x, c.y + 1, c.z)) continue;
+                    h = c;
+                    break;
+                }
+                if (h == null) {
+                    why = "no more " + on + " within " + radius + " blocks" + (skip.isEmpty() ? "" : " that could be used (" + skip.size() + " could not)");
+                    break;
+                }
+                skip.add(Burrow.key(h.x, h.y, h.z));
+                x = h.x;
+                y = h.y;
+                z = h.z;
+                Map<String, Integer> was = Inv.totals(p());
+                try {
+                    Map<String, Object> r = one(1);
+                    if (!ok(r)) continue;
+                } catch (Failed e) {
+                    continue;
+                }
+                if (Inv.totals(p())
+                    .equals(was)) continue;
+                done++;
+                used.add(new int[] { h.x, h.y, h.z });
+            }
+            Map<String, Integer> now = Inv.totals(p());
+            Map<String, Object> m = why == null ? Agent.yes() : Agent.no(why);
+            m.put("times", done);
+            m.put("at", used);
+            m.put("gained", Inv.gained(before, now));
+            m.put("lost", Inv.gained(now, before));
+            return m;
+        }
+
         @Override
         Map<String, Object> run() {
+            return on != null ? each() : one(times);
+        }
+
+        private Map<String, Object> one(int times) {
             World w = w();
             Block b = w.getBlock(x, y, z);
             if (b.isAir(w, x, y, z)) throw new Failed("there is no block at " + x + " " + y + " " + z);

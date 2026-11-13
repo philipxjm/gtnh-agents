@@ -242,11 +242,27 @@ abstract class Skill extends Routine {
      * brought to hand, the face clicked (crouching, so that a chest or a machine clicked on is not opened instead).
      */
     protected final Map<String, Object> place(int x, int y, int z, Spec what, int side) {
+        return place(x, y, z, what, side, null);
+    }
+
+    /** The same from a cell to stand in (what faces the one who puts it down, a machine, then faces that way). */
+    protected final Map<String, Object> place(int x, int y, int z, Spec what, int side, int[] from) {
         World w = w();
         if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " already");
         if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
-        MovingObjectPosition hit = side < 0 && settled() && !inCell(x, y, z) ? faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D) : null;
-        if (hit == null && side < 0) {
+        MovingObjectPosition hit = side < 0 && from == null && settled() && !inCell(x, y, z) ? faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D) : null;
+        if (from != null) {
+            int[] c = cell();
+            if (c[0] != from[0] || c[1] != from[1] || c[2] != from[2] || !settled()) {
+                Map<String, Object> r = travel(Pathfinder.near(from[0] + 0.5D, (double) from[1], from[2] + 0.5D, 0.3D), from[0] + 0.5D, (double) from[1], from[2] + 0.5D, "the cell at " + from[0] + " " + from[1] + " " + from[2], 1200);
+                if (!ok(r)) return r;
+                land();
+            }
+            hit = side < 0 ? faceFor(w, a.eye(), x, y, z, a.reach()) : Agent.sight(w, a.eye(), x - FX[side], y - FY[side], z - FZ[side], a.reach(), side, null);
+            if (hit == null) throw new Failed("no face to put a block on at " + x + " " + y + " " + z + " is in sight from " + from[0] + " " + from[1] + " " + from[2]);
+            a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+            pause(4);
+        } else if (hit == null && side < 0) {
             Map<String, Object> r = go(placing(p(), x, y, z), "where a block can be put at " + x + " " + y + " " + z, 1200, 12000, false);
             if (!ok(r)) return r;
             hit = faceFor(w, a.eye(), x, y, z, a.reach());
@@ -541,7 +557,12 @@ abstract class Skill extends Routine {
         Packets.swing(a.handler);
         pause();
         if (ownWindow()) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " opened nothing");
+        opened = new int[] { x, y, z };
+        Store.saw(a, x, y, z);
     }
+
+    /** Where the thing stands whose window is open (if a block's). */
+    private int[] opened;
 
     /** Whether a slot of the open window is the opened thing's (not one of the agent's own). */
     protected final boolean theirs(int slot) {
@@ -568,7 +589,23 @@ abstract class Skill extends Routine {
     protected final int take(Spec what, int count, int slot) {
         Container c = win();
         int got = 0;
-        for (int i = slot < 0 ? 0 : slot; i < (slot < 0 ? c.inventorySlots.size() : slot + 1) && got < count; i++) {
+        // What a window makes (slots that would not take back what lies in them) before what it is made of: taking
+        // the makings away first unmakes it.
+        List<Integer> order = new ArrayList<>();
+        if (slot >= 0) order.add(slot);
+        else for (int pass = 0; pass < 2; pass++) for (int i = 0; i < c.inventorySlots.size(); i++) {
+            Slot sl = (Slot) c.inventorySlots.get(i);
+            ItemStack st = sl.getStack();
+            boolean made = false;
+            try {
+                made = st != null && !sl.isItemValid(st);
+            } catch (Throwable t) {
+                // A slot that cannot say: taken with the rest.
+            }
+            if (made == (pass == 0)) order.add(i);
+        }
+        for (int i : order) {
+            if (got >= count) break;
             if (i >= c.inventorySlots.size() || !theirs(i)) continue;
             ItemStack st = in(i);
             if (st == null || (what != null && !what.matches(st))) continue;
@@ -635,6 +672,9 @@ abstract class Skill extends Routine {
     protected final void shut() {
         if (!ownWindow()) {
             emptyCursor();
+            // (What it holds as it is left: remembered, for whoever next wants something of it.)
+            if (opened != null) Store.saw(a, opened[0], opened[1], opened[2]);
+            opened = null;
             Packets.closeWindow(a.handler);
         }
     }

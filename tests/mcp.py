@@ -79,12 +79,12 @@ def t_hello():
 def t_tools():
     tools = rpc('tools/list')['result']['tools']
     names = [t['name'] for t in tools]
-    want = 'agents spawn despawn state block entities goto walk hold dig find equip break collect place gather queue next recipes craft tend smelt use look select click close attack interact drop wake chat respawn stop wait'.split()
+    want = 'agents spawn despawn state block entities goto walk hold dig find equip break collect place gather queue next fetch stow store recipes craft tend smelt use look select click close attack interact drop wake chat respawn stop wait'.split()
     assert sorted(names) == sorted(want), sorted(set(names) ^ set(want))
     for t in tools:
         s = t['inputSchema']
         assert s['type'] == 'object' and len(t['description']) > 8, t
-        assert t['name'] == 'agents' or s['required'][0] == 'name', t
+        assert t['name'] in ('agents', 'next', 'recipes') or s['required'][0] == 'name', t
         for k, p in s['properties'].items():
             assert p['type'] in ('string', 'number', 'integer', 'boolean', 'array') and 'description' in p, (t['name'], k, p)
     return f'{len(tools)} tools, each with a schema'

@@ -191,7 +191,8 @@ final class Burrow {
             else if (b.getCollisionBoundingBoxFromPool(w, x, y, z) == null && m != Material.web) v = OPEN;
             else {
                 int meta = w.getBlockMetadata(x, y, z);
-                v = b.hasTileEntity(meta) || b.getBlockHardness(w, x, y, z) < 0F || kept(b) ? FIXED : SOLID;
+                // (Glass is no way through: in this pack it cuts the hand that breaks it, to the death.)
+                v = b.hasTileEntity(meta) || b.getBlockHardness(w, x, y, z) < 0F || kept(b) || m == Material.glass ? FIXED : SOLID;
             }
         }
         kinds.put(k, v);

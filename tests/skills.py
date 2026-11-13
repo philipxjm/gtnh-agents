@@ -174,5 +174,85 @@ def t_smelt():
     return f"8 cobblestone shared between 2 furnaces with the coal for it and brought out as stone in {time.time() - t0:.0f} s; with no fuel refused"
 
 
+@check('store')
+def t_store():
+    clear()
+    build([blk(210, 4, -1170, 'minecraft:chest'), blk(206, 4, -1170, 'minecraft:chest'), blk(204, 4, -1176, 'minecraft:chest')])
+    give('minecraft:cobblestone', 64)
+    give('minecraft:cobblestone', 20)
+    give('minecraft:stick', 5)
+    give('minecraft:wooden_pickaxe')
+    a = agent('stow')
+    s = state()
+    assert a['ok'] and a['put'] == {'minecraft:cobblestone@0': 84, 'minecraft:stick@0': 5} and count(s, 'minecraft:wooden_pickaxe') == 1, (a, s['inventory'])
+    told = agent('store')
+    assert told['chests'] == 3 and told['holds'] == {'minecraft:cobblestone@0': 84, 'minecraft:stick@0': 5}, told
+    f = agent('fetch', take=[{'what': 'minecraft:cobblestone', 'count': 66}, {'what': 'minecraft:stick', 'count': 2}])
+    s = state()
+    assert f['ok'] and count(s, 'minecraft:cobblestone') == 66 and count(s, 'minecraft:stick') == 2, (f, s['inventory'])
+    none = agent('fetch', what='minecraft:coal', count=2)
+    assert not none['ok'] and 'coal' in none['error'], none
+    return f"84 cobblestone and 5 sticks stowed (the pickaxe kept), remembered by 'store'; 66 and 2 fetched back; coal there is none of: {none['error'][:60]}"
+
+
+@check('parts')
+def t_parts():
+    clear()
+    build([blk(210, 4, -1170, 'TConstruct:ToolStationBlock', 1), blk(206, 4, -1170, 'TConstruct:ToolStationBlock', 0)])
+    give('TConstruct:woodPattern', 1, 2)
+    give('TConstruct:woodPattern', 1, 9)
+    give('minecraft:flint', 1)
+    give('minecraft:planks', 1)
+    give('minecraft:stick', 1)
+    h = agent('tend', at=[210, 4, -1170], put=[{'what': 'TConstruct:woodPattern@2', 'slot': 0}, {'what': 'minecraft:flint', 'slot': 2}], then=[4, 5, 0])
+    b = agent('tend', at=[210, 4, -1170], put=[{'what': 'TConstruct:woodPattern@9', 'slot': 0}, {'what': 'minecraft:planks', 'slot': 2}], then=[4, 5, 0])
+    t = agent('tend', at=[206, 4, -1170], put=[{'what': 'TConstruct:pickaxeHead', 'slot': 1}, {'what': 'minecraft:stick', 'count': 1, 'slot': 2},
+                                               {'what': 'TConstruct:binding', 'slot': 3}], then=[0])
+    pick = [i for i in state()['inventory'] if i['id'] == 'TConstruct:pickaxe']
+    assert h['ok'] and b['ok'] and t['ok'] and pick and pick[0]['tool']['HarvestLevel'] == 0 and pick[0]['tool']['TotalDurability'] > 0, (h, b, t, pick)
+    return f"a flint pickaxe head and a binding cut at the Part Builder, the pickaxe put together at the Tool Station: three orders; it tells its state: {pick[0]['tool']}"
+
+
+@check('bucket')
+def t_bucket():
+    clear()
+    build([blk(x, 3, -1166, 'minecraft:water') for x in (212, 213, 214)])
+    give('minecraft:bucket', 2)
+    r = agent('use', on='minecraft:water@0', times=2, radius=16, **{'with': 'minecraft:bucket'})
+    s = state()
+    build([blk(x, 3, -1166, 'minecraft:grass') for x in (212, 213, 214)])
+    assert r['ok'] and r['times'] == 2 and count(s, 'minecraft:water_bucket') == 2, (r, s['inventory'])
+    return f"2 buckets filled at the nearest still water, one order: {r['at']}"
+
+
+@check('facing')
+def t_facing():
+    clear()
+    give('gregtech:gt.blockmachines', 2, 100)
+    a = agent('place', at=[208, 4, -1175], what='gregtech:gt.blockmachines@100', **{'from': [208, 4, -1173]})
+    b = agent('place', at=[212, 4, -1175], what='gregtech:gt.blockmachines@100', **{'from': [214, 4, -1175]})
+    ma, mb = agent('block', at=[208, 4, -1175], machine=True), agent('block', at=[212, 4, -1175], machine=True)
+    assert a['ok'] and b['ok'] and ma['keeps']['mFacing'] == 3 and mb['keeps']['mFacing'] == 5, (a, b, ma, mb)
+    assert ma['gregtech']['kind'] and ma['tanks'], ma
+    harness('/clear', {'dim': 0, 'from': [X0, 4, Z0], 'to': [X0 + 16, 14, Z0 + 16]})
+    return f"two boilers put down from cells named: one faces south, one east; a look at one tells its heat ({ma['keeps']['mTemperature']}) and tanks ({len(ma['tanks'])})"
+
+
+@check('queue')
+def t_queue():
+    clear()
+    build([blk(210, 4, -1170, 'minecraft:chest')] + [blk(x, 4, -1176, 'minecraft:dirt') for x in (203, 205, 207)])
+    q = agent('queue', orders=[{'order': 'gather', 'what': 'minecraft:dirt', 'count': 3, 'radius': 12, 'y': [4, 20]},
+                               {'order': 'stow', 'what': 'minecraft:dirt'},
+                               {'order': 'fetch', 'what': 'minecraft:dirt', 'count': 2}])
+    s = state()
+    assert q['ok'] and q['ran'] == 3 and count(s, 'minecraft:dirt') == 2, (q, s['inventory'])
+    bad = agent('queue', orders=[{'order': 'fetch', 'what': 'minecraft:coal', 'count': 1}, {'order': 'stow'}])
+    assert not bad['ok'] and bad['ran'] == 1, bad
+    n = agent('next', after=0)
+    assert n['ok'] and any(e['name'] == NAME and e['order'] == 'queue' for e in n['ended']) and NAME in str(n['idle']), n
+    return f"three orders in a row by one (3 dirt gathered, stowed, 2 fetched back); a row stops at the order that fails; 'next' tells of {len(n['ended'])} ended tasks"
+
+
 if __name__ == '__main__':
     spike.main()

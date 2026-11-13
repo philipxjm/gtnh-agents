@@ -385,8 +385,32 @@ final class Agent {
         } catch (Throwable t) {
             // A name is a nicety, and some items' names need a client.
         }
-        if (st.hasTagCompound()) e.put("nbt", true);
+        if (st.hasTagCompound()) {
+            e.put("nbt", true);
+            // A tool's state, as its tooltip tells it: a Tinkers tool's level, wear and experience; a GregTech one's wear.
+            for (String k : new String[] { "InfiTool", "GT.ToolStats" }) if (st.getTagCompound()
+                .hasKey(k, 10)) {
+                    Map<String, Object> tool = numbers(st.getTagCompound()
+                        .getCompoundTag(k));
+                    tool.keySet()
+                        .retainAll(java.util.Arrays.asList("Broken", "Damage", "TotalDurability", "MaxDamage", "HarvestLevel", "HeadEXP", "ToolEXP", "ToolLevel"));
+                    if (!tool.isEmpty()) e.put("tool", tool);
+                }
+        }
         return e;
+    }
+
+    /** The plain numbers and words of a tag (not what is nested in it). */
+    static Map<String, Object> numbers(net.minecraft.nbt.NBTTagCompound tag) {
+        Map<String, Object> m = new java.util.TreeMap<>();
+        for (Object o : tag.func_150296_c()) {
+            String k = (String) o;
+            net.minecraft.nbt.NBTBase v = tag.getTag(k);
+            if (v instanceof net.minecraft.nbt.NBTTagByte || v instanceof net.minecraft.nbt.NBTTagShort || v instanceof net.minecraft.nbt.NBTTagInt || v instanceof net.minecraft.nbt.NBTTagLong) m.put(k, ((net.minecraft.nbt.NBTBase.NBTPrimitive) v).func_150291_c());
+            else if (v instanceof net.minecraft.nbt.NBTBase.NBTPrimitive) m.put(k, r(((net.minecraft.nbt.NBTBase.NBTPrimitive) v).func_150286_g()));
+            else if (v instanceof net.minecraft.nbt.NBTTagString) m.put(k, ((net.minecraft.nbt.NBTTagString) v).func_150285_a_());
+        }
+        return m;
     }
 
     static String blockName(Block b) {
@@ -408,6 +432,72 @@ final class Agent {
         m.put("hardness", r(b.getBlockHardness(w, x, y, z)));
         TileEntity te = w.getTileEntity(x, y, z);
         if (te != null) m.put("tile", te.getClass().getName());
+        return m;
+    }
+
+    /**
+     * What a machine shows of itself (as its window and a look at it tell a player): the plain numbers it keeps (its
+     * progress, whether it is at work), the liquids in it, and of a GregTech machine whether it is whole.
+     */
+    Map<String, Object> machine(int x, int y, int z) {
+        Map<String, Object> m = block(x, y, z);
+        TileEntity te = player.worldObj.getTileEntity(x, y, z);
+        if (te == null) return m;
+        try {
+            net.minecraft.nbt.NBTTagCompound tag = new net.minecraft.nbt.NBTTagCompound();
+            te.writeToNBT(tag);
+            Map<String, Object> n = numbers(tag);
+            n.remove("x");
+            n.remove("y");
+            n.remove("z");
+            n.remove("id");
+            m.put("keeps", n);
+        } catch (Throwable t) {
+            // Not every tile entity can be written at any moment.
+        }
+        if (te instanceof net.minecraftforge.fluids.IFluidHandler) try {
+            List<Object> tanks = new ArrayList<>();
+            net.minecraftforge.fluids.FluidTankInfo[] info = ((net.minecraftforge.fluids.IFluidHandler) te).getTankInfo(net.minecraftforge.common.util.ForgeDirection.UNKNOWN);
+            if (info != null) for (net.minecraftforge.fluids.FluidTankInfo i : info) {
+                Map<String, Object> t = new LinkedHashMap<>();
+                t.put("fluid", i.fluid == null || i.fluid.getFluid() == null ? null : i.fluid.getFluid().getName());
+                t.put("amount", i.fluid == null ? 0 : i.fluid.amount);
+                t.put("capacity", i.capacity);
+                tanks.add(t);
+            }
+            m.put("tanks", tanks);
+        } catch (Throwable t) {
+            // No tanks told.
+        }
+        try {
+            Object mte = te.getClass()
+                .getMethod("getMetaTileEntity")
+                .invoke(te);
+            if (mte != null) {
+                Map<String, Object> g = new LinkedHashMap<>();
+                g.put("kind", mte.getClass().getSimpleName());
+                for (String f : new String[] { "mMachine", "mTemperature", "mProgresstime", "mMaxProgresstime", "mSteam", "mEUt", "mWrench", "mScrewdriver" }) for (Class<?> c = mte.getClass(); c != null; c = c.getSuperclass()) try {
+                    java.lang.reflect.Field fd = c.getDeclaredField(f);
+                    fd.setAccessible(true);
+                    Object v = fd.get(mte);
+                    if (v instanceof Number || v instanceof Boolean) g.put(f, v);
+                    else if (v instanceof net.minecraftforge.fluids.FluidStack) g.put(f, ((net.minecraftforge.fluids.FluidStack) v).amount);
+                    break;
+                } catch (NoSuchFieldException e) {
+                    // Further up, or not this machine's.
+                }
+                for (String f : new String[] { "isActive", "isAllowedToWork", "getProgress", "getMaxProgress", "getFrontFacing" }) try {
+                    g.put(f, te.getClass()
+                        .getMethod(f)
+                        .invoke(te));
+                } catch (NoSuchMethodException e) {
+                    // Not told.
+                }
+                m.put("gregtech", g);
+            }
+        } catch (Throwable t) {
+            // Not a GregTech machine.
+        }
         return m;
     }
 

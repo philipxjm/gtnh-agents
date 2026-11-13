@@ -33,6 +33,8 @@ final class Tend extends Skill {
     private final int x, y, z;
     private final List<Move> takes, puts;
     private final boolean keep;
+    /** What to take once the things are put in (what a table of parts then makes), each waited for a little. */
+    List<Move> then = new ArrayList<>();
 
     Tend(int x, int y, int z, List<Move> takes, List<Move> puts, boolean keep) {
         super("tend");
@@ -59,6 +61,14 @@ final class Tend extends Skill {
             if (put < (m.count == ALL ? 1 : m.count)) notes.add("put " + put + (m.count == ALL ? "" : " of " + m.count) + " " + m.what + (m.slot < 0 ? "" : " into slot " + m.slot));
         }
         pause(2);
+        for (Move t : then) {
+            int got = 0;
+            for (int tries = 0; tries < 10 && got < (t.count == ALL ? 1 : t.count); tries++) {
+                got += take(t.what, t.count == ALL ? ALL : t.count - got, t.slot);
+                if (got < (t.count == ALL ? 1 : t.count)) pause(4);
+            }
+            if (got < (t.count == ALL ? 1 : t.count)) notes.add("then took " + got + (t.count == ALL ? "" : " of " + t.count) + " " + (t.what == null ? "from slot " + t.slot : t.what));
+        }
         Map<String, Integer> now = Inv.totals(p());
         Map<String, Object> m = Agent.yes();
         m.put("took", Inv.gained(before, now));

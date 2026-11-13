@@ -97,15 +97,19 @@ final class Tools {
         tool("despawn", "Take an agent out of the world (its inventory and place are kept for the next spawn).", NAME);
         tool("state", "An agent's place (pos: its feet), dimension, health and food (20 is full), what is in hand, its inventory, the window open before it (a chest, a "
             + "machine: its slots), the time of day, and what it has heard in chat.", NAME);
-        tool("block", "The block at a place: its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]");
+        tool("block", "The block at a place: its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]",
+            "machine:boolean:also what a machine there shows of itself: the plain numbers it keeps (progress, heat, whether it is at work), the liquids in its "
+                + "tanks, and of a GregTech machine whether it is whole (mMachine) and running");
         tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
             "range:number:blocks, 64 at most (16 unless given)");
         tool("goto", "Travel: a way is found and walked, round walls, up by jumps and ladders, down by drops that do not hurt, through water and wooden doors, never "
-            + "through lava or fire. Nothing is dug or placed on the way. Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
+            + "through lava or fire. To a point ('to') a way is broken where none goes: out of a hole into the open first, and through what stands before a place that is "
+            + "near (\"walk\": true for never breaking anything). Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
             + "block can be touched: before 'dig' or 'use' on it). When there is no way the answer says the nearest place a body gets to.", NAME,
             "to:point:[x, y, z] of where the feet should be, or [x, z]", "block:xyz:[x, y, z] of a block to come within reach and sight of",
             "range:number:how near to 'to' is near enough, in blocks (0.75 unless given)", "maxFall:number:the highest drop taken, in blocks (3 unless given: more hurts)",
-            "sprint:boolean:run (faster, hungrier)", "ticks:integer:give up after this many ticks (2400 unless given, 12000 at most)", WAIT);
+            "sprint:boolean:run (faster, hungrier; with 'walk')", "walk:boolean:on foot only: nothing broken or built on the way",
+            "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
         tool("walk", "Walk in a straight line to a point with no way found, jumping at what is in the way: for a step or two where 'goto' is too much. Use 'goto' to travel.",
             NAME, "to:xz!:[x, z]", "range:number:how near is near enough (0.3 unless given)", "sprint:boolean:run", "ticks:integer:give up after this many ticks (600 unless given)", WAIT);
         tool("hold", "Hold movement keys for some ticks, then let go (all let go: a wait). The agent moves the way it faces: 'look' first.", NAME,
@@ -126,7 +130,8 @@ final class Tools {
             "ticks:integer:give up after this many ticks (1200 unless given)", WAIT);
         tool("place", "Put a carried block into a cell: the agent goes to where it can, and clicks a face of a neighbour of the cell (crouching, so nothing is opened).",
             NAME, "at:xyz!:[x, y, z] of the cell the block is to be in", "what:string!:the kind of block, as for 'find'",
-            "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given", WAIT);
+            "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given",
+            "from:xyz:[x, y, z] of a cell to stand in for it: what turns to face the one who puts it down (a GregTech machine, a furnace) then faces that way", WAIT);
         tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
             + "need be), broken with the best tool carried, and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
             + "'want' in how many more of an item are carried than at the start (the dust an ore drops, the flint of gravel). Answers with what was gained; ok false "
@@ -135,6 +140,19 @@ final class Tools {
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
             "near:pos:[x, y, z] of a place to gather about instead of where the agent stands: it goes there first (a vein known of, far off)",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
+        tool("fetch", "Fetch things out of the chests standing about (a store): the agent goes to the chests remembered to hold the kind (what any agent saw when it "
+            + "had one open), then to those no one has opened yet, and takes by hand till it has the number. Answers with what was got; an error says what the "
+            + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",
+            "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "near:pos:[x, y, z] of the store, if not where the agent stands",
+            "radius:integer:chests within so many blocks of the place (16 unless given)", "in:string:what counts as a chest (minecraft:chest unless given)", WAIT);
+        tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room. "
+            + "With no 'what' (or \"all\") everything that stacks goes, and tools, buckets and books are kept.", NAME,
+            "what:string:the kind to put away (as for 'find'), or an array of kinds", "except:string:a kind to keep back",
+            "near:pos:[x, y, z] of the store, if not where the agent stands", "radius:integer:chests within so many blocks of the place (16 unless given)",
+            "in:string:what counts as a chest (minecraft:chest unless given)", WAIT);
+        tool("store", "What the agents remember of the chests about a place: what each held when one of them last had it open, the sum of it, the free slots, and "
+            + "how many chests no one has opened yet. Nothing is looked into for this.", NAME, "near:pos:[x, y, z] of the store, if not where the agent stands",
+            "radius:integer:chests within so many blocks (16 unless given)");
         tool("queue", "Orders one after another as one task, with no planner between: {\"orders\": [{\"order\": \"goto\", \"to\": [..]}, {\"order\": "
             + "\"gather\", ..}, {\"order\": \"tend\", ..}]}, each what the order of that name takes. It ends at the first that fails, unless that one says "
             + "\"anyway\": true; 'repeat' runs the list again and again. Answers with what each order answered (the last 40).", NAME,
@@ -157,7 +175,8 @@ final class Tools {
             + "'find'; put: all carried of it, wherever the window sends it; take: all of it there), a slot's number (take: all in that slot), \"all\" (take: "
             + "everything), or {\"what\", \"count\", \"slot\"} to say how many and into or out of which slot. With neither, just a look inside. A furnace's "
             + "slots: 0 what is smelted, 1 fuel, 2 what is made.", NAME, "at:xyz!:[x, y, z] of the block", "take:array:what to take out",
-            "put:array:what to put in", "keep:boolean:leave the window open after (for 'click')", WAIT);
+            "put:array:what to put in", "then:array:what to take out after the putting in (as 'take'): what a table of parts makes of what was put",
+            "keep:boolean:leave the window open after (for 'click')", WAIT);
         tool("smelt", "Smelt what is carried in the furnaces standing near: shared out between those free for it, each given the fuel its share takes (10 s an "
             + "item), and what any furnace has done taken out on the way. With 'stay' the agent waits by them and brings the lot out; without, they are left "
             + "burning (\"burning\"), and a later 'smelt' with no 'what' fetches what all the furnaces near have made.", NAME,
@@ -171,6 +190,9 @@ final class Tools {
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
+            "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
+                + "{\"on\": \"minecraft:water@0\", \"with\": \"minecraft:bucket\", \"times\": 4})",
+            "radius:integer:with 'on': how far to look (32 unless given)",
             "release:integer:without 'at': let go after this many ticks (a bow)", WAIT);
         tool("look", "Turn the head: at a point, or to a yaw (0 south +z, 90 west -x, 180 north, -90 east) and pitch (90 down, -90 up).", NAME, "at:pos:[x, y, z]",
             "yaw:number:", "pitch:number:");
