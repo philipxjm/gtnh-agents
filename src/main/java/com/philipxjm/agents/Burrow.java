@@ -61,6 +61,22 @@ final class Burrow {
         };
     }
 
+    /** Out from under the ground: any cell with the sky over the head. */
+    static Goal open(final World w) {
+        return new Goal() {
+
+            @Override
+            public boolean met(int x, int y, int z) {
+                return w.canBlockSeeTheSky(x, y + 1, z);
+            }
+
+            @Override
+            public double left(int x, int y, int z) {
+                return Math.max(0, w.getHeightValue(x, z) - 1 - y);
+            }
+        };
+    }
+
     /** A cell to stand in. */
     static Goal cell(final int tx, final int ty, final int tz) {
         return new Goal() {

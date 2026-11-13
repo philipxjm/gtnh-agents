@@ -52,6 +52,32 @@ final class Skills {
         }
     }
 
+    /** Go to a place, by breaking a way where none goes (out of a hole first, if in one). */
+    static final class Travel extends Skill {
+
+        private final Pathfinder.Goal goal;
+        private final double x, z;
+        private final Double y;
+        private final String words;
+        private final int ticks;
+
+        Travel(Pathfinder.Goal goal, double x, Double y, double z, String words, int ticks) {
+            super("goto");
+            this.goal = goal;
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.words = words;
+            this.ticks = ticks;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            say("going to " + words);
+            return travel(goal, x, y, z, words, ticks);
+        }
+    }
+
     /** Pick up what lies about. */
     static final class Collect extends Skill {
 
@@ -100,6 +126,76 @@ final class Skills {
     }
 
     /**
+     * Use what is carried on a block: gone to, the thing brought to hand (or a hand that holds nothing), and the block
+     * right clicked. On water or lava it is the item that is used, looking at it (a bucket filled).
+     */
+    static final class Apply extends Skill {
+
+        private final int x, y, z, side, times;
+        private final Spec with;
+
+        Apply(int x, int y, int z, Spec with, int side, int times) {
+            super("use");
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.with = with;
+            this.side = side;
+            this.times = times;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            World w = w();
+            Block b = w.getBlock(x, y, z);
+            if (b.isAir(w, x, y, z)) throw new Failed("there is no block at " + x + " " + y + " " + z);
+            String id = Agent.blockName(b);
+            Map<String, Integer> before = Inv.totals(p());
+            say("going to " + id);
+            shut();
+            Map<String, Object> r = approach(x, y, z, 1200);
+            if (!ok(r)) return r;
+            int done = 0;
+            int window = p().openContainer.windowId;
+            for (int i = 0; i < times; i++) {
+                if (with == null) freeHand();
+                else if (!Inv.hold(a, with)) {
+                    if (i == 0) throw new Failed("carries no " + with);
+                    break;
+                }
+                pause(2);
+                net.minecraft.util.MovingObjectPosition hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), side, null);
+                if (hit == null) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is not in sight");
+                a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+                pause(2);
+                net.minecraft.item.ItemStack held = p().inventory.getCurrentItem();
+                say("using " + (held == null ? "a hand" : Spec.label(held)) + " on " + id);
+                if (b.getMaterial()
+                    .isLiquid()) {
+                    if (held == null) throw new Failed("nothing in hand to use on " + id);
+                    Packets.useItem(a.handler, held);
+                } else Packets.place(a.handler, x, y, z, hit.sideHit, held, (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+                Packets.swing(a.handler);
+                pause(4);
+                done++;
+                if (!ownWindow()) break;
+                b = w.getBlock(x, y, z);
+                if (b.isAir(w, x, y, z)) break;
+            }
+            Map<String, Integer> now = Inv.totals(p());
+            Map<String, Object> m = Agent.yes();
+            m.put("times", done);
+            m.put("gained", Inv.gained(before, now));
+            m.put("lost", Inv.gained(now, before));
+            boolean opened = !ownWindow() && p().openContainer.windowId != window;
+            m.put("opened", opened);
+            if (opened) m.put("window", a.window());
+            m.put("sleeping", p().isPlayerSleeping());
+            return m;
+        }
+    }
+
+    /**
      * Get a number of something out of the world: the nearest block of the kind found, gone to, broken with the best
      * tool carried, its drops picked up, and so on till there is enough (counted in what is carried of 'want', or in
      * blocks broken) or no more to be had.
@@ -109,6 +205,8 @@ final class Skills {
         private final Spec block, want;
         private final int n, radius, y0, y1, ticks;
         private final boolean buried;
+        /** Where to look about, if not about the agent: [x, y, z]. */
+        double[] near;
 
         Gather(Spec block, Spec want, int n, int radius, int y0, int y1, boolean buried, int ticks) {
             super("gather");
@@ -131,6 +229,15 @@ final class Skills {
             List<Scan.Hit> hits = new ArrayList<>();
             boolean fresh = false;
             String ended = null, lastWhy = null;
+            if (near != null && Math.max(Math.abs(p().posX - near[0]), Math.abs(p().posZ - near[2])) > Math.max(8, radius / 2)) {
+                // The place is elsewhere: first the way there (what is far is not loaded, and cannot be looked for).
+                say("going to " + Agent.r(near[0]) + " " + Agent.r(near[1]) + " " + Agent.r(near[2]));
+                Map<String, Object> r = travel(Pathfinder.near(near[0], null, near[2], 6D), near[0], null, near[2], "the place", Math.max(600, ticks / 2));
+                if (!ok(r) && Math.max(Math.abs(p().posX - near[0]), Math.abs(p().posZ - near[2])) > radius) {
+                    r.put("error", "could not come to the place: " + r.get("error"));
+                    return r;
+                }
+            }
             while (true) {
                 got = want == null ? broken : Inv.count(p(), want) - had;
                 if (got >= n) break;
@@ -148,7 +255,8 @@ final class Skills {
                         break;
                     }
                     say("looking for " + block);
-                    Scan.Found f = Scan.find(p(), block, radius, y0, y1, 200 + skip.size(), !buried);
+                    Scan.Found f = near == null ? Scan.find(p(), block, radius, y0, y1, 200 + skip.size(), !buried)
+                        : Scan.find(w, near[0], near[1], near[2], block, radius, y0, y1, 200 + skip.size(), !buried);
                     for (Scan.Hit h : f.hits) if (!skip.contains(Burrow.key(h.x, h.y, h.z))) hits.add(h);
                     fresh = true;
                     pause();
@@ -159,7 +267,11 @@ final class Skills {
                 Scan.Hit h = null;
                 double best = Double.MAX_VALUE;
                 for (Scan.Hit c : hits) {
-                    double dx = c.x + 0.5D - p.posX, dy = c.y - p.posY, dz = c.z + 0.5D - p.posZ, d = dx * dx + dy * dy * 2D + dz * dz;
+                    // (What lies under much ground is dearer than what is as far off in the open: the ground has to be
+                    // dug through, as far as the agent is not already down there with it.)
+                    double dx = c.x + 0.5D - p.posX, dy = c.y - p.posY, dz = c.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dy * dy * 2D + dz * dz);
+                    double cover = Math.max(0, w.getHeightValue(c.x, c.z) - 1 - c.y);
+                    d += 3D * Math.min(cover, d);
                     if (d < best) {
                         best = d;
                         h = c;

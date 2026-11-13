@@ -80,10 +80,13 @@ final class Scan {
      * the nearest first, 'limit' of them at most.
      */
     static Found find(EntityPlayerMP p, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly) {
-        World w = p.worldObj;
+        return find(p.worldObj, p.posX, p.posY + p.getEyeHeight(), p.posZ, spec, radius, y0, y1, limit, exposedOnly);
+    }
+
+    /** The same about a point that need not be where anyone stands. */
+    static Found find(World w, double cx0, double ey, double cz0, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly) {
         Found out = new Found();
-        int px = Terrain.floor(p.posX), pz = Terrain.floor(p.posZ);
-        double ey = p.posY + p.getEyeHeight();
+        int px = Terrain.floor(cx0), pz = Terrain.floor(cz0);
         y0 = Math.max(0, y0);
         y1 = Math.min(255, y1);
         // What each kind of block is to the words: 0 not looked at yet, 1 never, 2 always, 3 ask at each place (a kind
@@ -134,7 +137,7 @@ final class Scan {
                         }
                         if (exposedOnly && !exposed(w, x, y, z)) continue;
                         out.count++;
-                        double dx = x + 0.5D - p.posX, dy = y + 0.5D - ey, dz = z + 0.5D - p.posZ;
+                        double dx = x + 0.5D - cx0, dy = y + 0.5D - ey, dz = z + 0.5D - cz0;
                         out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
                     }
                 }

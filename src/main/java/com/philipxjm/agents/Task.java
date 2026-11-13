@@ -17,6 +17,11 @@ abstract class Task {
     /** One tick of it, before the agent's body moves; the result when it is over, null while it is not. */
     abstract Map<String, Object> tick(Agent a);
 
+    /** What it is at just now, in words; or null. */
+    String doing() {
+        return null;
+    }
+
     /** Cut short (another order, a death, the agent leaving): leave nothing held down. */
     void stop(Agent a) {}
 }

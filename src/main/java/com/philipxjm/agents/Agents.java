@@ -51,6 +51,43 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
 
+    /** The tasks that ended, the latest last: what a planner with many agents waits on. */
+    private static final List<Map<String, Object>> FEED = new ArrayList<>();
+    private static long seq;
+
+    static void finished(Agent a, Task t, Map<String, Object> answer) {
+        synchronized (FEED) {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("seq", ++seq);
+            m.put("name", a.name);
+            m.put("order", t.what);
+            m.put("answer", answer);
+            FEED.add(m);
+            if (FEED.size() > 200) FEED.remove(0);
+            FEED.notifyAll();
+        }
+    }
+
+    /** The tasks that ended after the one numbered so, waited for up to so many seconds. */
+    static List<Map<String, Object>> after(long n, double seconds) throws InterruptedException {
+        long end = System.currentTimeMillis() + (long) (seconds * 1000D);
+        synchronized (FEED) {
+            while (true) {
+                List<Map<String, Object>> out = new ArrayList<>();
+                for (Map<String, Object> m : FEED) if ((Long) m.get("seq") > n) out.add(m);
+                long left = end - System.currentTimeMillis();
+                if (!out.isEmpty() || left <= 0) return out;
+                FEED.wait(left);
+            }
+        }
+    }
+
+    static long seq() {
+        synchronized (FEED) {
+            return seq;
+        }
+    }
+
     /** Run a job on the server thread (at the end of a tick) and wait for what it returns. */
     static <T> T call(Callable<T> job, int seconds) throws Exception {
         if (!INSTANCE.running) throw new IllegalStateException("the server is not running");

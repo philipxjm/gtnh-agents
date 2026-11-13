@@ -106,6 +106,41 @@ final class Control {
             if (!q.has("wait")) q.addProperty("wait", 45);
             return await(q, t, 12000);
         });
+        route("/queue", q -> {
+            if (!q.has("orders") || !q.get("orders").isJsonArray() || q.getAsJsonArray("orders").size() == 0) throw new IllegalArgumentException("orders must be a list of orders");
+            String name = str(q, "name");
+            List<JsonObject> steps = new ArrayList<>();
+            for (JsonElement e : q.getAsJsonArray("orders")) {
+                if (!e.isJsonObject() || !e.getAsJsonObject().has("order")) throw new IllegalArgumentException("each of orders is {\"order\": its name, and what the order takes}");
+                JsonObject o = e.getAsJsonObject();
+                String order = o.get("order").getAsString();
+                if (!routes.containsKey(order) || "queue wait next spawn despawn stop agents".contains(order)) throw new IllegalArgumentException("not an order for a queue: " + order);
+                o.addProperty("name", name);
+                o.remove("wait");
+                steps.add(o);
+            }
+            int repeat = Math.max(1, Math.min(1000, num(q, "repeat", 1).intValue()));
+            return skill(q, new Sequence(steps, repeat, this::build), 72000);
+        });
+        route("/next", q -> {
+            long after = num(q, "after", -1).longValue();
+            if (after < 0) after = Agents.seq();
+            List<Map<String, Object>> ended = Agents.after(after, Math.max(0D, Math.min(600D, num(q, "wait", 60).doubleValue())));
+            return now(() -> {
+                Map<String, Object> m = Agent.yes();
+                m.put("seq", ended.isEmpty() ? Agents.seq() : ended.get(ended.size() - 1).get("seq"));
+                m.put("ended", ended);
+                List<String> idle = new ArrayList<>();
+                Map<String, Object> busy = new LinkedHashMap<>();
+                for (Agent a : Agents.INSTANCE.all()) {
+                    if (a.task == null) idle.add(a.name);
+                    else busy.put(a.name, a.task.what + (a.task.doing() == null ? "" : ": " + a.task.doing()));
+                }
+                m.put("idle", idle);
+                m.put("busy", busy);
+                return m;
+            });
+        });
         route("/hold", q -> order(q, new Tasks.Hold(num(q, "forward", 0).floatValue(), num(q, "strafe", 0).floatValue(), flag(q, "jump"), flag(q, "sneak"), flag(q, "sprint"), ticks(q, "ticks", 20))));
         route("/walk", q -> {
             double[] to = doubles(q, "to", 2);
@@ -125,10 +160,12 @@ final class Control {
                 double[] to = doubles(q, "to", 2);
                 goal = Pathfinder.near(to[0], null, to[1], Math.max(range, 0.5D));
                 words = Agent.r(to[0]) + " " + Agent.r(to[1]);
+                if (!flag(q, "walk")) return skill(q, new Skills.Travel(goal, to[0], null, to[1], words, span(q, 2400)), 2400);
             } else {
                 double[] to = doubles(q, "to", 3);
                 goal = Pathfinder.near(to[0], to[1], to[2], Math.max(range, 0.75D));
                 words = Agent.r(to[0]) + " " + Agent.r(to[1]) + " " + Agent.r(to[2]);
+                if (!flag(q, "walk")) return skill(q, new Skills.Travel(goal, to[0], to[1], to[2], words, span(q, 2400)), 2400);
             }
             return order(q, new Navigate(goal, words, maxFall, flag(q, "sprint"), ticks(q, "ticks", 2400)));
         });
@@ -174,7 +211,9 @@ final class Control {
             Spec what = new Spec(str(q, "what"));
             int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
             int n = Math.max(1, num(q, "count", 1).intValue()), radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
-            return skill(q, new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000)), 12000);
+            Skills.Gather g = new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000));
+            if (q.has("near")) g.near = doubles(q, "near", 3);
+            return skill(q, g, 12000);
         });
         route("/recipes", q -> now(() -> {
             Spec what = new Spec(str(q, "what"));
@@ -216,9 +255,14 @@ final class Control {
         });
         route("/use", q -> {
             if (!q.has("at")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
-            // A right click on a block: over at once.
             int[] at = ints(q, "at", 3);
             int side = q.has("side") ? num(q, "side", -1).intValue() : -1;
+            // With something named to use, or 'go': gone to first, and the thing brought to hand.
+            if (q.has("with") || flag(q, "go") || q.has("times")) {
+                String with = q.has("with") ? str(q, "with") : null;
+                return skill(q, new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue()))), 1200);
+            }
+            // A right click on a block from where the agent stands: over at once.
             return now(() -> {
                 Agent a = living(q);
                 EntityPlayerMP p = a.player;
@@ -362,7 +406,26 @@ final class Control {
 
     /** On the server thread, at the end of a tick, and answered then. */
     private static <T> T now(Callable<T> job) throws Exception {
+        // (Asked from the server's thread, by a queue making its next order ready: done where it stands.)
+        if (BUILDING.get() != null) return job.call();
         return Agents.call(job, 30);
+    }
+
+    /** Set while an order is made ready for a queue and not run: the task it would start is left here. */
+    private static final ThreadLocal<Task[]> BUILDING = new ThreadLocal<>();
+
+    /** An order made ready: the task it would start, or its answer if it is over at once. */
+    private Object build(String name, JsonObject args) throws Exception {
+        Route r = routes.get(name);
+        if (r == null || "queue wait next spawn despawn stop agents".contains(name)) throw new IllegalArgumentException("not an order for a queue: " + name);
+        Task[] box = new Task[1];
+        BUILDING.set(box);
+        try {
+            Object out = r.run(args);
+            return box[0] != null ? box[0] : out;
+        } finally {
+            BUILDING.remove();
+        }
     }
 
     /** How long a skill may take, in ticks: an hour at the most. */
@@ -374,12 +437,20 @@ final class Control {
 
     /** Start a skill and wait till it is over. */
     private static Object skill(JsonObject q, Task task, int otherwise) throws Exception {
+        if (BUILDING.get() != null) {
+            BUILDING.get()[0] = task;
+            return null;
+        }
         now(() -> living(q).start(task));
         return await(q, task, span(q, otherwise) + 600);
     }
 
     /** Start a task and wait till it is over: as long as the task may take, and a little. */
     private static Object order(JsonObject q, Task task) throws Exception {
+        if (BUILDING.get() != null) {
+            BUILDING.get()[0] = task;
+            return null;
+        }
         now(() -> living(q).start(task));
         return await(q, task, ticks(q, "ticks", task instanceof Navigate ? 2400 : 1200));
     }
@@ -399,7 +470,7 @@ final class Control {
                     if (task.done.isDone()) return task.done.getNow(null);
                     Map<String, Object> m = Agent.yes();
                     m.put("running", task.what);
-                    if (task instanceof Routine) m.put("doing", ((Routine) task).doing);
+                    if (task.doing() != null) m.put("doing", task.doing());
                     m.put("ticks", task.age);
                     m.put("pos", new double[] { Agent.r(a.player.posX), Agent.r(a.player.posY), Agent.r(a.player.posZ) });
                     m.put("note", "not over yet: 'wait' to go on waiting for it, 'stop' to end it");

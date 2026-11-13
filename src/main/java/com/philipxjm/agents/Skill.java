@@ -52,6 +52,53 @@ abstract class Skill extends Routine {
         return sub(n);
     }
 
+    /**
+     * Go to a place far or near: on foot as far as a way goes; from under the ground, where none goes on, first out
+     * into the open by breaking a way up; and in the open with the place near and no way to it, through what stands
+     * between.
+     */
+    protected final Map<String, Object> travel(Pathfinder.Goal goal, double gx, Double gy, double gz, String words, int ticks) {
+        int end = age + ticks;
+        Map<String, Object> r = null;
+        for (int tries = 0; tries < 5 && age < end; tries++) {
+            int[] c = cell();
+            boolean covered = !w().canBlockSeeTheSky(c[0], c[1] + 1, c[2]), shut = false;
+            if (covered) {
+                // Under a roof: is it a hole with no way out? (Then not a step is walked in it: the nearest a body
+                // gets to the place may be the bottom of the hole.)
+                r = go(goal, words, end - age, 3000, false);
+                if (ok(r) || age >= end) return r;
+                Object n = r.get("searched");
+                shut = n instanceof Number && ((Number) n).intValue() < 2500;
+            }
+            if (!shut) {
+                r = go(goal, words, end - age, 60000, true);
+                if (ok(r) || age >= end) return r;
+            }
+            land();
+            c = cell();
+            Map<String, Object> t;
+            if (shut || !w().canBlockSeeTheSky(c[0], c[1] + 1, c[2])) {
+                t = tunnel(Burrow.open(w()), "the open", end - age);
+            } else {
+                double dx = gx - p().posX, dz = gz - p().posZ;
+                if (Math.sqrt(dx * dx + dz * dz) > 40D) return r;
+                int ty = gy == null ? w().getHeightValue(Terrain.floor(gx), Terrain.floor(gz)) : Terrain.floor(gy);
+                t = tunnel(Burrow.cell(Terrain.floor(gx), ty, Terrain.floor(gz)), words, end - age);
+                if (ok(t)) {
+                    Map<String, Object> m = Agent.yes();
+                    m.put("arrived", true);
+                    return m;
+                }
+            }
+            if (!ok(t)) {
+                r.put("error", r.get("error") + "; and " + t.get("error"));
+                return r;
+            }
+        }
+        return r;
+    }
+
     /** Come to where a block can be touched, if it cannot be from here. */
     protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes) {
         if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();

@@ -87,6 +87,7 @@ final class Agent {
                 last = t;
                 t.stop(this);
                 t.done.complete(result);
+                Agents.finished(this, t, result);
             }
         }
         body();
@@ -158,7 +159,9 @@ final class Agent {
         } catch (Throwable e) {
             AgentLog.error(name + " stopping " + t.what, e);
         }
-        t.done.complete(no(why));
+        Map<String, Object> answer = no(why);
+        t.done.complete(answer);
+        Agents.finished(this, t, answer);
     }
 
     short nextAction() {
@@ -211,6 +214,9 @@ final class Agent {
         if (nearest > reach) return not(why, "the block at " + x + " " + y + " " + z + " is out of reach (" + r(nearest) + " from the eye, " + r(reach) + " the arm)");
         String blocked = null;
         boolean near = false;
+        // (Water and lava are looked at as a bucket looks: the line stops at a source.)
+        boolean liquid = b.getMaterial()
+            .isLiquid();
         final double[] at = { 0.5D, 0.15D, 0.85D };
         for (double fy : at) for (double fx : at) for (double fz : at) {
             double tx = x0 + (x1 - x0) * fx, ty = y0 + (y1 - y0) * fy, tz = z0 + (z1 - z0) * fz;
@@ -222,7 +228,7 @@ final class Agent {
             MovingObjectPosition hit = w.func_147447_a(
                 Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord),
                 Vec3.createVectorHelper(eye.xCoord + dx * k, eye.yCoord + dy * k, eye.zCoord + dz * k),
-                false,
+                liquid,
                 false,
                 false);
             if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) continue;
@@ -285,7 +291,7 @@ final class Agent {
         m.put("deaths", deaths);
         m.put("gameMode", p.theItemInWorldManager.getGameType().getName());
         m.put("task", task == null ? null : task.what);
-        if (task instanceof Routine) m.put("doing", ((Routine) task).doing);
+        if (task != null && task.doing() != null) m.put("doing", task.doing());
         m.put("usingItem", p.isUsingItem());
         m.put("held", p.inventory.currentItem);
         m.put("cursor", stack(p.inventory.getItemStack()));

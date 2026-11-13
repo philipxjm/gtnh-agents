@@ -133,7 +133,16 @@ final class Tools {
             + "says what ended it short. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",
             "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
+            "near:pos:[x, y, z] of a place to gather about instead of where the agent stands: it goes there first (a vein known of, far off)",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
+        tool("queue", "Orders one after another as one task, with no planner between: {\"orders\": [{\"order\": \"goto\", \"to\": [..]}, {\"order\": "
+            + "\"gather\", ..}, {\"order\": \"tend\", ..}]}, each what the order of that name takes. It ends at the first that fails, unless that one says "
+            + "\"anyway\": true; 'repeat' runs the list again and again. Answers with what each order answered (the last 40).", NAME,
+            "orders:array!:the orders, each {\"order\": name, ...}", "repeat:integer:run the list so many times (1 unless given)",
+            "ticks:integer:give up after this many ticks (72000 unless given)", WAIT);
+        tool("next", "Wait for any agent's task to end: answers with the tasks that ended after the one numbered 'after' (each with its agent's name and answer), "
+            + "who is idle and what the busy are at. For a planner with several agents at long tasks: give each its order with a short 'wait', then ask here.",
+            "after:integer:the \"seq\" of the last answer here (unless given: only what ends from now on)", "wait:number:seconds to wait for one (60 unless given)");
         tool("recipes", "What the server's recipe book says makes a thing: the crafting recipes (each cell of the grid and what it takes; \"table\" when it needs a "
             + "crafting table's 3x3) and what a furnace makes it of. The pack's own recipes, as they stand: look here before assuming a vanilla one.", "what:string!:the "
                 + "kind of item, as for 'find'",
@@ -159,6 +168,9 @@ final class Tools {
             + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
             "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "
                 + "on that side (unless given, the first face in sight)",
+            "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
+                + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled)",
+            "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "release:integer:without 'at': let go after this many ticks (a bow)", WAIT);
         tool("look", "Turn the head: at a point, or to a yaw (0 south +z, 90 west -x, 180 north, -90 east) and pitch (90 down, -90 up).", NAME, "at:pos:[x, y, z]",
             "yaw:number:", "pitch:number:");

@@ -45,6 +45,11 @@ abstract class Routine extends Task {
     protected Agent a;
     /** What the body is at, for whoever looks in on it. */
     volatile String doing = "";
+
+    @Override
+    String doing() {
+        return doing;
+    }
     private Task child;
 
     Routine(String what) {
