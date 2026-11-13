@@ -407,7 +407,7 @@ abstract class Skill extends Routine {
         return go(Pathfinder.near(s.x + 0.5D, (double) s.y, s.z + 0.5D, 0.6D), "the cell at " + s.x + " " + s.y + " " + s.z, ticks, 2000, false);
     }
 
-    private void land() {
+    protected final void land() {
         for (int i = 0; i < 40 && !settled(); i++) pause();
     }
 
@@ -705,7 +705,10 @@ abstract class Skill extends Routine {
         String id = Agent.blockName(w.getBlock(x, y, z));
         shut();
         Map<String, Object> r = reach(x, y, z, 1200, 12000);
+        // (No way on foot from where it stands, down a shaft of its own digging, say: as a journey, out into the open first.)
+        if (!ok(r)) r = travel(Pathfinder.reach(p(), x, y, z), x + 0.5D, (double) y, z + 0.5D, "the " + id + " at " + x + " " + y + " " + z, 2400);
         if (!ok(r)) throw new Failed(r);
+        land();
         // One at a time at a thing: two at one bench take each other's work out of it.
         String key = w.provider.dimensionId + ":" + x + ":" + y + ":" + z;
         for (int waited = 0;; waited += 5) {

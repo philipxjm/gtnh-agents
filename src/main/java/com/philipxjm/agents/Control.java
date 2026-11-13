@@ -151,6 +151,68 @@ final class Control {
                 return m;
             });
         });
+        route("/inbox", q -> {
+            long after = num(q, "after", -1).longValue();
+            if (after < 0) after = Inbox.seq();
+            List<Map<String, Object>> asks = Inbox.after(after, Math.max(0D, Math.min(600D, num(q, "wait", 30).doubleValue())));
+            Map<String, Object> m = Agent.yes();
+            m.put("seq", asks.isEmpty() ? Math.max(after, 0L) : asks.get(asks.size() - 1).get("seq"));
+            m.put("asks", asks);
+            return m;
+        });
+        route("/tell", q -> now(() -> {
+            // An ask from outside the game (another front end, a test): as if said in chat.
+            String to = str(q, "to");
+            if (!"*".equals(to)) {
+                String[] hail = Inbox.hail(to + ", x");
+                if (hail == null) throw new IllegalArgumentException("to: an agent's name, or \"*\" for the agents at large");
+                to = hail[0];
+            }
+            Map<String, Object> m = Agent.yes();
+            m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null));
+            return m;
+        }));
+        route("/say", q -> now(() -> {
+            Map<String, Object> m = Agent.yes();
+            m.put("heardBy", Inbox.note(q.has("player") ? str(q, "player") : null, str(q, "text")));
+            return m;
+        }));
+        route("/players", q -> now(() -> {
+            List<Object> out = new ArrayList<>();
+            for (Object o : net.minecraft.server.MinecraftServer.getServer()
+                .getConfigurationManager().playerEntityList) {
+                EntityPlayerMP p = (EntityPlayerMP) o;
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("name", p.getCommandSenderName());
+                one.put("agent", Agents.INSTANCE.is(p));
+                one.put("pos", new double[] { Agent.r(p.posX), Agent.r(p.posY), Agent.r(p.posZ) });
+                one.put("dimension", p.dimension);
+                one.put("health", p.getHealth());
+                out.add(one);
+            }
+            Map<String, Object> m = Agent.yes();
+            m.put("players", out);
+            m.put("roster", Agents.INSTANCE.roster());
+            return m;
+        }));
+        route("/give", q -> {
+            List<Tend.Move> what = q.has("take") ? moves(q, "take", true) : new ArrayList<>();
+            if (q.has("what")) what.add(new Tend.Move(new Spec(str(q, "what")), q.has("count") ? Math.max(1, num(q, "count", 1).intValue()) : Tend.ALL, -1));
+            if (what.isEmpty()) throw new IllegalArgumentException("what to give? (what, count)");
+            return skill(q, new Skills.Give(str(q, "to"), what, span(q, 2400)), 2400);
+        });
+        route("/explore", q -> {
+            int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };
+            Skills.Explore ex = new Skills.Explore(new Spec(str(q, "what")), Math.max(128, Math.min(4096, num(q, "far", 512).intValue())), y[0], y[1], flag(q, "exposed"), span(q, 12000));
+            if (q.has("heading")) {
+                String h = str(q, "heading").toLowerCase(java.util.Locale.ROOT);
+                double dx = (h.contains("east") ? 1 : 0) - (h.contains("west") ? 1 : 0), dz = (h.contains("south") ? 1 : 0) - (h.contains("north") ? 1 : 0);
+                if (dx == 0 && dz == 0) throw new IllegalArgumentException("heading: north, south, east, west, or two of them (northeast)");
+                double len = Math.sqrt(dx * dx + dz * dz);
+                ex.heading = new double[] { dx / len, dz / len };
+            }
+            return skill(q, ex, 12000);
+        });
         route("/hold", q -> order(q, new Tasks.Hold(num(q, "forward", 0).floatValue(), num(q, "strafe", 0).floatValue(), flag(q, "jump"), flag(q, "sneak"), flag(q, "sprint"), ticks(q, "ticks", 20))));
         route("/walk", q -> {
             double[] to = doubles(q, "to", 2);
@@ -161,7 +223,20 @@ final class Control {
             double range = num(q, "range", 0).doubleValue(), maxFall = Math.max(0D, Math.min(20D, num(q, "maxFall", 3).doubleValue()));
             Pathfinder.Goal goal;
             String words;
-            if (q.has("block")) {
+            if (q.has("player")) {
+                // To a player (or another agent), where they stand now.
+                String who = str(q, "player");
+                double[] at = now(() -> {
+                    EntityPlayerMP other = net.minecraft.server.MinecraftServer.getServer()
+                        .getConfigurationManager()
+                        .func_152612_a(who);
+                    if (other == null) throw new IllegalArgumentException("no player named " + who + " is in the world");
+                    if (other.dimension != living(q).player.dimension) throw new IllegalStateException(who + " is in another dimension (" + other.dimension + ")");
+                    return new double[] { other.posX, other.posY, other.posZ };
+                });
+                goal = Pathfinder.near(at[0], at[1], at[2], Math.max(range, 2.5D));
+                return skill(q, new Skills.Travel(goal, at[0], at[1], at[2], who, span(q, 2400)), 2400);
+            } else if (q.has("block")) {
                 int[] b = ints(q, "block", 3);
                 EntityPlayerMP body = now(() -> living(q).player);
                 goal = Pathfinder.reach(body, b[0], b[1], b[2]);
@@ -229,10 +304,44 @@ final class Control {
             if (q.has("spare")) g.spare = Math.max(0, num(q, "spare", 10).intValue());
             return skill(q, g, 12000);
         });
+        route("/items", q -> now(() -> {
+            Map<String, Object> m = Agent.yes();
+            m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
+            return m;
+        }));
         route("/recipes", q -> now(() -> {
-            Spec what = new Spec(str(q, "what"));
+            // 'of': what is made of a thing, instead of what makes it.
+            boolean of = q.has("of");
+            Spec what = new Spec(str(q, of ? "of" : "what"));
             int limit = Math.max(1, Math.min(40, num(q, "limit", 8).intValue()));
-            List<Recipes.Entry> made = Recipes.making(what);
+            String machine = q.has("machine") ? str(q, "machine") : null;
+            List<Map<String, Object>> machines = Machines.recipes(what, of, machine, limit);
+            if (of) {
+                Map<String, Object> m = Agent.yes();
+                List<Object> list = new ArrayList<>();
+                List<Recipes.Entry> taking = Recipes.taking(what);
+                for (Recipes.Entry e : taking) {
+                    if (list.size() >= limit) break;
+                    list.add(e.json());
+                }
+                m.put("count", taking.size());
+                m.put("crafting", list);
+                net.minecraft.item.ItemStack burnt = null;
+                for (Object o : net.minecraft.item.crafting.FurnaceRecipes.smelting()
+                    .getSmeltingList()
+                    .entrySet()) {
+                    Map.Entry<?, ?> e = (Map.Entry<?, ?>) o;
+                    if (e.getKey() instanceof net.minecraft.item.ItemStack && what.matches((net.minecraft.item.ItemStack) e.getKey()) && e.getValue() instanceof net.minecraft.item.ItemStack) {
+                        burnt = (net.minecraft.item.ItemStack) e.getValue();
+                        break;
+                    }
+                }
+                if (burnt != null) m.put("furnace", Agent.stack(burnt));
+                if (!machines.isEmpty()) m.put("machines", machines);
+                else if (Machines.failed() != null) m.put("note", Machines.failed());
+                return m;
+            }
+            List<Recipes.Entry> made = machine != null ? new ArrayList<>() : Recipes.making(what);
             Map<String, Object> m = Agent.yes();
             m.put("count", made.size());
             List<Object> list = new ArrayList<>();
@@ -250,6 +359,8 @@ final class Control {
                 smelt.add(one);
             }
             if (!smelt.isEmpty()) m.put("furnace", smelt);
+            if (!machines.isEmpty()) m.put("machines", machines);
+            else if (Machines.failed() != null) m.put("note", Machines.failed());
             return m;
         }));
         route("/craft", q -> {
@@ -284,7 +395,9 @@ final class Control {
             Spec what = q.has("what") ? new Spec(str(q, "what")) : null;
             int n = Math.max(1, num(q, "count", 2304).intValue()), radius = Math.max(2, Math.min(48, num(q, "radius", 16).intValue()));
             Spec fuel = new Spec(q.has("fuel") ? str(q, "fuel") : "minecraft:coal");
-            return skill(q, new Smelt(what, n, fuel, radius, flag(q, "stay"), span(q, 14400)), 14400);
+            Smelt sm = new Smelt(what, n, fuel, radius, flag(q, "stay"), span(q, 14400));
+            if (q.has("near")) sm.near = doubles(q, "near", 3);
+            return skill(q, sm, 14400);
         });
         route("/use", q -> {
             if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
@@ -296,6 +409,16 @@ final class Control {
                 Skills.Apply ap = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
                 ap.on = new Spec(str(q, "on"));
                 ap.radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
+                if (q.has("area")) {
+                    // A field: every block of the kind in a box (all of them, unless 'times' says how many).
+                    int[] b = ints(q, "area", 6);
+                    int[] box = { Math.min(b[0], b[3]), Math.min(b[1], b[4]), Math.min(b[2], b[5]), Math.max(b[0], b[3]), Math.max(b[1], b[4]), Math.max(b[2], b[5]) };
+                    if (box[3] - box[0] > 64 || box[5] - box[2] > 64) throw new IllegalArgumentException("area: 64 blocks a side at the most");
+                    Skills.Apply field = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, q.has("times") ? Math.max(1, num(q, "times", 1).intValue()) : 4096);
+                    field.on = ap.on;
+                    field.area = box;
+                    return skill(q, field, 12000);
+                }
                 return skill(q, ap, 2400);
             }
             int[] at = ints(q, "at", 3);

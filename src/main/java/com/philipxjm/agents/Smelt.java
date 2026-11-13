@@ -23,6 +23,9 @@ final class Smelt extends Skill {
     private final int n, radius, ticks;
     private final boolean stay;
 
+    /** A place to go to first: the furnaces are those about it. */
+    double[] near;
+
     Smelt(Spec what, int n, Spec fuel, int radius, boolean stay, int ticks) {
         super("smelt");
         this.what = what;
@@ -104,8 +107,23 @@ final class Smelt extends Skill {
     @Override
     Map<String, Object> run() {
         Map<String, Integer> before = Inv.totals(p());
+        if (near != null) {
+            say("going to the furnaces");
+            Map<String, Object> r = travel(Pathfinder.near(near[0], near[1], near[2], 4D), near[0], near[1], near[2], "the furnaces", 2400);
+            if (!ok(r)) return r;
+        }
         List<int[]> all = furnaces();
-        if (all.isEmpty()) throw new Failed("no furnace within " + radius + " blocks");
+        if (all.isEmpty()) {
+            // None at hand: the nearest farther off is gone to, if there is one in the country round.
+            Scan.Found far = Scan.find(p(), furnaceSpec, 64, 0, 255, 1, false);
+            if (far.hits.isEmpty()) throw new Failed("no furnace within 64 blocks");
+            Scan.Hit h = far.hits.get(0);
+            say("going to the furnace at " + h.x + " " + h.y + " " + h.z);
+            Map<String, Object> r = travel(Pathfinder.reach(p(), h.x, h.y, h.z), h.x + 0.5D, (double) h.y, h.z + 0.5D, "the furnace at " + h.x + " " + h.y + " " + h.z, 2400);
+            if (!ok(r)) return r;
+            all = furnaces();
+            if (all.isEmpty()) throw new Failed("no furnace within " + radius + " blocks");
+        }
         int toLoad = 0;
         // What this order's smelting makes: that, and what its own furnaces hold, is its to take out.
         List<ItemStack> makes = new ArrayList<>();

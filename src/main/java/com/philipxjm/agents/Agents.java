@@ -37,16 +37,23 @@ public final class Agents {
     private final Map<String, Agent> agents = new LinkedHashMap<>();
     private final Queue<FutureTask<?>> jobs = new ConcurrentLinkedQueue<>();
     private volatile boolean running;
+    /** Set while the server stops: who leaves then is of the roster still. */
+    private boolean stopping;
 
     private Agents() {}
 
     void serverStarted() {
         running = true;
+        readRoster();
+        // (The agents of the last session come back of themselves, a little after the worlds are up.)
+        rejoinIn = AgentsMod.rejoin && !roster.isEmpty() ? 100 : -1;
     }
 
     void serverStopping() {
         running = false;
+        stopping = true;
         for (Agent a : new ArrayList<>(agents.values())) leave(a, "server stopping");
+        stopping = false;
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
@@ -105,6 +112,14 @@ public final class Agents {
         if (event.phase != TickEvent.Phase.END || !running) return;
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.run();
+        if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
+            if (agents.containsKey(key(name))) continue;
+            try {
+                join(name, null, null);
+            } catch (Throwable e) {
+                AgentLog.info(name + " of the roster did not come back: " + e.getMessage());
+            }
+        }
         for (Agent a : new ArrayList<>(agents.values())) {
             try {
                 if (!a.conn.isChannelOpen()) {
@@ -132,6 +147,61 @@ public final class Agents {
 
     private static String key(String name) {
         return name.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Something to do on the server's thread at the end of this tick, asked from another thread. */
+    static void later(Runnable job) {
+        if (INSTANCE.running) INSTANCE.jobs.add(new FutureTask<>(job, null));
+    }
+
+    /** Whether a player is one of the agents. */
+    boolean is(EntityPlayerMP p) {
+        Agent a = agents.get(key(p.getCommandSenderName()));
+        return a != null && (a.player == p || a.handler.playerEntity == p);
+    }
+
+    /** An agent's name as it is written, for a name as somebody typed it: one in the world, or one of the roster. */
+    String known(String typed) {
+        Agent a = agents.get(key(typed));
+        if (a != null) return a.name;
+        for (String n : roster) if (n.equalsIgnoreCase(typed)) return n;
+        return null;
+    }
+
+    // ------------------------------------------------------------------------------------------------ the roster
+
+    /** The agents that belong to this world: those in it, and those to bring back when the server starts again. */
+    private final java.util.Set<String> roster = new java.util.LinkedHashSet<>();
+    private int rejoinIn = -1;
+
+    private static java.io.File rosterFile() {
+        java.io.File dir = net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory();
+        return dir == null ? null : new java.io.File(dir, "gtnhagents-roster.txt");
+    }
+
+    private void readRoster() {
+        roster.clear();
+        java.io.File f = rosterFile();
+        if (f == null || !f.isFile()) return;
+        try {
+            for (String line : java.nio.file.Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) if (line.trim().matches("[A-Za-z0-9_]{3,16}")) roster.add(line.trim());
+        } catch (java.io.IOException e) {
+            AgentLog.error("reading the roster", e);
+        }
+    }
+
+    private void writeRoster() {
+        java.io.File f = rosterFile();
+        if (f == null) return;
+        try {
+            java.nio.file.Files.write(f.toPath(), roster, StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            AgentLog.error("writing the roster", e);
+        }
+    }
+
+    List<String> roster() {
+        return new ArrayList<>(roster);
     }
 
     Agent get(String name) {
@@ -171,12 +241,15 @@ public final class Agents {
             players.transferPlayerToDimension(player, dim);
         }
         if (at != null) handler.setPlayerLocation(at[0], at[1], at[2], player.rotationYaw, player.rotationPitch);
+        if (roster.add(name)) writeRoster();
         AgentLog.info(name + " joined (" + id + ") in dimension " + player.dimension + " at " + Agent.r(player.posX) + " " + Agent.r(player.posY) + " " + Agent.r(player.posZ));
         return a;
     }
 
     void leave(Agent a, String why) {
         if (agents.remove(key(a.name)) == null) return;
+        // (Sent away, it is of the roster no more; the server stopping under it, it comes back with the server.)
+        if (!stopping && roster.remove(a.name)) writeRoster();
         a.fail("left: " + why);
         AgentLog.info(a.name + " left: " + why);
         try {

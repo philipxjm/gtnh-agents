@@ -26,6 +26,17 @@ public class AgentsMod {
     static boolean httpEnabled = true;
     static String token = "";
     static int maxAgents = 8;
+    static boolean rejoin = true;
+    /** Who may ask things of the agents in chat (lower case); empty: anyone. */
+    static final java.util.Set<String> masters = new java.util.HashSet<>();
+
+    static boolean mayAsk(net.minecraft.entity.player.EntityPlayerMP p) {
+        if (masters.isEmpty()) return true;
+        if (masters.contains(p.getCommandSenderName().toLowerCase(java.util.Locale.ROOT))) return true;
+        return net.minecraft.server.MinecraftServer.getServer()
+            .getConfigurationManager()
+            .func_152596_g(p.getGameProfile());
+    }
 
     private Control http;
 
@@ -37,7 +48,12 @@ public class AgentsMod {
         port = cfg.getInt("port", "control", 25620, 1, 65535, "Port of the control API.");
         token = cfg.getString("token", "control", "", "A secret every request must carry (Authorization: Bearer <token>). Empty: none asked for; set one if the port can be reached by anyone but the planner.");
         maxAgents = cfg.getInt("max", "agents", 8, 0, 64, "How many agents may be in the world at once.");
+        rejoin = cfg.getBoolean("rejoin", "agents", true, "Bring the agents that were in the world back when the server starts again.");
+        for (String m : cfg.getString("masters", "agents", "", "Players the agents take tasks from in chat, by name, with commas between (operators always may). Empty: anyone on the server.").split(",")) {
+            if (!m.trim().isEmpty()) masters.add(m.trim().toLowerCase(java.util.Locale.ROOT));
+        }
         if (cfg.hasChanged()) cfg.save();
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
         FMLCommonHandler.instance()
             .bus()
             .register(Agents.INSTANCE);

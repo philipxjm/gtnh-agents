@@ -317,6 +317,65 @@ def t_scaffold():
     return f"wool put on a post three high: no face of it in sight from the ground ({none['error'][-70:]}); with dirt a scaffold built, the wool put, the scaffold taken down again in {time.time() - t0:.0f} s"
 
 
+@check('give')
+def t_give():
+    clear()
+    other = 'Bob'
+    if other not in [a['name'] for a in agent('agents')['agents']]:
+        agent('spawn', name=other)
+    rcon(f'gamemode 0 {other}')
+    rcon(f'clear {other}')
+    rcon(f'tp {other} {X0 + 14.5} 4 {Z0 + 14.5}')
+    give('minecraft:stick', 12)
+    give('minecraft:dirt', 5)
+    wait(10)
+    r = agent('give', to=other, take=[{'what': 'minecraft:stick', 'count': 7}, {'what': 'minecraft:dirt'}])
+    wait(70)
+    s = state()
+    theirs = [a for a in agent('agents')['agents'] if a['name'] == other][0]
+    agent('despawn', name=other)
+    assert r['ok'] and count(s, 'minecraft:stick') == 5 and count(s, 'minecraft:dirt') == 0, (r, s['inventory'])
+    assert count(theirs, 'minecraft:stick') == 7 and count(theirs, 'minecraft:dirt') == 5, theirs['inventory']
+    return f"7 of 12 sticks and all the dirt handed to another across the square: gone to, thrown at its feet, taken up by it ({r['gave']})"
+
+
+@check('explore')
+def t_explore():
+    clear()
+    # Wool far off, beyond what a look round sees from here: one way along, 300 blocks on.
+    build([blk(X0 + 8, 4, Z0 + 308, 'minecraft:wool', 5)])
+    near = agent('find', what='minecraft:wool@5', radius=96)
+    t0 = time.time()
+    r = agent('explore', what='minecraft:wool@5', far=512, heading='south', ticks=6000)
+    s = state()
+    build([blk(X0 + 8, 4, Z0 + 308, 'minecraft:air')])
+    home()
+    assert near['count'] == 0, near
+    assert r['ok'] and r['nearest'][0]['at'] == [X0 + 8, 4, Z0 + 308] and s['pos'][2] > Z0 + 200, (r, s['pos'])
+    return f"wool 300 blocks to the south, not to be found from the square: walked towards and found from the {r['lookedFrom']}th place looked from, in {time.time() - t0:.0f} s"
+
+
+@check('field')
+def t_field():
+    clear()
+    # (This pack tills only where water is near: dry, a hoe does nothing to earth.)
+    build([blk(x, 3, z, 'minecraft:dirt') for x in (210, 211, 212) for z in (-1168, -1167)])
+    give('minecraft:stone_hoe', 1)
+    dry = agent('use', on='minecraft:dirt|minecraft:grass', area=[210, 3, -1168, 212, 3, -1167], **{'with': 'minecraft:stone_hoe'})
+    build([blk(211, 3, -1166, 'minecraft:water')])
+    wait(20)
+    r = agent('use', on='minecraft:dirt|minecraft:grass', area=[210, 3, -1168, 212, 3, -1167], **{'with': 'minecraft:stone_hoe'})
+    tilled = sum(1 for x in (210, 211, 212) for z in (-1168, -1167) if at(x, 3, z) == 'minecraft:farmland')
+    give('minecraft:wheat_seeds', 6)
+    sow = agent('use', on='minecraft:farmland', area=[210, 3, -1168, 212, 3, -1167], **{'with': 'minecraft:wheat_seeds'})
+    sown = sum(1 for x in (210, 211, 212) for z in (-1168, -1167) if at(x, 4, z) == 'minecraft:wheat')
+    build([blk(x, 4, z, 'minecraft:air') for x in (210, 211, 212) for z in (-1168, -1167)] + [blk(x, 3, z, 'minecraft:stone') for x in (210, 211, 212) for z in (-1168, -1167, -1166)])
+    assert not dry['ok'] and dry['times'] == 0 and 'nothing came of it' in str(dry['failed']), dry
+    assert r['ok'] and r['times'] == 6 and tilled == 6, (r, tilled)
+    assert sow['ok'] and sow['times'] == 6 and sown == 6 and count(state(), 'minecraft:wheat_seeds') == 0, (sow, sown)
+    return "a field of 6 by water: tilled with a hoe by one order over its box, sown by a second; dry, the hoe did nothing, and the order said so"
+
+
 @check('facing')
 def t_facing():
     clear()

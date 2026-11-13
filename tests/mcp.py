@@ -79,15 +79,31 @@ def t_hello():
 def t_tools():
     tools = rpc('tools/list')['result']['tools']
     names = [t['name'] for t in tools]
-    want = 'agents spawn despawn state block ground entities goto walk hold dig find equip break collect place gather eat queue next fetch stow store recipes craft tend smelt mend use look select click close attack interact drop wake chat respawn stop wait'.split()
+    want = 'agents spawn despawn state block ground entities goto walk hold dig find equip break collect place gather eat queue next fetch stow store recipes craft tend smelt mend inbox players items give explore use look select click close attack interact drop wake chat respawn stop wait'.split()
     assert sorted(names) == sorted(want), sorted(set(names) ^ set(want))
     for t in tools:
         s = t['inputSchema']
         assert s['type'] == 'object' and len(t['description']) > 8, t
-        assert t['name'] in ('agents', 'next', 'recipes') or s['required'][0] == 'name', t
+        assert t['name'] in ('agents', 'next', 'recipes', 'inbox', 'players', 'items') or s['required'][0] == 'name', t
         for k, p in s['properties'].items():
             assert p['type'] in ('string', 'number', 'integer', 'boolean', 'array') and 'description' in p, (t['name'], k, p)
     return f'{len(tools)} tools, each with a schema'
+
+
+@check('inbox')
+def t_inbox():
+    bad, first = call('inbox', wait=0)
+    told = spike.post(25620, '/tell', {'to': spike.NAME.lower(), 'text': 'bring me a stick', 'from': 'Tester', 'at': [208, 4, -1172]})
+    team = spike.post(25620, '/tell', {'to': '*', 'text': 'who is free?', 'from': 'Tester'})
+    bad2, got = call('inbox', after=first['seq'], wait=5)
+    none = spike.post(25620, '/tell', {'to': 'Nobody', 'text': 'x'})
+    asks = got['asks']
+    assert not bad and not bad2 and told['ok'] and len(asks) == 2, (first, got)
+    assert asks[0]['to'] == spike.NAME and asks[0]['from'] == 'Tester' and asks[0]['text'] == 'bring me a stick' and asks[0]['at'] == [208.0, 4.0, -1172.0] and asks[1]['to'] == '*', asks
+    assert not none['ok'] and 'agent' in none['error'], none
+    bad3, after = call('inbox', after=got['seq'], wait=0)
+    assert not after['asks'], after
+    return f"two asks told from outside, read by the planner in order (to {asks[0]['to']}, to the agents at large), not read twice; an ask of nobody refused"
 
 
 @check('calls')

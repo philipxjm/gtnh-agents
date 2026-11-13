@@ -83,7 +83,8 @@ final class Tools {
 
     static final Map<String, Tool> ALL = new LinkedHashMap<>();
 
-    private static final String NAME = "name:string!:the agent's name", WAIT = "wait:number:seconds to wait for it to be over before answering that it is still running (45 unless given)";
+    private static final String NAME = "name:string!:the agent's name", WAIT = "wait:number:seconds to wait for it to be over before answering that it is still running (45 unless given; no more than 50 "
+        + "unless you were told this connection waits longer)";
 
     private static void tool(String name, String description, String... params) {
         ALL.put(name, new Tool(name, description, params));
@@ -105,11 +106,30 @@ final class Tools {
             "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)");
         tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
             "range:number:blocks, 64 at most (16 unless given)");
+        tool("inbox", "What players have asked of the agents in the game's chat: a line beginning with an agent's name (\"Ada, get some iron\") or with \"agents\" "
+            + "(to: \"*\", for whichever agents suit). Each ask says who asked, of whom, the words, and where the asker stood. Waits up to 'wait' seconds for "
+            + "one. Answer the asker through the agent's own 'chat'.", "after:integer:the \"seq\" of the last answer here (unless given: only what is asked from now on)",
+            "wait:number:seconds to wait for an ask (30 unless given)");
+        tool("players", "Who is in the world: the players and the agents, each with its place; and the roster (the agents that belong to this world, in it or not).");
+        tool("items", "Find things by what they are called: every kind a recipe or the ore dictionary knows whose name (or id) has all the words given. Answers with "
+            + "each one's kind (\"mod:name@meta\", as every other tool takes it) and label. Use it before guessing an id.", "like:string!:words of the name (\"bronze plate\")",
+            "limit:integer:how many to list (20 unless given)");
+        tool("give", "Hand carried things to a player (or to another agent): the agent goes to them and throws the things at their feet.", NAME,
+            "to:string!:the player's name", "what:string:the kind (as for 'find')", "count:integer:so many (all carried unless given)",
+            "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
+        tool("explore", "Look for blocks of a kind farther off than 'find' sees (which looks only in the chunks loaded about the agent): the agent walks outward "
+            + "from where it stands in a widening square, 128 blocks at a time, looking over the ground at each place, and stops where it first finds some. "
+            + "Answers like 'find' (the nearest of them), with where the agent now stands. For a tree, a biome's plant, a lake, a vein near the surface. Long: "
+            + "look in on it with 'wait'.", NAME, "what:string!:the kind of block, as for 'find'", "far:integer:how far from the start to go, in blocks (512 unless given)",
+            "heading:string:keep to one way instead of going round: north, south, east, west, northeast…",
+            "exposed:boolean:only what has a side open to air or water", "y:array:[lowest, highest] height to look between",
+            "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
         tool("goto", "Travel: a way is found and walked, round walls, up by jumps and ladders, down by drops that do not hurt, through water and wooden doors, never "
             + "through lava or fire. To a point ('to') a way is broken where none goes: out of a hole into the open first, and through what stands before a place that is "
             + "near (\"walk\": true for never breaking anything). Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
             + "block can be touched: before 'dig' or 'use' on it). When there is no way the answer says the nearest place a body gets to.", NAME,
             "to:point:[x, y, z] of where the feet should be, or [x, z]", "block:xyz:[x, y, z] of a block to come within reach and sight of",
+            "player:string:instead: a player's (or agent's) name, to come to where they stand",
             "range:number:how near to 'to' is near enough, in blocks (0.75 unless given)", "maxFall:number:the highest drop taken, in blocks (3 unless given: more hurts)",
             "sprint:boolean:run (faster, hungrier; with 'walk')", "walk:boolean:on foot only: nothing broken or built on the way",
             "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
@@ -176,9 +196,11 @@ final class Tools {
             + "who is idle and what the busy are at. For a planner with several agents at long tasks: give each its order with a short 'wait', then ask here.",
             "after:integer:the \"seq\" of the last answer here (unless given: only what ends from now on)", "wait:number:seconds to wait for one (60 unless given)");
         tool("recipes", "What the server's recipe book says makes a thing: the crafting recipes (each cell of the grid and what it takes; \"table\" when it needs a "
-            + "crafting table's 3x3) and what a furnace makes it of. The pack's own recipes, as they stand: look here before assuming a vanilla one.", "what:string!:the "
-                + "kind of item, as for 'find'",
-            "limit:integer:how many to list (8 unless given)");
+            + "crafting table's 3x3), what a furnace makes it of, and what GregTech's machines make it of (\"machines\": the machine, what goes in, ticks, and "
+            + "eut, its power: the least first). With 'of' instead of 'what': what a thing is good for (the recipes that take it). The pack's own recipes, as "
+            + "they stand: look here before assuming a vanilla one.", "what:string:the kind of item made, as for 'find' (\"~sticky resin\" for what is called so)",
+            "of:string:instead: the kind of item used", "machine:string:only this machine's recipes (part of its name: macerator, compressor, alloysmelter)",
+            "limit:integer:how many of each to list (8 unless given)");
         tool("craft", "Make a number of a thing by the crafting grid from what the agent carries: the way is worked out from the server's recipes, through the things "
             + "between (logs to planks to sticks to the pickaxe), and laid out by hand in the agent's own grid or at a crafting table (one near, one carried and put "
             + "down, or one made first; one put down is taken up again). Tools a recipe uses (a hammer, a mortar) must be carried. ok false says what is missing.",
@@ -195,7 +217,8 @@ final class Tools {
             + "item), and what any furnace has done taken out on the way. With 'stay' the agent waits by them and brings the lot out; without, they are left "
             + "burning (\"burning\"), and a later 'smelt' with no 'what' fetches what all the furnaces near have made.", NAME,
             "what:string:the kind of item to smelt, as for 'find' (none: only fetch what is done)", "count:integer:how many (all carried unless given)",
-            "fuel:string:the kind of item to burn (minecraft:coal, which is charcoal too, unless given)", "stay:boolean:wait for it and bring it out",
+            "fuel:string:the kind of item to burn (minecraft:coal, which is charcoal too, unless given; \"ore:logWood\", \"any:fuel\")", "stay:boolean:wait for it and bring it out",
+            "near:pos:[x, y, z] of the furnaces, if they are not where the agent stands (with none within 'radius', the nearest within 64 blocks is gone to)",
             "radius:integer:how far to look for furnaces (16 unless given)", "ticks:integer:give up waiting after this many ticks (14400 unless given)", WAIT);
         tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
             + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
@@ -208,6 +231,8 @@ final class Tools {
                 + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, and what "
                 + "could not be used is told in \"failed\")",
             "radius:integer:with 'on': how far to look (32 unless given)",
+            "area:array:with 'on': [x0, y0, z0, x1, y1, z1], a box: every block of the kind in it is used once, the top of each clicked (a field tilled: "
+                + "{\"on\": \"minecraft:dirt|minecraft:grass\", \"area\": [..], \"with\": a hoe}; sown: {\"on\": \"minecraft:farmland\", \"area\": [..], \"with\": seed})",
             "release:integer:without 'at': let go after this many ticks (a bow)", WAIT);
         tool("look", "Turn the head: at a point, or to a yaw (0 south +z, 90 west -x, 180 north, -90 east) and pitch (90 down, -90 up).", NAME, "at:pos:[x, y, z]",
             "yaw:number:", "pitch:number:");

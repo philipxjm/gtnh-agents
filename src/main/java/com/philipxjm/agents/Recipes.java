@@ -152,6 +152,24 @@ final class Recipes {
 
     // ---------------------------------------------------------------------------------------------- reading them
 
+    /** Every crafting recipe read. */
+    static List<Entry> all() {
+        index();
+        return all;
+    }
+
+    /** The recipes that take what the words say in one of their cells. */
+    static List<Entry> taking(Spec what) {
+        index();
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : all) for (Object o : e.in) if (o != null && takes(o, what)) {
+            out.add(e);
+            break;
+        }
+        out.sort((a, b) -> Double.compare(a.cost(), b.cost()));
+        return out;
+    }
+
     /** The recipes that make what the words say, the cheapest first. */
     static List<Entry> making(Spec want) {
         index();

@@ -79,6 +79,151 @@ final class Skills {
         }
     }
 
+    /** Hand things to a player: gone to, faced, and the things thrown at their feet. */
+    static final class Give extends Skill {
+
+        private final String to;
+        private final List<Tend.Move> what;
+        private final int ticks;
+
+        Give(String to, List<Tend.Move> what, int ticks) {
+            super("give");
+            this.to = to;
+            this.what = what;
+            this.ticks = ticks;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            int end = age + ticks;
+            Map<String, Integer> before = Inv.totals(p());
+            boolean any = false;
+            for (Tend.Move m : what) any |= Inv.count(p(), m.what) > 0;
+            if (!any) throw new Failed("carries nothing of what was to be given");
+            EntityPlayerMP q = null;
+            for (int tries = 0; tries < 5; tries++) {
+                q = net.minecraft.server.MinecraftServer.getServer()
+                    .getConfigurationManager()
+                    .func_152612_a(to);
+                if (q == null || q.isDead) throw new Failed("no player named " + to + " is in the world");
+                if (q.dimension != p().dimension) throw new Failed(to + " is in another dimension (" + q.dimension + ")");
+                if (q.getDistanceToEntity(p()) <= 3.2D && settled()) break;
+                say("going to " + to);
+                Map<String, Object> r = travel(Pathfinder.near(q.posX, q.posY, q.posZ, 2.4D), q.posX, q.posY, q.posZ, to, Math.max(100, end - age));
+                // (They may have walked on meanwhile: gone after, a few times.)
+                if (!ok(r) && tries == 4) return r;
+                land();
+            }
+            shut();
+            a.look(q.posX, q.posY + 1.2D, q.posZ);
+            pause(3);
+            for (Tend.Move m : what) {
+                int left = m.count;
+                int[] own = owns();
+                for (int i = 0; i < 36 && left > 0; i++) {
+                    ItemStack st = own[i] < 0 ? null : in(own[i]);
+                    if (st == null || !m.what.matches(st)) continue;
+                    if (st.stackSize <= left) {
+                        left -= st.stackSize;
+                        click(own[i], 1, 4);
+                    } else {
+                        for (; left > 0; left--) click(own[i], 0, 4);
+                    }
+                    pause();
+                }
+            }
+            pause(4);
+            Map<String, Object> m = Agent.yes();
+            m.put("gave", Inv.gained(Inv.totals(p()), before));
+            m.put("to", to);
+            return m;
+        }
+    }
+
+    /**
+     * Look for blocks of a kind beyond what is in sight of where the agent stands: outward from there in a widening
+     * square, place after place, the ground about each looked over, till some are found or it has been as far as
+     * was said.
+     */
+    static final class Explore extends Skill {
+
+        private static final int STEP = 128, LOOK = 96;
+        private final Spec what;
+        private final int far, y0, y1, ticks;
+        private final boolean exposed;
+        /** A way to keep to instead of going round: {dx, dz} of length 1. */
+        double[] heading;
+
+        Explore(Spec what, int far, int y0, int y1, boolean exposed, int ticks) {
+            super("explore");
+            this.what = what;
+            this.far = far;
+            this.y0 = y0;
+            this.y1 = y1;
+            this.exposed = exposed;
+            this.ticks = ticks;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            int end = age + ticks;
+            double sx = p().posX, sz = p().posZ;
+            // The places to look from: along the heading, or ring after ring round the start (each ring begun at
+            // the corner nearest to where the last one ended).
+            List<double[]> places = new ArrayList<>();
+            if (heading != null) {
+                for (int d = STEP; d <= far; d += STEP) places.add(new double[] { sx + heading[0] * d, sz + heading[1] * d });
+            } else for (int k = 1; k * STEP <= far; k++) {
+                List<double[]> ring = new ArrayList<>();
+                for (int i = -k; i < k; i++) ring.add(new double[] { sx + i * STEP, sz - k * STEP });
+                for (int i = -k; i < k; i++) ring.add(new double[] { sx + k * STEP, sz + i * STEP });
+                for (int i = k; i > -k; i--) ring.add(new double[] { sx + i * STEP, sz + k * STEP });
+                for (int i = k; i > -k; i--) ring.add(new double[] { sx - k * STEP, sz + i * STEP });
+                double[] last = places.isEmpty() ? new double[] { sx, sz } : places.get(places.size() - 1);
+                int first = 0;
+                for (int i = 1; i < ring.size(); i++) if (far2(ring.get(i), last) < far2(ring.get(first), last)) first = i;
+                for (int i = 0; i < ring.size(); i++) places.add(ring.get((first + i) % ring.size()));
+            }
+            int looked = 0, missed = 0;
+            String ended = null;
+            Scan.Found f = seen();
+            looked++;
+            for (int i = 0; f.count == 0 && i < places.size(); i++) {
+                if (age >= end) {
+                    ended = "out of time";
+                    break;
+                }
+                double[] to = places.get(i);
+                say("looking for " + what + ": going on to " + Agent.r(to[0]) + " " + Agent.r(to[1]) + " (" + (i + 1) + " of " + places.size() + " places)");
+                Map<String, Object> r = travel(Pathfinder.near(to[0], null, to[1], 12D), to[0], null, to[1], Agent.r(to[0]) + " " + Agent.r(to[1]), Math.min(2400, Math.max(100, end - age)));
+                land();
+                // (No way to a place — the sea, a cliff: the ground is looked over from as near as it got.)
+                if (!ok(r)) missed++;
+                f = seen();
+                looked++;
+            }
+            Map<String, Object> m = f.count > 0 ? Agent.yes()
+                : Agent.no("no " + what + " found within " + far + " blocks of " + Agent.r(sx) + " " + Agent.r(sz) + (ended == null ? "" : " (" + ended + ")"));
+            m.put("count", f.count);
+            List<Object> hits = new ArrayList<>();
+            for (Scan.Hit h : f.hits) hits.add(h.json(w()));
+            m.put("nearest", hits);
+            m.put("pos", new double[] { Agent.r(p().posX), Agent.r(p().posY), Agent.r(p().posZ) });
+            m.put("from", new double[] { Agent.r(sx), Agent.r(sz) });
+            m.put("lookedFrom", looked);
+            if (missed > 0) m.put("note", missed + " of the places could not be come to (looked from as near as there was a way)");
+            return m;
+        }
+
+        private Scan.Found seen() {
+            return Scan.find(p(), what, LOOK, y0, y1, 8, exposed);
+        }
+
+        private static double far2(double[] a, double[] b) {
+            return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]);
+        }
+    }
+
     /** Pick up what lies about. */
     static final class Collect extends Skill {
 
@@ -140,6 +285,8 @@ final class Skills {
         /** Instead of one block at a place: the nearest of a kind, one after another ('times' of them). */
         Spec on;
         int radius = 32;
+        /** With 'on': only the blocks in this box ({x0, y0, z0, x1, y1, z1}), all of them unless 'times' says fewer. */
+        int[] area;
         /** How long one block's approach may take (one of many: not long, the next is tried). */
         private int budget = 1200;
 
@@ -162,6 +309,7 @@ final class Skills {
             String why = null;
             List<int[]> used = new ArrayList<>();
             List<String> failed = new ArrayList<>();
+            int missed = 0;
             budget = 400;
             while (done < times) {
                 if (with != null && Inv.count(p(), with) == 0) {
@@ -169,7 +317,21 @@ final class Skills {
                     break;
                 }
                 Scan.Hit h = null;
-                for (Scan.Hit c : Scan.find(p(), on, radius, 0, 255, 600 + skip.size(), true).hits) {
+                List<Scan.Hit> hits;
+                if (area == null) hits = Scan.find(p(), on, radius, 0, 255, 600 + skip.size(), true).hits;
+                else {
+                    // A field: every block of the kind in the box, the nearest to where the agent now stands first.
+                    double cx = (area[0] + area[3] + 1) / 2D, cz = (area[2] + area[5] + 1) / 2D;
+                    int r = Math.min(96, Math.max(area[3] - area[0], area[5] - area[2]) / 2 + 2);
+                    hits = new ArrayList<>();
+                    for (Scan.Hit c : Scan.find(w, cx, area[1], cz, on, r, area[1], area[4], 4096, false).hits) {
+                        if (c.x < area[0] || c.x > area[3] || c.z < area[2] || c.z > area[5]) continue;
+                        double dx = c.x + 0.5D - p().posX, dy = c.y - p().posY, dz = c.z + 0.5D - p().posZ;
+                        hits.add(new Scan.Hit(c.x, c.y, c.z, c.block, c.meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
+                    }
+                    java.util.Collections.sort(hits);
+                }
+                for (Scan.Hit c : hits) {
                     if (skip.contains(Burrow.key(c.x, c.y, c.z))) continue;
                     // (A liquid: a source, open above. What flows in where one was taken fills no bucket.)
                     if (c.block.getMaterial()
@@ -178,7 +340,10 @@ final class Skills {
                     break;
                 }
                 if (h == null) {
-                    why = "no more " + on + " within " + radius + " blocks" + (skip.isEmpty() ? "" : " that could be used (" + skip.size() + " could not)");
+                    // (A field is done when every block of the kind in it has been used.)
+                    if (area != null && done > 0 && failed.isEmpty()) break;
+                    why = area != null ? (done == 0 && failed.isEmpty() ? "no " + on + " in the area" : missed + " of the " + on + " in the area could not be used")
+                        : "no more " + on + " within " + radius + " blocks" + (missed == 0 ? "" : " that could be used (" + missed + " could not)");
                     break;
                 }
                 skip.add(Burrow.key(h.x, h.y, h.z));
@@ -186,16 +351,20 @@ final class Skills {
                 y = h.y;
                 z = h.z;
                 Map<String, Integer> was = Inv.totals(p());
+                String stood = look(w, x, y, z) + look(w, x, y + 1, z);
                 String not = null;
                 try {
+                    top = true;
                     Map<String, Object> r = one(1);
+                    // (Something came of it: a thing gained or spent, or the block or what is on it another now.)
                     if (!ok(r)) not = String.valueOf(r.get("error"));
                     else if (Inv.totals(p())
-                        .equals(was)) not = "nothing came of it";
+                        .equals(was) && stood.equals(look(w, x, y, z) + look(w, x, y + 1, z))) not = "nothing came of it";
                 } catch (Failed e) {
                     not = String.valueOf(e.answer.get("error"));
                 }
                 if (not != null) {
+                    missed++;
                     if (failed.size() < 6) failed.add(h.x + " " + h.y + " " + h.z + ": " + not);
                     continue;
                 }
@@ -217,6 +386,13 @@ final class Skills {
             return on != null ? each() : one(times);
         }
 
+        /** With 'on': the top of the block is clicked where it is in sight (seed goes on the top of tilled earth). */
+        private boolean top;
+
+        private static String look(World w, int x, int y, int z) {
+            return Agent.blockName(w.getBlock(x, y, z)) + "@" + w.getBlockMetadata(x, y, z) + (w.getTileEntity(x, y, z) == null ? " " : "+ ");
+        }
+
         private Map<String, Object> one(int times) {
             World w = w();
             Block b = w.getBlock(x, y, z);
@@ -236,7 +412,8 @@ final class Skills {
                     break;
                 }
                 pause(2);
-                net.minecraft.util.MovingObjectPosition hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), side, null);
+                net.minecraft.util.MovingObjectPosition hit = top && side < 0 ? Agent.sight(w, a.eye(), x, y, z, a.reach(), 1, null) : null;
+                if (hit == null) hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), side, null);
                 if (hit == null) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is not in sight");
                 a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
                 pause(2);
