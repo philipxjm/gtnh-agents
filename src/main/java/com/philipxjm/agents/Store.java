@@ -147,6 +147,7 @@ final class Store {
             if (chests.isEmpty()) throw new Failed("no chest within " + radius + " blocks of " + Agent.r(c[0]) + " " + Agent.r(c[1]) + " " + Agent.r(c[2]));
             List<String> notes = new ArrayList<>();
             int opened = 0;
+            boolean full = false;
             for (final Tend.Move t : takes) {
                 int got = 0;
                 List<Scan.Hit> order = new ArrayList<>();
@@ -172,14 +173,18 @@ final class Store {
                         continue;
                     }
                     opened++;
-                    got += take(t.what, t.count == Tend.ALL ? Tend.ALL : t.count - got, -1);
+                    int came = take(t.what, t.count == Tend.ALL ? Tend.ALL : t.count - got, -1);
+                    got += came;
                     shut();
-                    if (Inv.freeSlots(p()) == 0) break;
+                    if (came == 0 && Inv.freeSlots(p()) == 0) {
+                        full = true;
+                        break;
+                    }
                 }
                 if (t.count == Tend.ALL ? got == 0 : got < t.count) notes.add("got " + got + (t.count == Tend.ALL ? "" : " of " + t.count) + " " + t.what);
             }
             Map<String, Object> m = notes.isEmpty() ? Agent.yes()
-                : Agent.no("the chests about hold no more: " + String.join("; ", notes) + (Inv.freeSlots(p()) == 0 ? " (and no room is left to carry more)" : ""));
+                : Agent.no((full ? "no room is left to carry more: " : "the chests about hold no more: ") + String.join("; ", notes));
             m.put("got", Inv.gained(before, Inv.totals(p())));
             m.put("opened", opened);
             return m;

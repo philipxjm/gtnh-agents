@@ -282,6 +282,9 @@ final class Smelt extends Skill {
             if (moved > 0) f = in(1);
             seen.merge(Spec.label(st), moved, Integer::sum);
         }
-        return need <= 0 ? null : "short of fuel for " + (need + 199) / 200 + " of the " + in.stackSize + " in it (" + fuel + ")";
+        // (A fuel slot holds one kind: what another left in it keeps the fuel carried out.)
+        boolean others = f != null && seen.isEmpty() && burnable();
+        return need <= 0 ? null
+            : "short of fuel for " + (need + 199) / 200 + " of the " + in.stackSize + " in it (" + (others ? "its fuel slot holds " + Spec.label(f) + ", and none of that is carried" : fuel.toString()) + ")";
     }
 }

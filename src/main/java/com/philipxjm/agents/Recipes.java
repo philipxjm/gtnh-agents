@@ -291,6 +291,11 @@ final class Recipes {
             plan.fitting++;
             ways.add(e);
         }
+        // (What is wanted is not what it is made of: more small piles are not had by pressing those carried into
+        // a pile and breaking it up again.)
+        List<ItemStack> stock = new ArrayList<>();
+        for (ItemStack st : have) if (st != null && !want.matches(st)) stock.add(st);
+        have = stock;
         Solver s = new Solver(grid, copy(have));
         int least = Integer.MAX_VALUE;
         // First what can be made of what is carried as it is; then through things made on the way.
@@ -440,13 +445,34 @@ final class Recipes {
             List<ItemStack> save = copy(sim);
             int mark = steps.size();
             boolean failed = false;
+            List<Object> shortOf = null;
+            List<Integer> shortBy = null;
             // What can be only one thing before what can be any of several.
             for (int pass = 0; pass < 2; pass++) for (Object ing : e.in) {
                 if (ing == null || (ing instanceof ItemStack && ((ItemStack) ing).getItemDamage() != ANY) != (pass == 0)) continue;
                 int need = crafts - take(ing, crafts);
                 if (need > 0 && depth > 0 && can(ing, depth) && make(ing, need, depth - 1, path)) need -= take(ing, need);
                 if (need > 0) {
-                    miss.merge(name(ing), need, Integer::sum);
+                    // (Short, with some to start on: what the making itself leaves behind may serve the rest.)
+                    if (need < crafts) {
+                        if (shortOf == null) {
+                            shortOf = new ArrayList<>();
+                            shortBy = new ArrayList<>();
+                        }
+                        shortOf.add(ing);
+                        shortBy.add(need);
+                    } else {
+                        miss.merge(name(ing), need, Integer::sum);
+                        failed = true;
+                    }
+                }
+            }
+            // One bucket and eleven of water make eleven of concrete, made one by one: each making leaves the
+            // bucket the water came in for the next.
+            if (shortOf != null) for (int i = 0; i < shortOf.size(); i++) {
+                int need = shortBy.get(i) - take(shortOf.get(i), shortBy.get(i));
+                if (need > 0) {
+                    miss.merge(name(shortOf.get(i)), need, Integer::sum);
                     failed = true;
                 }
             }

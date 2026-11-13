@@ -140,6 +140,8 @@ final class Skills {
         /** Instead of one block at a place: the nearest of a kind, one after another ('times' of them). */
         Spec on;
         int radius = 32;
+        /** How long one block's approach may take (one of many: not long, the next is tried). */
+        private int budget = 1200;
 
         Apply(int x, int y, int z, Spec with, int side, int times) {
             super("use");
@@ -159,16 +161,19 @@ final class Skills {
             int done = 0;
             String why = null;
             List<int[]> used = new ArrayList<>();
+            List<String> failed = new ArrayList<>();
+            budget = 400;
             while (done < times) {
                 if (with != null && Inv.count(p(), with) == 0) {
                     why = done == 0 ? "carries no " + with : null;
                     break;
                 }
                 Scan.Hit h = null;
-                for (Scan.Hit c : Scan.find(p(), on, radius, 0, 255, 200 + skip.size(), true).hits) {
+                for (Scan.Hit c : Scan.find(p(), on, radius, 0, 255, 600 + skip.size(), true).hits) {
                     if (skip.contains(Burrow.key(c.x, c.y, c.z))) continue;
+                    // (A liquid: a source, open above. What flows in where one was taken fills no bucket.)
                     if (c.block.getMaterial()
-                        .isLiquid() && !w.isAirBlock(c.x, c.y + 1, c.z)) continue;
+                        .isLiquid() && (!w.isAirBlock(c.x, c.y + 1, c.z) || w.getBlockMetadata(c.x, c.y, c.z) != 0)) continue;
                     h = c;
                     break;
                 }
@@ -181,14 +186,19 @@ final class Skills {
                 y = h.y;
                 z = h.z;
                 Map<String, Integer> was = Inv.totals(p());
+                String not = null;
                 try {
                     Map<String, Object> r = one(1);
-                    if (!ok(r)) continue;
+                    if (!ok(r)) not = String.valueOf(r.get("error"));
+                    else if (Inv.totals(p())
+                        .equals(was)) not = "nothing came of it";
                 } catch (Failed e) {
+                    not = String.valueOf(e.answer.get("error"));
+                }
+                if (not != null) {
+                    if (failed.size() < 6) failed.add(h.x + " " + h.y + " " + h.z + ": " + not);
                     continue;
                 }
-                if (Inv.totals(p())
-                    .equals(was)) continue;
                 done++;
                 used.add(new int[] { h.x, h.y, h.z });
             }
@@ -196,6 +206,7 @@ final class Skills {
             Map<String, Object> m = why == null ? Agent.yes() : Agent.no(why);
             m.put("times", done);
             m.put("at", used);
+            if (!failed.isEmpty()) m.put("failed", failed);
             m.put("gained", Inv.gained(before, now));
             m.put("lost", Inv.gained(now, before));
             return m;
@@ -214,7 +225,7 @@ final class Skills {
             Map<String, Integer> before = Inv.totals(p());
             say("going to " + id);
             shut();
-            Map<String, Object> r = approach(x, y, z, 1200);
+            Map<String, Object> r = approach(x, y, z, budget);
             if (!ok(r)) return r;
             int done = 0;
             int window = p().openContainer.windowId;

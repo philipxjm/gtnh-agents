@@ -44,10 +44,14 @@ final class Craft extends Skill {
     @Override
     Map<String, Object> run() {
         Map<String, Integer> before = Inv.totals(p());
-        int had = Inv.count(p(), want);
+        int had = Inv.count(p(), want), seen = had;
         try {
             String why = null;
-            for (int round = 0; round < 4; round++) {
+            // (Round after round while each gets somewhere: a tool that wears out is made anew, as often as it does.)
+            for (int round = 0, stuck = 0; round < 64 && stuck < 3; round++) {
+                int now = Inv.count(p(), want);
+                stuck = round > 0 && now == seen ? stuck + 1 : 0;
+                seen = now;
                 int left = n - (Inv.count(p(), want) - had);
                 if (left <= 0) break;
                 say("working out how to make " + want);

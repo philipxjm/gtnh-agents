@@ -684,6 +684,16 @@ abstract class Skill extends Routine {
     }
 
     /** An empty slot of the agent's own, as the open window numbers it; or -1. */
+    /** A place of the agent's own in the open window holding the same as a stack, with room for more; or -1. */
+    protected final int roomOwn(ItemStack kind) {
+        int[] own = owns();
+        for (int i = 0; i < 36; i++) {
+            ItemStack st = own[i] < 0 ? null : in(own[i]);
+            if (st != null && st.stackSize < st.getMaxStackSize() && st.isItemEqual(kind) && ItemStack.areItemStackTagsEqual(st, kind)) return own[i];
+        }
+        return -1;
+    }
+
     protected final int freeOwn() {
         int[] own = owns();
         for (int i = 35; i >= 0; i--) if (own[i] >= 0 && in(own[i]) == null) return own[i];
@@ -727,9 +737,18 @@ abstract class Skill extends Routine {
                     if (to >= 0) move(i, to, in(i).stackSize);
                 }
             } else {
-                int to = freeOwn();
-                if (to < 0) break;
-                move(i, to, want);
+                // Some of it: onto a stack of the same carried that has room, then into an empty place.
+                while (want > 0) {
+                    int to = roomOwn(kind), room = to < 0 ? 0 : kind.getMaxStackSize() - in(to).stackSize;
+                    if (to < 0) {
+                        to = freeOwn();
+                        room = want;
+                    }
+                    if (to < 0) break;
+                    int moved = move(i, to, Math.min(want, room));
+                    if (moved <= 0) break;
+                    want -= moved;
+                }
             }
             int came = carriedOf(kind) - had;
             if (came <= 0) {
