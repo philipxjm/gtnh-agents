@@ -194,6 +194,7 @@ final class Skills {
                     break;
                 }
                 double[] to = places.get(i);
+                snack();
                 say("looking for " + what + ": going on to " + Agent.r(to[0]) + " " + Agent.r(to[1]) + " (" + (i + 1) + " of " + places.size() + " places)");
                 Map<String, Object> r = travel(Pathfinder.near(to[0], null, to[1], 12D), to[0], null, to[1], Agent.r(to[0]) + " " + Agent.r(to[1]), Math.min(2400, Math.max(100, end - age)));
                 land();
@@ -492,8 +493,14 @@ final class Skills {
             while (true) {
                 got = want == null ? broken : Inv.count(p(), want) - had;
                 if (got >= n) break;
+                snack();
                 if (age > ticks) {
                     ended = "out of time";
+                    break;
+                }
+                // (Two dozen broken and nothing of what was wanted: it does not come of these, and more of them will not bring it.)
+                if (want != null && got <= 0 && broken >= 24) {
+                    ended = broken + " " + block + " broken and no " + want + " came of them: they do not drop it here (or too seldom to be got so)";
                     break;
                 }
                 for (Iterator<Scan.Hit> it = hits.iterator(); it.hasNext();) {
@@ -588,38 +595,10 @@ final class Skills {
         @Override
         Map<String, Object> run() {
             Map<String, Integer> before = Inv.totals(p());
-            int was = p().getFoodStats().getFoodLevel(), meals = 0;
-            String ended = null;
-            while (p().getFoodStats().getFoodLevel() < upTo) {
-                int slot = -1, best = 0;
-                ItemStack[] inv = p().inventory.mainInventory;
-                for (int i = 0; i < inv.length; i++) {
-                    ItemStack st = inv[i];
-                    if (st == null || !(st.getItem() instanceof net.minecraft.item.ItemFood) || what != null && !what.matches(st)) continue;
-                    int heal = Math.max(1, ((net.minecraft.item.ItemFood) st.getItem()).func_150905_g(st));
-                    if (heal > best) {
-                        best = heal;
-                        slot = i;
-                    }
-                }
-                if (slot < 0) {
-                    ended = meals == 0 ? "nothing to eat is carried" + (what == null ? "" : " (of " + what + ")") : "no more to eat is carried";
-                    break;
-                }
-                shut();
-                Inv.hold(a, slot);
-                pause(2);
-                int food = p().getFoodStats().getFoodLevel(), n = inv[p().inventory.currentItem] == null ? 0 : inv[p().inventory.currentItem].stackSize;
-                say("eating " + p().inventory.getCurrentItem().getDisplayName() + " (hunger " + food + " of 20)");
-                sub(new Tasks.UseItem(0));
-                pause(2);
-                ItemStack now = p().inventory.getCurrentItem();
-                if ((now == null ? 0 : now.stackSize) >= n && p().getFoodStats().getFoodLevel() <= food) {
-                    ended = "it would not go down (hunger " + food + " of 20)";
-                    break;
-                }
-                meals++;
-            }
+            int was = p().getFoodStats().getFoodLevel();
+            String[] why = new String[1];
+            int meals = meals(what, upTo, why);
+            String ended = why[0];
             Map<String, Object> m = ended == null || meals > 0 ? Agent.yes() : Agent.no(ended);
             if (ended != null && meals > 0) m.put("note", ended);
             m.put("ate", Inv.gained(Inv.totals(p()), before));

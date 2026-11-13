@@ -114,6 +114,11 @@ final class Tools {
         tool("items", "Find things by what they are called: every kind a recipe or the ore dictionary knows whose name (or id) has all the words given. Answers with "
             + "each one's kind (\"mod:name@meta\", as every other tool takes it) and label. Use it before guessing an id.", "like:string!:words of the name (\"bronze plate\")",
             "limit:integer:how many to list (20 unless given)");
+        tool("quests", "The pack's quest book (the game's own guide to what to do next), for a player: with nothing more, each quest line's count and the "
+            + "quests open now with what each wants; with 'like', the quests whose name or text has the words; with 'id', one quest in full (its text explains "
+            + "the how and why of the pack). Read only.", NAME, "player:string:whose book (a player in the world); the agent's own unless given",
+            "like:string:words to look for in the quests' names and texts", "id:string:a quest's id (as listed) for its full text",
+            "limit:integer:how many quests to list (10 unless given)");
         tool("give", "Hand carried things to a player (or to another agent): the agent goes to them and throws the things at their feet.", NAME,
             "to:string!:the player's name", "what:string:the kind (as for 'find')", "count:integer:so many (all carried unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
@@ -185,8 +190,9 @@ final class Tools {
             "near:pos:[x, y, z] of the store, if not where the agent stands", "radius:integer:chests within so many blocks of the place (16 unless given)",
             "in:string:what counts as a chest (minecraft:chest unless given)", WAIT);
         tool("store", "What the agents remember of the chests about a place: what each held when one of them last had it open, the sum of it, the free slots, and "
-            + "how many chests no one has opened yet. Nothing is looked into for this.", NAME, "near:pos:[x, y, z] of the store, if not where the agent stands",
-            "radius:integer:chests within so many blocks (16 unless given)");
+            + "how many chests no one has opened yet. Nothing is looked into for this, unless 'look' is given: then the agent first goes round the chests not "
+            + "opened yet and looks into each (what is remembered is kept with the world).", NAME, "near:pos:[x, y, z] of the store, if not where the agent stands",
+            "radius:integer:chests within so many blocks (16 unless given)", "look:string:\"new\" to look into the chests no one has opened yet, \"all\" to look into every one again", WAIT);
         tool("queue", "Orders one after another as one task, with no planner between: {\"orders\": [{\"order\": \"goto\", \"to\": [..]}, {\"order\": "
             + "\"gather\", ..}, {\"order\": \"tend\", ..}]}, each what the order of that name takes. It ends at the first that fails, unless that one says "
             + "\"anyway\": true; 'repeat' runs the list again and again. Answers with what each order answered (the last 40).", NAME,
@@ -247,7 +253,7 @@ final class Tools {
         tool("interact", "Right click an entity within reach and sight (trade, shear, feed, mount).", NAME, "entity:integer!:its id, from 'entities'");
         tool("drop", "Drop from the stack in hand: one item, or the stack.", NAME, "stack:boolean:the whole stack");
         tool("wake", "Leave a bed.", NAME);
-        tool("chat", "Say something in chat, or run a command the agent is allowed (/…); answers with what it heard back.", NAME, "text:string!:1 to 100 characters");
+        tool("chat", "Say something in chat, or run a command the agent is allowed (/…); answers with what it heard back.", NAME, "text:string!:what to say (a line of chat holds 100 characters; up to 400 are said as several lines)");
         tool("respawn", "Come back after dying (at the bed, or the world's spawn).", NAME);
         tool("stop", "End what the agent is at, unfinished.", NAME);
         tool("wait", "Go on waiting for what the agent is at: answers with that order's answer when it is over (or, with nothing begun, that the agent is idle).", NAME, WAIT);

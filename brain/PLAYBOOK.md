@@ -14,9 +14,12 @@ in what order, and when it is done.
    9x9 field); ask only when a wrong guess would waste a long trip or destroy something. If you ask, ask in one
    chat line and end your turn: the answer comes to you as the next ask.
 2. **Say you are on it** with one `chat` line as the agent ("On it: iron. I'll look for a vein near the base.").
-   Chat lines are at most 100 characters; plain words; no markdown.
+   Keep chat lines short (a line holds 100 characters; longer text is said as several lines); plain words; no
+   markdown.
 3. **Look before planning**: `state` (inventory, food, health, place), `players` (where the asker is), `store`
-   (what the chests near the base hold), `find` (what is near), `ground` (the lie of the land), the notes below.
+   (what the chests near the base hold; `"look": "new"` has the agent look into chests nobody has opened yet),
+   `find` (what is near), `ground` (the lie of the land), the notes below. What is already in the store need not
+   be made or mined again.
 4. **Do it** with the skills, a whole errand an order: `gather`, `explore`, `craft`, `smelt`, `tend`, `fetch`,
    `stow`, `place`, `use`, `give`. Chain what needs no thought between as one `queue`. A long order answers
    "running" after its `wait`: go on waiting with `wait` (one agent) or `next` (several agents), not by asking
@@ -46,6 +49,12 @@ Never assume a vanilla recipe or a vanilla way. Look it up:
   keeps (progress, water, heat, growth).
 - `craft` works the way out itself from what is carried, through the things between, and says what is missing.
   Tools a recipe uses (hammer, mortar, saw, file, wrench) must be carried; they wear out.
+
+- `quests`: the pack's own quest book. `quests {name, player: the asker}` lists what they have open and what each
+  quest wants; `quests {name, like: "rubber"}` finds quests by their words; `quests {name, id}` gives one quest's
+  full text, which is where the pack explains its own mechanisms (read it when a thing here works unlike vanilla).
+  "Help me with the next quest" means: read the asker's open quests, get what one wants, and `give` it to them
+  (they hand it in themselves).
 
 What follows are things learned in this pack. Treat them as leads to check with the tools, not as law.
 

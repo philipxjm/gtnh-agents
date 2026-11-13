@@ -4,10 +4,11 @@ A server-side mod for GT New Horizons (Minecraft 1.7.10): helper agents that are
 account. An agent is a real `EntityPlayerMP` on a connection that leads nowhere. The server's own code moves it,
 feeds it, hurts it and checks what it does; mods see a player. A planner (Claude Code) gives the orders.
 
-Status: the body works and finds its way; the skills (find, gather, break, place, craft by the server's recipes,
-tend, smelt, store, mend, eat) make whole errands of one order; a planner (Claude Code) says what is wanted and
-the mod sees to how. With it eight agents went from bare hands to a running Bricked Blast Furnace in a generated
-survival world (see "The Bricked Blast Furnace run").
+Status: the body works and finds its way; the skills (find, explore, gather, break, place, craft by the server's
+recipes, tend, smelt, store, give, mend, eat) make whole errands of one order; a planner (Claude Code) says what is
+wanted and the mod sees to how. A player can ask for things in the game's chat ("Ada, go get some iron") and have
+them done (see "Asking in chat"). With the mod eight agents went from bare hands to a running Bricked Blast
+Furnace in a generated survival world (see "The Bricked Blast Furnace run").
 
 ## How it works
 
@@ -21,6 +22,41 @@ survival world (see "The Bricked Blast Furnace run").
   reach, a clear line of sight to the block's face, the ticks a block takes to break with what is in hand.
 - **Orders** come over local HTTP (`config/gtnhagents.cfg`: 127.0.0.1:25620 by default). The mod's own log is
   `logs/gtnhagents.log`.
+
+## Asking in chat
+
+    brain/agentd.py                 # listens to the server on 127.0.0.1:25620; needs python3 and `claude`, logged in
+    brain/agentd.py --port 25621 --model sonnet
+
+Then, in the game:
+
+    Ada, go get some iron                      (or "@Ada …", "Ada: …")
+    Bea, find rubber trees and tell me where
+    agents, set up a wheat farm by the lake    (whichever agents suit; "agents, spawn a helper called Cyd")
+    Ada, stop
+
+A line that begins with an agent's name is kept by the mod (`/inbox`); `agentd.py` hands it to a headless Claude
+Code session, which looks the world over, plans, gives the agent its orders over MCP, and answers in chat as the
+agent: a line when it starts, at the turns of a long task, and when it is done (things asked for are brought to
+the asker and thrown at their feet). What it knows of the pack it looks up as it goes (`recipes`, `items`,
+`quests`); what it learns of the world it writes in `brain/worlds/<server>/NOTES.md` for the next task.
+
+- One session per agent, so two agents can be at two tasks at once; a session is taken up again for the next
+  ask, so "no, the other chest" is understood. After an hour of quiet, or a dozen asks, it starts afresh from the
+  notes.
+- A new line to an agent at work interrupts its planner, not its hands: the agent goes on with its order while
+  the planner reads the line and decides. "stop" ends the task and the order.
+- `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
+  to change how the agents think.
+- `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
+  server stops come back when it starts).
+- `/tell {to, text, from, at}` puts an ask in the inbox from outside the game (another front end, a test);
+  `/say {text, player}` says a line to players from the mod.
+- The session has only the agents' tools and its notes: no shell, no web, none of your own Claude Code settings,
+  hooks or MCP servers. `--budget` caps what one ask may cost; logs are under `brain/worlds/<server>/logs/`.
+
+Without `agentd.py`: a Claude Code session with the MCP server added (below) can be asked to "watch the inbox
+and do what players ask" (the `inbox` tool waits for the next line), with `brain/PLAYBOOK.md` given it to read.
 
 ## Hooking up Claude Code
 
@@ -67,16 +103,21 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | | |
 |---|---|
 | `/find {what, radius, exposed?, y?}` | where the blocks of a kind are, the nearest first |
+| `/explore {what, far, heading?}` | the same farther off than is loaded: walked outward in a widening square till some are found |
+| `/items {like}` | things by what they are called: the kind ("mod:name@meta") every other order takes |
+| `/quests {player?, like?, id?}` | the pack's quest book: what is open, what each quest wants, a quest's text |
+| `/players`, `/inbox {after, wait}` | who is in the world; what players have asked of the agents in chat |
+| `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
 | `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the best tool carried, the drops picked up, till there is enough |
 | `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up |
 | `/place {what, at, from?, side?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again |
 | `/equip {what}`, `/eat {what?}` | a carried thing brought to hand; eating till fed |
-| `/recipes {what}` | what the server's recipe book says makes a thing |
+| `/recipes {what}` or `{of}` | what makes a thing (crafting, furnace, GregTech's machines), or what a thing is good for |
 | `/craft {what, count, using?}` | made from what is carried: the way worked out through the things between, laid out by hand in the grid or at a crafting table |
 | `/tend {at, take?, put?, then?}` | one visit to a chest, furnace, machine or table of parts: things taken out and put in by slot or by kind |
 | `/smelt {what, count?, fuel?, stay?}` | what is carried shared between the furnaces near, each with the fuel for its share |
-| `/use {at or on, with, times?}` | a carried thing used on a block, or on the nearest blocks of a kind (buckets filled at water sources, dusts washed in a cauldron) |
+| `/use {at or on, with, times?, area?}` | a carried thing used on a block, on the nearest blocks of a kind (buckets filled at water sources), or on every block of a kind in a box (a field tilled, sown) |
 | `/fetch`, `/stow`, `/store` | the chests about a place as a store: what the agents saw in them is remembered by all |
 | `/mend {what?, with?}` | worn Tinkers tools mended at a Tool Station near |
 | `/queue {orders:[…]}` | orders one after another as one task (`"anyway": true` to go on past one that fails) |
@@ -116,7 +157,8 @@ carried. It never breaks what holds something (a chest, a machine), nor what wan
     tests/path.py            # the way: walls, a one-wide lane, steps, slabs, drops, water, a ladder, doors, lava
     tests/terrain.py         # the way over real ground: round the compass and home (needs ./deploy.sh terrain)
     tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold
-    tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on
+    tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
+    node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
 
 The tests need the factory harness mod on the test server (it builds their props) and, for `seen.js`, the Mineflayer

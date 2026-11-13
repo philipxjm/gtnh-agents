@@ -386,6 +386,53 @@ abstract class Skill extends Routine {
 
     private static Spec fill;
 
+    /**
+     * Eat of what is carried till fed so far: the most filling thing first. How many things were eaten; why it
+     * ended short, if it did, is left in 'ended'.
+     */
+    protected final int meals(Spec what, int upTo, String[] ended) {
+        int meals = 0;
+        while (p().getFoodStats().getFoodLevel() < upTo) {
+            int slot = -1, best = 0;
+            ItemStack[] inv = p().inventory.mainInventory;
+            for (int i = 0; i < inv.length && i < 36; i++) {
+                ItemStack st = inv[i];
+                if (st == null || !(st.getItem() instanceof net.minecraft.item.ItemFood) || what != null && !what.matches(st)) continue;
+                int heal = Math.max(1, ((net.minecraft.item.ItemFood) st.getItem()).func_150905_g(st));
+                if (heal > best) {
+                    best = heal;
+                    slot = i;
+                }
+            }
+            if (slot < 0) {
+                ended[0] = meals == 0 ? "nothing to eat is carried" + (what == null ? "" : " (of " + what + ")") : "no more to eat is carried";
+                break;
+            }
+            shut();
+            Inv.hold(a, slot);
+            pause(2);
+            int food = p().getFoodStats().getFoodLevel(), n = inv[p().inventory.currentItem] == null ? 0 : inv[p().inventory.currentItem].stackSize;
+            String was = doing;
+            say("eating " + p().inventory.getCurrentItem().getDisplayName() + " (hunger " + food + " of 20)");
+            sub(new Tasks.UseItem(0));
+            pause(2);
+            say(was);
+            ItemStack now = p().inventory.getCurrentItem();
+            if ((now == null ? 0 : now.stackSize) >= n && p().getFoodStats().getFoodLevel() <= food) {
+                ended[0] = "it would not go down (hunger " + food + " of 20)";
+                break;
+            }
+            meals++;
+        }
+        return meals;
+    }
+
+    /** A bite between two pieces of long work: hungry (10 or under) and with food carried, the agent eats then and there. */
+    protected final void snack() {
+        if (p().getFoodStats().getFoodLevel() > 10) return;
+        meals(null, 18, new String[1]);
+    }
+
     /** What a pillar is built of: what there is always more of. */
     static Spec fill() {
         if (fill == null) fill = new Spec("minecraft:dirt|minecraft:cobblestone|minecraft:netherrack|minecraft:stone");

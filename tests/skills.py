@@ -192,7 +192,11 @@ def t_store():
     assert f['ok'] and count(s, 'minecraft:cobblestone') == 66 and count(s, 'minecraft:stick') == 2, (f, s['inventory'])
     none = agent('fetch', what='minecraft:coal', count=2)
     assert not none['ok'] and 'coal' in none['error'], none
-    return f"84 cobblestone and 5 sticks stowed (the pickaxe kept), remembered by 'store'; 66 and 2 fetched back; coal there is none of: {none['error'][:60]}"
+    build([blk(212, 4, -1174, 'minecraft:chest')])
+    before = agent('store')
+    looked = agent('store', look='new')
+    assert before['notOpenedYet'] == 1 and looked['ok'] and looked['opened'] == 1 and looked['notOpenedYet'] == 0 and looked['chests'] == 4, (before, looked)
+    return f"84 cobblestone and 5 sticks stowed (the pickaxe kept), remembered by 'store'; 66 and 2 fetched back; coal there is none of: {none['error'][:60]}; a chest new to them looked into on the asking"
 
 
 @check('parts')
@@ -374,6 +378,26 @@ def t_field():
     assert r['ok'] and r['times'] == 6 and tilled == 6, (r, tilled)
     assert sow['ok'] and sow['times'] == 6 and sown == 6 and count(state(), 'minecraft:wheat_seeds') == 0, (sow, sown)
     return "a field of 6 by water: tilled with a hoe by one order over its box, sown by a second; dry, the hoe did nothing, and the order said so"
+
+
+@check('eat')
+def t_eat():
+    clear()
+    rcon(f'effect {NAME} 17 3 40')
+    wait(90)
+    rcon(f'effect {NAME} clear')
+    low = state()['food']
+    none = agent('eat')
+    give('minecraft:bread', 12)
+    build([blk(x, 4, -1176, 'minecraft:dirt') for x in (203, 205, 207)])
+    g = agent('gather', what='minecraft:dirt', count=3, radius=12, y=[4, 20])
+    mid = state()['food']
+    e = agent('eat')
+    s = state()
+    rcon(f'effect {NAME} 23 2 20')
+    assert low <= 10 and not none['ok'] and 'nothing to eat' in none['error'], (low, none)
+    assert g['ok'] and mid > low and e['ok'] and s['food'] >= mid and count(s, 'minecraft:bread') < 12, (low, mid, g, e, s['food'])
+    return f"hungry ({low} of 20) and nothing carried: said so; with bread, a bite taken of itself in the middle of gathering ({mid}), and the rest eaten on the order ({s['food']})"
 
 
 @check('facing')

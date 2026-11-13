@@ -75,6 +75,118 @@ final class Store {
         s.when = a.player.worldObj.getTotalWorldTime();
         s.block = a.player.worldObj.getBlock(x, y, z);
         SEEN.put(key(a.player.worldObj, x, y, z), s);
+        dirty = true;
+    }
+
+    // ------------------------------------------------------------------------ what was seen, kept with the world
+
+    private static boolean dirty;
+    private static int sinceSaved;
+
+    private static java.io.File file() {
+        java.io.File dir = net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory();
+        return dir == null ? null : new java.io.File(dir, "gtnhagents-store.dat");
+    }
+
+    /** What the agents remember of the chests, read back when the server starts. */
+    static void load() {
+        SEEN.clear();
+        dirty = false;
+        java.io.File f = file();
+        if (f == null || !f.isFile()) return;
+        try (java.io.FileInputStream in = new java.io.FileInputStream(f)) {
+            net.minecraft.nbt.NBTTagCompound root = net.minecraft.nbt.CompressedStreamTools.readCompressed(in);
+            net.minecraft.nbt.NBTTagList list = root.getTagList("chests", 10);
+            for (int i = 0; i < list.tagCount(); i++) {
+                net.minecraft.nbt.NBTTagCompound c = list.getCompoundTagAt(i);
+                Seen s = new Seen();
+                s.slots = c.getInteger("slots");
+                s.free = c.getInteger("free");
+                s.when = c.getLong("when");
+                s.block = net.minecraft.block.Block.getBlockFromName(c.getString("block"));
+                net.minecraft.nbt.NBTTagList stacks = c.getTagList("stacks", 10);
+                for (int j = 0; j < stacks.tagCount(); j++) {
+                    ItemStack st = ItemStack.loadItemStackFromNBT(stacks.getCompoundTagAt(j));
+                    if (st != null) s.stacks.add(st);
+                }
+                if (s.block != null) SEEN.put(c.getString("at"), s);
+            }
+            AgentLog.info("store: " + SEEN.size() + " chests remembered");
+        } catch (Throwable e) {
+            AgentLog.error("reading what the chests held", e);
+        }
+    }
+
+    /** Written when there is something new: every minute or so (call each tick), and with 'now' at once. */
+    static void save(boolean now) {
+        if (!dirty || !now && ++sinceSaved < 1200) return;
+        sinceSaved = 0;
+        dirty = false;
+        java.io.File f = file();
+        if (f == null) return;
+        try {
+            net.minecraft.nbt.NBTTagList list = new net.minecraft.nbt.NBTTagList();
+            for (Map.Entry<String, Seen> e : SEEN.entrySet()) {
+                Seen s = e.getValue();
+                net.minecraft.nbt.NBTTagCompound c = new net.minecraft.nbt.NBTTagCompound();
+                c.setString("at", e.getKey());
+                c.setInteger("slots", s.slots);
+                c.setInteger("free", s.free);
+                c.setLong("when", s.when);
+                c.setString("block", String.valueOf(net.minecraft.block.Block.blockRegistry.getNameForObject(s.block)));
+                net.minecraft.nbt.NBTTagList stacks = new net.minecraft.nbt.NBTTagList();
+                for (ItemStack st : s.stacks) stacks.appendTag(st.writeToNBT(new net.minecraft.nbt.NBTTagCompound()));
+                c.setTag("stacks", stacks);
+                list.appendTag(c);
+            }
+            net.minecraft.nbt.NBTTagCompound root = new net.minecraft.nbt.NBTTagCompound();
+            root.setTag("chests", list);
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                net.minecraft.nbt.CompressedStreamTools.writeCompressed(root, out);
+            }
+        } catch (Throwable e) {
+            AgentLog.error("writing what the chests held", e);
+        }
+    }
+
+    /** A look into the chests about a place: those no one has opened yet (or all of them), one after another. */
+    static final class Look extends Skill {
+
+        private final double[] near;
+        private final int radius;
+        private final Spec in;
+        private final boolean all;
+
+        Look(double[] near, int radius, Spec in, boolean all) {
+            super("store");
+            this.near = near;
+            this.radius = radius;
+            this.in = in;
+            this.all = all;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            World w = w();
+            double[] c = near != null ? near : new double[] { p().posX, p().posY, p().posZ };
+            int opened = 0;
+            List<String> notes = new ArrayList<>();
+            for (Scan.Hit h : about(w, c, radius, in)) {
+                if (!all && seen(w, h.x, h.y, h.z) != null) continue;
+                say("looking into the chest at " + h.x + " " + h.y + " " + h.z);
+                try {
+                    open(h.x, h.y, h.z);
+                    opened++;
+                    shut();
+                } catch (Failed e) {
+                    notes.add("the chest at " + h.x + " " + h.y + " " + h.z + ": " + e.answer.get("error"));
+                }
+            }
+            Map<String, Object> m = told(w, c, radius, in);
+            m.put("opened", opened);
+            if (!notes.isEmpty()) m.put("notes", notes);
+            return m;
+        }
     }
 
     /** The chests about a place, the nearest to it first. */

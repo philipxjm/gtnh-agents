@@ -166,6 +166,8 @@ class Worker(threading.Thread):
                     self.logf.write(line + '\n')
                     continue
                 sid = ev.get('session_id') or sid
+                if ev.get('type') == 'system' and ev.get('subtype') == 'init':
+                    self.logf.write(f"  (model {ev.get('model')}, {len(ev.get('tools', []))} tools)\n")
                 if ev.get('type') == 'assistant':
                     for c in ev.get('message', {}).get('content', []):
                         if c.get('type') == 'text' and c.get('text', '').strip():

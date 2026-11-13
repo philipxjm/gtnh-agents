@@ -45,6 +45,7 @@ public final class Agents {
     void serverStarted() {
         running = true;
         readRoster();
+        Store.load();
         // (The agents of the last session come back of themselves, a little after the worlds are up.)
         rejoinIn = AgentsMod.rejoin && !roster.isEmpty() ? 100 : -1;
     }
@@ -54,6 +55,7 @@ public final class Agents {
         stopping = true;
         for (Agent a : new ArrayList<>(agents.values())) leave(a, "server stopping");
         stopping = false;
+        Store.save(true);
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
@@ -112,6 +114,7 @@ public final class Agents {
         if (event.phase != TickEvent.Phase.END || !running) return;
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.run();
+        Store.save(false);
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {

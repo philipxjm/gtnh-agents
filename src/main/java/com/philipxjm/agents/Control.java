@@ -86,11 +86,17 @@ final class Control {
             int[] at = q.has("at") ? ints(q, "at", 2) : new int[] { Terrain.floor(a.player.posX), Terrain.floor(a.player.posZ) };
             return Scan.ground(a.player.worldObj, at[0], at[1], Math.max(1, Math.min(40, num(q, "radius", 16).intValue())));
         }));
-        route("/store", q -> now(() -> {
-            Agent a = living(q);
-            double[] c = q.has("near") ? doubles(q, "near", 3) : new double[] { a.player.posX, a.player.posY, a.player.posZ };
-            return Store.told(a.player.worldObj, c, Math.max(1, Math.min(64, num(q, "radius", 16).intValue())), q.has("in") ? new Spec(str(q, "in")) : Store.chests());
-        }));
+        route("/store", q -> {
+            int radius = Math.max(1, Math.min(64, num(q, "radius", 16).intValue()));
+            Spec in = q.has("in") ? new Spec(str(q, "in")) : Store.chests();
+            // With 'look': the chests not opened yet (or with "all", every one) are gone to and looked into first.
+            if (q.has("look")) return skill(q, new Store.Look(q.has("near") ? doubles(q, "near", 3) : null, radius, in, "all".equals(q.get("look").getAsString())), 2400);
+            return now(() -> {
+                Agent a = living(q);
+                double[] c = q.has("near") ? doubles(q, "near", 3) : new double[] { a.player.posX, a.player.posY, a.player.posZ };
+                return Store.told(a.player.worldObj, c, radius, in);
+            });
+        });
         route("/entities", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             m.put("entities", agent(q).entities(Math.min(64D, num(q, "range", 16).doubleValue())));
@@ -304,6 +310,18 @@ final class Control {
             if (q.has("spare")) g.spare = Math.max(0, num(q, "spare", 10).intValue());
             return skill(q, g, 12000);
         });
+        route("/quests", q -> now(() -> {
+            // A player's quest book: the agent's own, or that of the player named.
+            java.util.UUID who;
+            if (q.has("player")) {
+                EntityPlayerMP other = net.minecraft.server.MinecraftServer.getServer()
+                    .getConfigurationManager()
+                    .func_152612_a(str(q, "player"));
+                if (other == null) throw new IllegalArgumentException("no player named " + str(q, "player") + " is in the world");
+                who = other.getUniqueID();
+            } else who = agent(q).player.getUniqueID();
+            return Quests.told(who, q.has("like") ? str(q, "like") : null, q.has("id") ? str(q, "id") : null, Math.max(1, Math.min(40, num(q, "limit", 10).intValue())));
+        }));
         route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
@@ -499,12 +517,21 @@ final class Control {
         route("/chat", q -> now(() -> {
             Agent a = agent(q);
             String text = str(q, "text");
-            if (text == null || text.isEmpty() || text.length() > 100) throw new IllegalArgumentException("text: 1 to 100 characters");
+            if (text == null || text.trim().isEmpty() || text.length() > 400) throw new IllegalArgumentException("text: 1 to 400 characters (a line of chat holds 100: longer is said as several lines)");
             int before;
             synchronized (a.conn.heard) {
                 before = a.conn.heardCount;
             }
-            Packets.chat(a.handler, text);
+            // (A line of chat holds 100 characters: what is longer is said as several, broken between words.)
+            String rest = text.trim();
+            while (!rest.isEmpty()) {
+                int cut = rest.length() <= 100 ? rest.length() : rest.lastIndexOf(' ', 100);
+                if (cut <= 0) cut = Math.min(100, rest.length());
+                Packets.chat(a.handler, rest.substring(0, cut));
+                rest = rest.substring(cut).trim();
+                // (A command is one line.)
+                if (text.startsWith("/")) break;
+            }
             Map<String, Object> m = Agent.yes();
             synchronized (a.conn.heard) {
                 List<String> all = new ArrayList<>(a.conn.heard);
