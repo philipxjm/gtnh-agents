@@ -142,7 +142,11 @@ final class Tools {
             "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
             "near:pos:[x, y, z] of a place to gather about instead of where the agent stands: it goes there first (a vein known of, far off)",
+            "spare:integer:the uses a wearing tool is left with: the getting ends there, with the tool whole enough to break a way home (10 unless given; 0 to wear it out)",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
+        tool("eat", "Eat of what is carried till fed: the most filling thing first, while there is hunger. ok false if nothing to eat is carried. (An agent's hunger is "
+            + "\"food\" in 'state', 20 full; this pack starves the slow way: weak and slow at 3, dead at 0.)", NAME, "what:string:only this kind of food",
+            "upTo:integer:stop at this much food (20 unless given)", WAIT);
         tool("fetch", "Fetch things out of the chests standing about (a store): the agent goes to the chests remembered to hold the kind (what any agent saw when it "
             + "had one open), then to those no one has opened yet, and takes by hand till it has the number. Answers with what was got; an error says what the "
             + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",

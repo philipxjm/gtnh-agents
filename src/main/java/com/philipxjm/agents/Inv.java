@@ -91,6 +91,26 @@ final class Inv {
         }
     }
 
+    /**
+     * A tool worn out, that is still a thing carried (a Tinkers tool broken, waiting to be mended): no tool at all;
+     * a block is slower broken with it than with a bare hand.
+     */
+    static boolean spent(ItemStack st) {
+        return st != null && st.hasTagCompound() && st.getTagCompound().getCompoundTag("InfiTool").getBoolean("Broken");
+    }
+
+    /** How many more uses a tool has in it before it is worn out (a thing that does not wear: no end of them). */
+    static int left(ItemStack st) {
+        if (st == null) return Integer.MAX_VALUE;
+        if (st.hasTagCompound() && st.getTagCompound().hasKey("InfiTool")) {
+            net.minecraft.nbt.NBTTagCompound t = st.getTagCompound().getCompoundTag("InfiTool");
+            if (t.getBoolean("Broken")) return 0;
+            int all = t.getInteger("TotalDurability");
+            return all <= 0 ? Integer.MAX_VALUE : Math.max(0, all - t.getInteger("Damage"));
+        }
+        return st.isItemStackDamageable() ? Math.max(0, st.getMaxDamage() - st.getItemDamage()) : Integer.MAX_VALUE;
+    }
+
     /** A choice of what to break a block with: a slot (-1: any hand will do), how long it takes, whether it drops. */
     static final class Tool {
 
@@ -118,7 +138,7 @@ final class Inv {
         ItemStack[] inv = p.inventory.mainInventory;
         for (int i = 0; i < inv.length; i++) {
             ItemStack st = inv[i];
-            if (st == null || st.getMaxStackSize() > 1) continue; // (a tool is one to a slot)
+            if (st == null || st.getMaxStackSize() > 1 || spent(st)) continue; // (a tool is one to a slot)
             float s = speed(p, st, b, x, y, z);
             boolean h = harvests(p, st, b, meta);
             if (h && !best.harvests || h == best.harvests && s > best.speed * 1.05F) {

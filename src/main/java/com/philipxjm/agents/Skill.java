@@ -70,14 +70,20 @@ abstract class Skill extends Routine {
                 // In a hole, or just out of one: is there a way on at all from here? (Not a step is walked till
                 // there is: the nearest a body gets to the place may be the bottom of the hole.)
                 r = go(goal, words, end - age, out ? 60000 : 3000, false);
-                if (ok(r) || age >= end) return r;
+                if (ok(r) || age >= end) {
+                    if (!did.isEmpty()) r.put("did", did);
+                    return r;
+                }
                 Object n = r.get("searched");
                 shut = out || n instanceof Number && ((Number) n).intValue() < 2500;
             }
             if (!shut) {
                 say("going to " + words);
                 r = go(goal, words, end - age, 60000, true);
-                if (ok(r) || age >= end) return r;
+                if (ok(r) || age >= end) {
+                    if (!did.isEmpty()) r.put("did", did);
+                    return r;
+                }
                 did.add("walked as near as " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
             }
             land();
@@ -606,6 +612,22 @@ abstract class Skill extends Routine {
         shut();
         Map<String, Object> r = reach(x, y, z, 1200, 12000);
         if (!ok(r)) throw new Failed(r);
+        // One at a time at a thing: two at one bench take each other's work out of it.
+        String key = w.provider.dimensionId + ":" + x + ":" + y + ":" + z;
+        for (int waited = 0;; waited += 5) {
+            Agent o;
+            synchronized (AT) {
+                o = AT.get(key);
+                if (o == a || o == null || !o.alive() || o.player.openContainer == o.player.inventoryContainer || !key.equals(HELD.get(o))) {
+                    AT.put(key, a);
+                    HELD.put(a, key);
+                    break;
+                }
+            }
+            if (waited >= 1200) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is in use by " + o.name + " all this while");
+            say("waiting for " + o.name + " to be done at the " + id + " at " + x + " " + y + " " + z);
+            pause(5);
+        }
         freeHand();
         MovingObjectPosition hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), -1, null);
         if (hit == null) throw new Failed("the " + id + " at " + x + " " + y + " " + z + " is not in sight");
@@ -621,6 +643,10 @@ abstract class Skill extends Routine {
 
     /** Where the thing stands whose window is open (if a block's). */
     private int[] opened;
+
+    /** Who is at which thing (its window open), and which thing each is at. */
+    private static final Map<String, Agent> AT = new java.util.HashMap<>();
+    private static final Map<Agent, String> HELD = new java.util.HashMap<>();
 
     /** Whether a slot of the open window is the opened thing's (not one of the agent's own). */
     protected final boolean theirs(int slot) {
@@ -734,6 +760,10 @@ abstract class Skill extends Routine {
             if (opened != null) Store.saw(a, opened[0], opened[1], opened[2]);
             opened = null;
             Packets.closeWindow(a.handler);
+        }
+        synchronized (AT) {
+            String key = HELD.remove(a);
+            if (key != null && AT.get(key) == a) AT.remove(key);
         }
     }
 }

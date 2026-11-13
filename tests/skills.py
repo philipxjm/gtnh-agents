@@ -238,6 +238,56 @@ def t_facing():
     return f"two boilers put down from cells named: one faces south, one east; a look at one tells its heat ({ma['keeps']['mTemperature']}) and tanks ({len(ma['tanks'])})"
 
 
+@check('pit')
+def t_pit():
+    clear()
+    # A shaft six deep in a block of dirt, open to the sky: its bottom is not the open, and the way out is dug.
+    build([blk(x, y, z, 'minecraft:dirt') for x in range(210, 215) for y in range(4, 10) for z in range(-1178, -1173) if (x, z) != (212, -1176)])
+    home((212.5, 4, -1175.5))
+    t0 = time.time()
+    g = agent('goto', to=[203, -1167], range=2)
+    s = state()
+    assert g['ok'] and abs(s['pos'][0] - 203.5) < 4 and abs(s['pos'][2] + 1166.5) < 4 and any('way out' in d for d in g.get('did', [])), g
+    return f"out of the bottom of a shaft six deep and on to a place: {g['did']} in {time.time() - t0:.0f} s"
+
+
+@check('wornout')
+def t_wornout():
+    clear()
+    build([blk(206, 4, -1175, 'minecraft:stone'), blk(210, 4, -1170, 'minecraft:chest')])
+    rcon('give ' + NAME + ' TConstruct:pickaxe 1 0 {InfiTool:{Broken:1b,Head:3,Handle:0,Accessory:0,TotalDurability:113,Damage:113,HarvestLevel:0,MiningSpeed:400}}')
+    wait(8)
+    t0 = time.time()
+    g = agent('gather', what='minecraft:stone', count=1, radius=12, y=[4, 8])
+    assert not g['ok'] and g['broken'] == 0 and 'pickaxe' in g['error'] and time.time() - t0 < 10 and at(206, 4, -1175) == 'minecraft:stone', g
+    # And a visit that puts nothing of what it came to put is a failure, not a success with a note.
+    t = agent('tend', at=[210, 4, -1170], put=[{'what': 'minecraft:coal', 'count': 1}])
+    assert not t['ok'] and 'nothing of' in t['error'], t
+    return f"a broken Tinkers pickaxe is no tool: stone not gone to ({g['error'][:80]}); a tend that put nothing fails: {t['error']}"
+
+
+@check('turns')
+def t_turns():
+    clear()
+    build([blk(210, 4, -1170, 'minecraft:chest')])
+    other = 'Bea'
+    if other not in [a['name'] for a in agent('agents')['agents']]:
+        assert agent('spawn', name=other)['ok']
+    rcon(f'tp {other} 211.5 4 -1172.5')
+    agent('hold', name=other, ticks=5)
+    give('minecraft:stick', 2)
+    k = agent('tend', name=other, at=[210, 4, -1170], keep=True)
+    a = agent('tend', at=[210, 4, -1170], put=[{'what': 'minecraft:stick'}], wait=3)
+    doing = state().get('doing')
+    shut = agent('tend', name=other, at=[210, 4, -1170])
+    n = agent('wait', wait=30)
+    s = state()
+    agent('despawn', name=other)
+    assert k['ok'] and not a.get('ok') or 'note' in a, (k, a)
+    assert 'waiting for ' + other in str(doing) and shut['ok'] and count(s, 'minecraft:stick') == 0, (doing, shut, n, s['inventory'])
+    return f"one at a time at a chest: '{doing}', and the sticks went in once the other was done"
+
+
 @check('queue')
 def t_queue():
     clear()

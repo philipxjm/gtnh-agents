@@ -9,6 +9,7 @@ import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 
 /** The skills a planner orders by name: each a whole errand, done by the hands in {@link Skill}. */
@@ -267,6 +268,8 @@ final class Skills {
         private final boolean buried;
         /** Where to look about, if not about the agent: [x, y, z]. */
         double[] near;
+        /** The uses a wearing tool is left with: the getting ends there (enough to break a way home with). */
+        int spare = 10;
 
         Gather(Spec block, Spec want, int n, int radius, int y0, int y1, boolean buried, int ticks) {
             super("gather");
@@ -339,6 +342,19 @@ final class Skills {
                 }
                 hits.remove(h);
                 String id = Agent.blockName(h.block);
+                // (What nothing carried gets the drops of is not gone to: a pick worn out ends the getting here.)
+                if (!Inv.best(p, h.x, h.y, h.z).harvests) {
+                    skip.add(Burrow.key(h.x, h.y, h.z));
+                    lastWhy = "nothing carried gets the drops of " + id + " (it wants a " + h.block.getHarvestTool(w.getBlockMetadata(h.x, h.y, h.z)) + " of level "
+                        + h.block.getHarvestLevel(w.getBlockMetadata(h.x, h.y, h.z)) + ")";
+                    continue;
+                }
+                Inv.Tool tool = Inv.best(p, h.x, h.y, h.z);
+                if (tool.slot >= 0 && spare > 0 && Inv.left(p.inventory.mainInventory[tool.slot]) <= spare) {
+                    ItemStack worn = p.inventory.mainInventory[tool.slot];
+                    ended = "the " + worn.getDisplayName() + " is all but worn out (" + Inv.left(worn) + " uses left in it): to be mended, or another brought";
+                    break;
+                }
                 say("going to " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                 Map<String, Object> r = approach(h.x, h.y, h.z, 1600);
                 if (ok(r)) {
@@ -362,6 +378,65 @@ final class Skills {
             m.put("got", got);
             m.put("broken", broken);
             m.put("gained", Inv.gained(before, Inv.totals(p())));
+            return m;
+        }
+    }
+
+    /**
+     * Eat of what is carried till fed: each thing to eat taken in hand and eaten, the most filling first, while the
+     * hunger has room for it.
+     */
+    static final class Eat extends Skill {
+
+        private final Spec what;
+        private final int upTo;
+
+        Eat(Spec what, int upTo) {
+            super("eat");
+            this.what = what;
+            this.upTo = upTo;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            Map<String, Integer> before = Inv.totals(p());
+            int was = p().getFoodStats().getFoodLevel(), meals = 0;
+            String ended = null;
+            while (p().getFoodStats().getFoodLevel() < upTo) {
+                int slot = -1, best = 0;
+                ItemStack[] inv = p().inventory.mainInventory;
+                for (int i = 0; i < inv.length; i++) {
+                    ItemStack st = inv[i];
+                    if (st == null || !(st.getItem() instanceof net.minecraft.item.ItemFood) || what != null && !what.matches(st)) continue;
+                    int heal = Math.max(1, ((net.minecraft.item.ItemFood) st.getItem()).func_150905_g(st));
+                    if (heal > best) {
+                        best = heal;
+                        slot = i;
+                    }
+                }
+                if (slot < 0) {
+                    ended = meals == 0 ? "nothing to eat is carried" + (what == null ? "" : " (of " + what + ")") : "no more to eat is carried";
+                    break;
+                }
+                shut();
+                Inv.hold(a, slot);
+                pause(2);
+                int food = p().getFoodStats().getFoodLevel(), n = inv[p().inventory.currentItem] == null ? 0 : inv[p().inventory.currentItem].stackSize;
+                say("eating " + p().inventory.getCurrentItem().getDisplayName() + " (hunger " + food + " of 20)");
+                sub(new Tasks.UseItem(0));
+                pause(2);
+                ItemStack now = p().inventory.getCurrentItem();
+                if ((now == null ? 0 : now.stackSize) >= n && p().getFoodStats().getFoodLevel() <= food) {
+                    ended = "it would not go down (hunger " + food + " of 20)";
+                    break;
+                }
+                meals++;
+            }
+            Map<String, Object> m = ended == null || meals > 0 ? Agent.yes() : Agent.no(ended);
+            if (ended != null && meals > 0) m.put("note", ended);
+            m.put("ate", Inv.gained(Inv.totals(p()), before));
+            m.put("food", p().getFoodStats().getFoodLevel());
+            m.put("was", was);
             return m;
         }
     }

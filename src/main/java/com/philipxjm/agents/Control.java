@@ -211,6 +211,7 @@ final class Control {
             return skill(q, new Skills.Break(at[0], at[1], at[2], flag(q, "anyhow"), span(q, 2400)), 2400);
         });
         route("/collect", q -> skill(q, new Skills.Collect(Math.max(1D, Math.min(32D, num(q, "range", 8).doubleValue())), q.has("what") ? new Spec(str(q, "what")) : null, span(q, 1200)), 1200));
+        route("/eat", q -> skill(q, new Skills.Eat(q.has("what") ? new Spec(str(q, "what")) : null, Math.max(1, Math.min(20, num(q, "upTo", 20).intValue()))), 1200));
         route("/place", q -> {
             int[] at = ints(q, "at", 3);
             int side = num(q, "side", -1).intValue();
@@ -225,6 +226,7 @@ final class Control {
             int n = Math.max(1, num(q, "count", 1).intValue()), radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
             Skills.Gather g = new Skills.Gather(what, q.has("want") ? new Spec(str(q, "want")) : null, n, radius, y[0], y[1], !flag(q, "exposed"), span(q, 12000));
             if (q.has("near")) g.near = doubles(q, "near", 3);
+            if (q.has("spare")) g.spare = Math.max(0, num(q, "spare", 10).intValue());
             return skill(q, g, 12000);
         });
         route("/recipes", q -> now(() -> {
