@@ -187,19 +187,24 @@ final class Agent {
      * in and that is no longer than the arm, turn to it, and say where it lands. No such line: an error saying why.
      */
     MovingObjectPosition aim(int x, int y, int z, int wantSide) {
-        World w = player.worldObj;
+        String[] why = new String[1];
+        MovingObjectPosition hit = sight(player.worldObj, eye(), x, y, z, reach(), wantSide, why);
+        if (hit == null) throw new IllegalArgumentException(why[0]);
+        look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+        return hit;
+    }
+
+    /** Where a line from an eye lands on a block, in sight and within an arm of it; or null, and why not. */
+    static MovingObjectPosition sight(World w, Vec3 eye, int x, int y, int z, double reach, int wantSide, String[] why) {
         Block b = w.getBlock(x, y, z);
-        if (b.isAir(w, x, y, z)) throw new IllegalArgumentException("nothing at " + x + " " + y + " " + z);
+        if (b.isAir(w, x, y, z)) return not(why, "nothing at " + x + " " + y + " " + z);
         b.setBlockBoundsBasedOnState(w, x, y, z);
         double x0 = x + b.getBlockBoundsMinX(), x1 = x + b.getBlockBoundsMaxX();
         double y0 = y + b.getBlockBoundsMinY(), y1 = y + b.getBlockBoundsMaxY();
         double z0 = z + b.getBlockBoundsMinZ(), z1 = z + b.getBlockBoundsMaxZ();
-        double reach = reach();
-        Vec3 eye = eye();
         double nx = Math.max(x0, Math.min(eye.xCoord, x1)), ny = Math.max(y0, Math.min(eye.yCoord, y1)), nz = Math.max(z0, Math.min(eye.zCoord, z1));
         double nearest = eye.distanceTo(Vec3.createVectorHelper(nx, ny, nz));
-        if (nearest > reach) throw new IllegalArgumentException(
-            "the block at " + x + " " + y + " " + z + " is out of reach (" + r(nearest) + " from the eye, " + r(reach) + " the arm)");
+        if (nearest > reach) return not(why, "the block at " + x + " " + y + " " + z + " is out of reach (" + r(nearest) + " from the eye, " + r(reach) + " the arm)");
         String blocked = null;
         boolean near = false;
         final double[] at = { 0.5D, 0.15D, 0.85D };
@@ -209,8 +214,9 @@ final class Agent {
             double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (d < 1e-6) continue;
             double k = (reach + 0.5D) / d;
+            // (The trace moves the vector it starts from: a fresh one each time.)
             MovingObjectPosition hit = w.func_147447_a(
-                eye(),
+                Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord),
                 Vec3.createVectorHelper(eye.xCoord + dx * k, eye.yCoord + dy * k, eye.zCoord + dz * k),
                 false,
                 false,
@@ -223,12 +229,16 @@ final class Agent {
             if (eye.distanceTo(hit.hitVec) > reach) continue;
             near = true;
             if (wantSide >= 0 && hit.sideHit != wantSide) continue;
-            look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
             return hit;
         }
-        if (near) throw new IllegalArgumentException("side " + wantSide + " of the block at " + x + " " + y + " " + z + " is not in sight");
-        if (blocked != null) throw new IllegalArgumentException("the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + " is in the way");
-        throw new IllegalArgumentException("no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
+        if (near) return not(why, "side " + wantSide + " of the block at " + x + " " + y + " " + z + " is not in sight");
+        if (blocked != null) return not(why, "the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + " is in the way");
+        return not(why, "no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
+    }
+
+    private static MovingObjectPosition not(String[] why, String words) {
+        if (why != null) why[0] = words;
+        return null;
     }
 
     /** An entity within the arm's reach and in sight, turned to; an error if it is not. */

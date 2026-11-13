@@ -107,6 +107,8 @@ def setup():
     if NAME not in names:
         r = agent('spawn')
         assert r['ok'], r
+    rcon('difficulty 0')   # (a monster left by a run cut short goes with this)
+    wait(10)
     rcon('difficulty 1')
     rcon(f'gamemode 0 {NAME}')
     s = state()

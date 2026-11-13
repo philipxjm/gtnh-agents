@@ -1,13 +1,18 @@
 #!/bin/bash
-# Build the mod and put it on the test server (~/fun/gtnh-testserver29), restarting it. Never another server.
+# Build the mod and put it on a test server, restarting it: the flat one (~/fun/gtnh-testserver29, control port 25620)
+# or, with "terrain", the one with a real world (~/fun/gtnh-minetest, control port 25621). Never another server.
 set -e
 cd "$(dirname "$0")"
-SERVER=~/fun/gtnh-testserver29
+SERVER=~/fun/gtnh-testserver29 PORT=25620
+if [ "$1" = terrain ]; then
+  SERVER=~/fun/gtnh-minetest PORT=25621
+  [ -f $SERVER/config/gtnhagents.cfg ] || sed "s/I:port=25620/I:port=$PORT/" ~/fun/gtnh-testserver29/config/gtnhagents.cfg > $SERVER/config/gtnhagents.cfg
+fi
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 ./gradlew --no-daemon -q build -x test -x spotlessCheck 2>&1 | grep -v "^$\|^Note:\|Jabel\|AccessMap" || true
 JAR=$(ls -t build/libs/gtnhagents-*.jar | grep -v -- "-dev.jar\|-sources.jar" | head -1)
 [ -n "$JAR" ] || { echo "no jar built"; exit 1; }
 rm -f $SERVER/mods/gtnhagents-*.jar
 cp "$JAR" $SERVER/mods/
 (cd $SERVER && ./stop.sh >/dev/null 2>&1 || true; sleep 3; ./start.sh >/dev/null)
-timeout 580 bash -c "until grep -q 'control API on' <(tail -n 3 $SERVER/logs/gtnhagents.log 2>/dev/null) && grep -q 'Done (' $SERVER/logs/console.log 2>/dev/null && curl -s -m 2 localhost:25620/agents >/dev/null; do sleep 3; done"
-echo "deployed $(basename "$JAR"); $(curl -s -m 5 localhost:25620/agents | cut -c1-80)"
+timeout 580 bash -c "until grep -q 'control API on' <(tail -n 3 $SERVER/logs/gtnhagents.log 2>/dev/null) && grep -q 'Done (' $SERVER/logs/console.log 2>/dev/null && curl -s -m 2 localhost:$PORT/agents >/dev/null; do sleep 3; done"
+echo "deployed $(basename "$JAR"); $(curl -s -m 5 localhost:$PORT/agents | cut -c1-80)"

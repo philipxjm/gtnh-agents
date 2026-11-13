@@ -1,0 +1,290 @@
+package com.philipxjm.agents;
+
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockDoor;
+import net.minecraft.block.BlockFenceGate;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.world.World;
+
+import com.philipxjm.agents.Pathfinder.Node;
+
+/**
+ * Go somewhere: find a way ({@link Pathfinder}) and walk it, a move at a time, with the keys a player would hold for
+ * each. The way is found again when the body is not where the way has it (pushed, fallen, stopped by something put
+ * there since) and when a search that ran out gave only the first part of one. It ends there, or with what stood in
+ * the way said in words.
+ */
+final class Navigate extends Task {
+
+    private static final long SLICE = 3_000_000L; // of a 50 ms tick, for searching
+    private static final int NODES = 40000;
+
+    private final Pathfinder.Goal goal;
+    private final String words;
+    private final double maxFall;
+    private final boolean sprint;
+    private final int maxTicks;
+
+    private Pathfinder search;
+    private List<Node> path;
+    private boolean partial;
+    private int at, stepAge, wall = -2;
+    private int searches, searched, thought, walked, stuck, sinceStuck, doorWait, doorTries;
+    private double nearest = Double.MAX_VALUE;
+    private double markX, markY, markZ;
+    private int markAge;
+
+    Navigate(Pathfinder.Goal goal, String words, double maxFall, boolean sprint, int maxTicks) {
+        super("goto");
+        this.goal = goal;
+        this.words = words;
+        this.maxFall = maxFall;
+        this.sprint = sprint;
+        this.maxTicks = maxTicks;
+    }
+
+    @Override
+    Map<String, Object> tick(Agent a) {
+        EntityPlayerMP p = a.player;
+        if (age >= maxTicks) return over(a, false, "out of time on the way to " + words);
+        if (doorWait > 0) doorWait--;
+        if (path == null) {
+            still(a);
+            if (search == null) {
+                if (!p.onGround && !p.isInWater() && !p.isOnLadder()) return null; // in the air: wait to land
+                if (searches >= 40) return over(a, false, "the way to " + words + " keeps changing under the agent");
+                search = new Pathfinder(p, goal, maxFall, NODES);
+                searches++;
+                if (search.start == null) return over(a, false, "the agent is nowhere a body can stand (inside a block, or over nothing)");
+            }
+            thought++;
+            if (!search.step(SLICE)) return null;
+            Pathfinder s = search;
+            search = null;
+            searched += s.expanded;
+            List<Node> way = s.path();
+            if (s.found && way.size() < 2 && off(p, way.get(0)) < 0.3D) return over(a, true, null);
+            if (!s.found) {
+                // Part of a way is worth walking only where the search stopped short of all there is to see (out of
+                // places to look at, or at chunks not loaded), and only while each part ends nearer than the last.
+                boolean more = s.expanded >= NODES || s.t.sawUnloaded;
+                if (!more || way.size() < 2 || s.best.h > nearest - 2D) return over(a, false, noWay(s));
+                nearest = s.best.h;
+            }
+            partial = !s.found;
+            path = way;
+            at = off(p, way.get(0)) > 0.3D || way.size() < 2 ? 0 : 1;
+            begin(p);
+        }
+        return follow(a, 0);
+    }
+
+    private Map<String, Object> follow(Agent a, int depth) {
+        EntityPlayerMP p = a.player;
+        Node to = path.get(at), next = at + 1 < path.size() ? path.get(at + 1) : null;
+        int move = at == 0 ? Pathfinder.WALK : to.move;
+        double dx = to.x + 0.5D - p.posX, dz = to.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dz * dz), feet = p.boundingBox.minY;
+        boolean wet = p.isInWater(), last = next == null && !partial;
+        // Stop on the mark: at the end, on a ladder, and before a drop that must be made from a standstill.
+        boolean exact = next == null || to.kind == Pathfinder.CLING || next.move == Pathfinder.DROP && next.careful || next.move == Pathfinder.UP || next.move == Pathfinder.DOWN;
+        double speed = Math.sqrt(p.motionX * p.motionX + p.motionZ * p.motionZ);
+
+        // ---- there?
+        boolean there;
+        if (to.kind == Pathfinder.STAND) {
+            boolean through = !exact && at > 0 && (move == Pathfinder.WALK || move == Pathfinder.DIAGONAL) && next.move == move && next.x - to.x == to.x - to.from.x && next.z - to.z == to.z - to.from.z;
+            there = (p.onGround || wet) && Math.abs(feet - to.feet) < 0.3D && d < (through ? 0.5D : 0.25D) && (!exact || speed < 0.05D);
+        } else if (to.kind == Pathfinder.FLOAT) {
+            there = wet && d < 0.4D && Math.abs(feet - to.feet) < 0.8D;
+        } else {
+            there = d < 0.45D && Math.abs(feet - to.y) < 0.35D && (move != Pathfinder.DROP && move != Pathfinder.WALK || speed < 0.05D);
+        }
+        if (there) {
+            walked++;
+            if (++sinceStuck >= 3) stuck = 0;
+            if (next == null) {
+                if (!partial) return over(a, true, null);
+                path = null; // as far as the search saw: look again from here
+                still(a);
+                return null;
+            }
+            at++;
+            begin(p);
+            // (The move after, in the same tick: a body in stride does not lose a tick's push.)
+            return depth < 3 ? follow(a, depth + 1) : null;
+        }
+
+        // ---- not where the way has it?
+        stepAge++;
+        boolean lost = d > 2.5D || (p.onGround && feet < Math.min(to.feet, at > 0 ? path.get(at - 1).feet : to.feet) - 1.2D);
+        if (age - markAge >= 40) {
+            boolean moved = Math.abs(p.posX - markX) + Math.abs(p.posY - markY) + Math.abs(p.posZ - markZ) > 0.15D;
+            markX = p.posX;
+            markY = p.posY;
+            markZ = p.posZ;
+            markAge = age;
+            if (!moved && doorWait == 0) lost = true;
+        }
+        if (lost || stepAge > 160) {
+            sinceStuck = 0;
+            if (++stuck > 3) return over(a, false, "stuck on the way to " + words + ": could not " + Pathfinder.MOVES[move] + " to " + to.x + " " + to.y + " " + to.z);
+            path = null;
+            still(a);
+            return null;
+        }
+
+        // ---- a door in the way?
+        if (door(a, to)) {
+            if (doorTries > 6) return over(a, false, "a door on the way to " + words + " does not open");
+            still(a);
+            return null;
+        }
+
+        // ---- the keys for this move
+        a.sneak = false;
+        a.strafe = 0F;
+        a.jump = false;
+        a.sprint = false;
+        boolean air = !p.onGround && !wet && !p.isOnLadder();
+        switch (move) {
+            case Pathfinder.UP: {
+                if (wall < 0) wall = new Terrain(p).wall(Terrain.floor(p.posX), feet, Terrain.floor(p.posZ));
+                if (wall < 0) wall = new Terrain(p).wall(to.x, to.y, to.z);
+                if (wall >= 0) {
+                    p.rotationYaw = (float) (Math.atan2(-Terrain.wallX(wall), Terrain.wallZ(wall)) * 180D / Math.PI);
+                    p.rotationPitch = 0F;
+                    a.forward = 1F;
+                } else steer(a, dx, dz, d, true, 1F);
+                break;
+            }
+            case Pathfinder.DOWN:
+                // Let go and the ladder lets the body down; a nudge only when it has drifted off the middle.
+                if (d > 0.15D) steer(a, dx, dz, d, true, 0.3F);
+                else a.forward = 0F;
+                break;
+            case Pathfinder.JUMP:
+                steer(a, dx, dz, d, exact && feet > to.feet - 0.1D, 1F);
+                a.jump = feet < to.feet - 0.1D && (p.onGround || wet) && d < 1.4D;
+                break;
+            case Pathfinder.DROP:
+                if (air || p.isOnLadder() || feet < to.feet + 0.5D) steer(a, dx, dz, d, true, 1F);
+                else steer(a, dx, dz, d, false, to.careful ? 0.3F : 1F); // off the edge: at a creep when it matters
+                a.jump = wet;
+                break;
+            case Pathfinder.SWIM:
+                steer(a, dx, dz, d, false, 1F);
+                a.jump = wet && feet < to.feet + 0.1D;
+                break;
+            default:
+                steer(a, dx, dz, d, exact || air, to.kind == Pathfinder.CLING && d < 1.2D ? 0.3F : 1F);
+                a.jump = wet && to.kind == Pathfinder.STAND && feet < to.feet - 0.6D;
+                a.sneak = last && d < 0.4D && p.onGround && to.kind == Pathfinder.STAND; // the last of it at a creep
+                a.sprint = sprint && !exact && d > 0.5D && (move == Pathfinder.WALK || move == Pathfinder.DIAGONAL) && next.move == move && to.kind == Pathfinder.STAND;
+        }
+        return null;
+    }
+
+    private void begin(EntityPlayerMP p) {
+        stepAge = 0;
+        wall = -2;
+        doorTries = 0;
+        markX = p.posX;
+        markY = p.posY;
+        markZ = p.posZ;
+        markAge = age;
+    }
+
+    private static double off(EntityPlayerMP p, Node n) {
+        double dx = n.x + 0.5D - p.posX, dz = n.z + 0.5D - p.posZ;
+        return Math.sqrt(dx * dx + dz * dz);
+    }
+
+    /**
+     * Face a point and walk at it. Braking: let go when the body would slide to it of itself, and step back when it
+     * would slide past (in the air, where nothing else slows it).
+     */
+    private static void steer(Agent a, double dx, double dz, double d, boolean brake, float push) {
+        EntityPlayerMP p = a.player;
+        if (d < 0.03D) {
+            a.forward = 0F;
+            return;
+        }
+        p.rotationYaw = (float) (Math.atan2(-dx, dz) * 180D / Math.PI);
+        p.rotationPitch = 0F;
+        p.rotationYawHead = p.rotationYaw;
+        if (!brake) {
+            a.forward = push;
+            return;
+        }
+        double closing = (p.motionX * dx + p.motionZ * dz) / d;
+        float slide = !p.onGround ? 0.91F
+            : p.worldObj.getBlock(Terrain.floor(p.posX), Terrain.floor(p.boundingBox.minY - 0.01D), Terrain.floor(p.posZ)).slipperiness * 0.91F;
+        double coast = closing <= 0D ? 0D : closing / (1D - Math.min(slide, 0.99F));
+        a.forward = coast > d + 0.1D ? -push : coast >= d - 0.05D ? 0F : push;
+    }
+
+    private static void still(Agent a) {
+        a.forward = a.strafe = 0F;
+        a.sprint = false;
+        a.jump = a.player.isInWater();        // afloat
+        a.sneak = a.player.isOnLadder();      // holding on
+    }
+
+    /** Open a door or gate that stands shut between the body and the next place. True while seeing to one. */
+    private boolean door(Agent a, Node to) {
+        EntityPlayerMP p = a.player;
+        World w = p.worldObj;
+        double feet = p.boundingBox.minY, tx = to.x + 0.5D, tz = to.z + 0.5D;
+        AxisAlignedBB lane = AxisAlignedBB.getBoundingBox(Math.min(p.posX, tx) - 0.3D, feet + 0.05D, Math.min(p.posZ, tz) - 0.3D, Math.max(p.posX, tx) + 0.3D, feet + 1.8D, Math.max(p.posZ, tz) + 0.3D);
+        int x0 = Terrain.floor(lane.minX), x1 = Terrain.floor(lane.maxX), z0 = Terrain.floor(lane.minZ), z1 = Terrain.floor(lane.maxZ), y0 = Terrain.floor(feet + 0.05D);
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = y0; y <= y0 + 1; y++) {
+            Block b = w.getBlock(x, y, z);
+            if (!(b instanceof BlockDoor) && !(b instanceof BlockFenceGate)) continue;
+            AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(w, x, y, z);
+            if (box == null || !box.intersectsWith(lane)) continue;
+            if (doorWait > 0) return true;
+            try {
+                MovingObjectPosition hit = a.aim(x, y, z, -1);
+                Packets.place(a.handler, x, y, z, hit.sideHit, p.inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+                Packets.swing(a.handler);
+                doorWait = 6;
+                doorTries++;
+                return true;
+            } catch (IllegalArgumentException e) {
+                return false; // not in reach yet: walk on up to it
+            }
+        }
+        return false;
+    }
+
+    private String noWay(Pathfinder s) {
+        Node n = s.best;
+        String why = "no way to " + words + ": the nearest a body gets is " + n.x + " " + n.y + " " + n.z;
+        if (s.expanded >= NODES) why += " (of " + s.expanded + " places searched; there may be a way further round)";
+        else if (s.t.sawUnloaded) why += " (the search stopped at chunks that are not loaded)";
+        return why;
+    }
+
+    private Map<String, Object> over(Agent a, boolean arrived, String why) {
+        Map<String, Object> m = arrived ? Agent.yes() : Agent.no(why);
+        m.put("arrived", arrived);
+        m.put("ticks", age);
+        m.put("pos", new double[] { Agent.r(a.player.posX), Agent.r(a.player.posY), Agent.r(a.player.posZ) });
+        m.put("moves", walked);
+        m.put("searches", searches);
+        m.put("searched", searched);
+        m.put("thought", thought);
+        return m;
+    }
+
+    @Override
+    void stop(Agent a) {
+        a.forward = a.strafe = 0F;
+        a.jump = a.sprint = a.sneak = false;
+    }
+}

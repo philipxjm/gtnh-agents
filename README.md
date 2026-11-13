@@ -4,8 +4,8 @@ A server-side mod for GT New Horizons (Minecraft 1.7.10): helper agents that are
 account. An agent is a real `EntityPlayerMP` on a connection that leads nowhere. The server's own code moves it,
 feeds it, hurts it and checks what it does; mods see a player. A planner (Claude Code) gives the orders.
 
-Status: a spike. The body works (see `tests/`); the pathfinder, the skills, the recipe solver and the MCP server
-are not written.
+Status: the body works and finds its way (see `tests/`); the skills, the recipe solver and the MCP server are not
+written.
 
 ## How it works
 
@@ -33,6 +33,8 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/block {at}`, `/entities {range}` | the world round it |
 | `/hold {forward, strafe, jump, sneak, sprint, ticks}` | keys held for a time |
 | `/walk {to:[x,z], range, sprint, ticks}` | a straight line, stopped at rest on the mark |
+| `/goto {to:[x,y,z] or [x,z], range, maxFall, sprint, ticks}` | a way found and walked: round walls, up by jumps and ladders, down by drops that do not hurt (`maxFall`, 3 unless said), through water, through wooden doors and gates, never through lava, fire or cactus |
+| `/goto {block:[x,y,z]}` | to where the block can be touched |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
 | `/use {at, side?}` | right click a block (place, open, sleep) |
@@ -52,10 +54,23 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 - It is not checked against the whitelist or the player limit: whoever may reach the control port may add players.
   Keep the port on the loopback.
 
+## Finding the way
+
+`Terrain` reads each block as the boxes the game's own collision code gives for it (so a slab, a fence, a chest and a
+mod's machine need no names), `Pathfinder` searches places a body can stand, float or cling (A*, a few milliseconds
+of each tick, 40000 places at most; a search cut short by that or by chunks not loaded gives the part of the way
+found, and the rest is searched from its end), and `Navigate` walks it with a player's keys, opening doors by hand
+and searching again when the world is not as planned. Nothing is dug or placed on the way yet. An answer says how
+long it took (`ticks`), how much of that was search (`thought`), and, when there is no way, the nearest place a body
+gets to.
+
 ## Building and testing
 
-    ./deploy.sh              # build, install on ~/fun/gtnh-testserver29, restart it
+    ./deploy.sh              # build, install on ~/fun/gtnh-testserver29 (a flat world), restart it
+    ./deploy.sh terrain      # the same on ~/fun/gtnh-minetest (a generated world; control port 25621)
     tests/spike.py           # the body: walk, dig, place, chest, craft, a GT machine, fall, eat, fight, sleep, die
+    tests/path.py            # the way: walls, a one-wide lane, steps, slabs, drops, water, a ladder, doors, lava
+    tests/terrain.py         # the way over real ground: round the compass and home (needs ./deploy.sh terrain)
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
 
 The tests need the factory harness mod on the test server (it builds their props) and, for `seen.js`, the Mineflayer

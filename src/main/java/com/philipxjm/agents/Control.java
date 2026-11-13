@@ -91,6 +91,27 @@ final class Control {
             double[] to = doubles(q, "to", 2);
             return order(q, new Tasks.Walk(to[0], to[1], num(q, "range", 0.3).doubleValue(), flag(q, "sprint"), ticks(q, "ticks", 600)));
         });
+        route("/goto", q -> {
+            // to: [x, y, z] or [x, z]; or block: [x, y, z], to come to where the block can be touched.
+            double range = num(q, "range", 0).doubleValue(), maxFall = Math.max(0D, Math.min(20D, num(q, "maxFall", 3).doubleValue()));
+            Pathfinder.Goal goal;
+            String words;
+            if (q.has("block")) {
+                int[] b = ints(q, "block", 3);
+                EntityPlayerMP body = now(() -> living(q).player);
+                goal = Pathfinder.reach(body, b[0], b[1], b[2]);
+                words = "within reach of the block at " + b[0] + " " + b[1] + " " + b[2];
+            } else if (q.has("to") && q.getAsJsonArray("to").size() == 2) {
+                double[] to = doubles(q, "to", 2);
+                goal = Pathfinder.near(to[0], null, to[1], Math.max(range, 0.5D));
+                words = Agent.r(to[0]) + " " + Agent.r(to[1]);
+            } else {
+                double[] to = doubles(q, "to", 3);
+                goal = Pathfinder.near(to[0], to[1], to[2], Math.max(range, 0.75D));
+                words = Agent.r(to[0]) + " " + Agent.r(to[1]) + " " + Agent.r(to[2]);
+            }
+            return order(q, new Navigate(goal, words, maxFall, flag(q, "sprint"), ticks(q, "ticks", 2400)));
+        });
         route("/dig", q -> {
             int[] at = ints(q, "at", 3);
             return order(q, new Tasks.Dig(at[0], at[1], at[2], ticks(q, "ticks", 1200)));
@@ -230,7 +251,7 @@ final class Control {
     /** Start a task and wait till it is over: as long as the task may take, and a little. */
     private static Object order(JsonObject q, Task task) throws Exception {
         now(() -> living(q).start(task));
-        int ticks = ticks(q, "ticks", 1200);
+        int ticks = ticks(q, "ticks", task instanceof Navigate ? 2400 : 1200);
         try {
             // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
             return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
