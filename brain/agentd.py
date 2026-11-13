@@ -117,6 +117,10 @@ class Worker(threading.Thread):
         for a in batch:
             whom = 'the agents (any of them: you choose who does it)' if a['to'] == '*' else a['to']
             where = f" {a['from']} stood at {a['at']}" + (f" in dimension {a['dimension']}" if a.get('dimension') else '') + ' when asking.' if a.get('at') else ''
+            look = a.get('looking')
+            # (What their eye rested on as they spoke: what "this chest", "that tree", "here" mean.)
+            if look:
+                where += f" They were looking at {look.get('label') or look.get('id')} ({look.get('id')}) at {look['at']}" + (f", {look['distance']} blocks from their eye." if look.get('distance') is not None else '.')
             lines.append(f"[game chat] {a['from']} said to {whom}: \"{a['text']}\".{where}")
         if self.key == '*':
             others = {k: w.current for k, w in self.d.workers.items() if k != '*' and w.busy()}

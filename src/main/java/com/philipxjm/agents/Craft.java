@@ -154,6 +154,7 @@ final class Craft extends Skill {
                 place(x, y, z, table(), -1);
                 table = new int[] { x, y, z };
                 placed = true;
+                Built.own(w, x, y, z);
                 return;
             } catch (Failed e) {
                 why = String.valueOf(e.answer.get("error"));

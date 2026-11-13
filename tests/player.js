@@ -3,6 +3,7 @@
 // server under a name, says lines in chat, and prints what it hears and what comes into its inventory. The
 // stand-in for the person at the keyboard when the brain (brain/agentd.py) is tried from end to end.
 //   node tests/player.js --port 25573 --name Phil --at 36,69,-54 --say "Ada, get me 16 oak logs" --for 900
+//   --look x,y,z      look at that block while speaking ("put it in this chest")
 //   --until "regex"   leave when a line heard matches (after everything is said); --got "regex": when such a thing comes in
 const { execFileSync } = require('child_process');
 const MF = process.env.MINEFLAYER || `${process.env.HOME}/fun/gtnh-mineflayer`;
@@ -48,6 +49,12 @@ const words = j => {            // (the server sends chat as a translation: the 
     }
     had = now;
   }, 1000);
+  // --look x,y,z: the block the player's eye rests on while speaking ("this chest").
+  if (arg('look')) {
+    const [lx, ly, lz] = arg('look').split(',').map(Number);
+    await bot.lookAt(new (require(`${MF}/node_modules/vec3`).Vec3)(lx + 0.5, ly + 0.5, lz + 0.5), true);
+    await bot.waitForTicks(10);
+  }
   let said = false;
   for (const line of all('say')) {
     const m = /^@(\d+)\s+(.*)$/.exec(line);        // "@120 Ada, stop": said so many seconds in

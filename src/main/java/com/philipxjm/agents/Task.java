@@ -9,6 +9,8 @@ abstract class Task {
     final CompletableFuture<Map<String, Object>> done = new CompletableFuture<>();
     final String what;
     int age;
+    /** Something the body does of itself when it has nothing to do (a step out of a doorway): any order takes its place, and no one is told of it. */
+    boolean courtesy;
 
     Task(String what) {
         this.what = what;

@@ -27,6 +27,8 @@ public class AgentsMod {
     static String token = "";
     static int maxAgents = 8;
     static boolean rejoin = true;
+    /** Whether what players have built is kept from the agents' picks (see {@link Built}). */
+    static boolean protect = true;
     /** Who may ask things of the agents in chat (lower case); empty: anyone. */
     static final java.util.Set<String> masters = new java.util.HashSet<>();
 
@@ -52,8 +54,10 @@ public class AgentsMod {
         for (String m : cfg.getString("masters", "agents", "", "Players the agents take tasks from in chat, by name, with commas between (operators always may). Empty: anyone on the server.").split(",")) {
             if (!m.trim().isEmpty()) masters.add(m.trim().toLowerCase(java.util.Locale.ROOT));
         }
+        protect = cfg.getBoolean("protect", "agents", true, "Keep the agents from breaking what somebody has built (a house, a field, a pen: found by its doors, chests and made blocks, or claimed by word): no way is broken through it and nothing gathered out of it, unless an order says the player asked for that.");
         if (cfg.hasChanged()) cfg.save();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Built.INSTANCE);
         FMLCommonHandler.instance()
             .bus()
             .register(Agents.INSTANCE);
@@ -63,6 +67,8 @@ public class AgentsMod {
     public void serverStarted(FMLServerStartedEvent event) {
         AgentLog.open();
         Agents.INSTANCE.serverStarted();
+        Built.load();
+        for (net.minecraft.world.WorldServer w : net.minecraft.server.MinecraftServer.getServer().worldServers) Built.watch(w);
         if (!httpEnabled) return;
         try {
             http = new Control(bindHost, port, token);

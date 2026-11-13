@@ -64,8 +64,33 @@ public final class Inbox {
             note(p, "you are not among those the agents take tasks from (config: masters)");
             return;
         }
-        add(from, to[0], to[1], new double[] { p.posX, p.posY, p.posZ }, p.dimension);
+        add(from, to[0], to[1], new double[] { p.posX, p.posY, p.posZ }, p.dimension, looking(p, 48D));
         if (System.currentTimeMillis() - polled > 120000L) note(p, "heard, but no planner is listening for tasks: start brain/agentd.py, or ask a Claude Code session to watch the inbox");
+    }
+
+    /**
+     * What a player is looking at: the block their eye rests on, within a range. It is what "this chest", "that
+     * tree" and "here" mean when they say so.
+     */
+    static Map<String, Object> looking(EntityPlayerMP p, double range) {
+        try {
+            double yaw = Math.toRadians(p.rotationYaw), pitch = Math.toRadians(p.rotationPitch);
+            double dx = -Math.sin(yaw) * Math.cos(pitch), dy = -Math.sin(pitch), dz = Math.cos(yaw) * Math.cos(pitch);
+            net.minecraft.util.Vec3 eye = net.minecraft.util.Vec3.createVectorHelper(p.posX, p.posY + p.getEyeHeight(), p.posZ);
+            net.minecraft.util.MovingObjectPosition hit = p.worldObj
+                .func_147447_a(net.minecraft.util.Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), net.minecraft.util.Vec3.createVectorHelper(eye.xCoord + dx * range, eye.yCoord + dy * range, eye.zCoord + dz * range), false, false, false);
+            if (hit == null || hit.typeOfHit != net.minecraft.util.MovingObjectPosition.MovingObjectType.BLOCK) return null;
+            net.minecraft.block.Block b = p.worldObj.getBlock(hit.blockX, hit.blockY, hit.blockZ);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("at", new int[] { hit.blockX, hit.blockY, hit.blockZ });
+            m.put("id", Agent.blockName(b));
+            net.minecraft.item.ItemStack st = Spec.stack(p.worldObj, hit.blockX, hit.blockY, hit.blockZ, b);
+            if (st != null && !Spec.label(st).isEmpty()) m.put("label", Spec.label(st));
+            m.put("distance", Agent.r(eye.distanceTo(hit.hitVec)));
+            return m;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** A line to one player from the mod itself. */
@@ -90,7 +115,7 @@ public final class Inbox {
     }
 
     /** Something asked: by a player in chat, or told to the mod from outside (another front end, a test). */
-    static Map<String, Object> add(String from, String to, String text, double[] at, Integer dimension) {
+    static Map<String, Object> add(String from, String to, String text, double[] at, Integer dimension, Map<String, Object> looking) {
         synchronized (ASKS) {
             Map<String, Object> m = new LinkedHashMap<>();
             // (Numbered by the clock, so that a planner's place in the list outlives a restart of the server.)
@@ -101,6 +126,7 @@ public final class Inbox {
             m.put("text", text);
             if (at != null) m.put("at", new double[] { Agent.r(at[0]), Agent.r(at[1]), Agent.r(at[2]) });
             if (dimension != null) m.put("dimension", dimension);
+            if (looking != null) m.put("looking", looking);
             ASKS.add(m);
             if (ASKS.size() > 200) ASKS.remove(0);
             ASKS.notifyAll();

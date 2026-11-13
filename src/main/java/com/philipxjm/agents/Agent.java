@@ -53,6 +53,10 @@ final class Agent {
     Task last;
     /** Ticks till the next block may be hit: a client rests five after each block it breaks. */
     int hitDelay;
+    /** The doors and gates it opened on its way and has not yet shut behind it ({@link Navigate#shutBehind}). */
+    final List<Navigate.Door> doors = new ArrayList<>();
+    /** Ticks with nothing to do. */
+    private int idle;
     int deaths;
     private short action;
     private boolean wasAlive = true;
@@ -104,12 +108,20 @@ final class Agent {
             }
             if (result != null && task == t) {
                 task = null;
-                last = t;
                 t.stop(this);
                 t.done.complete(result);
-                Agents.finished(this, t, result);
+                if (!t.courtesy) {
+                    last = t;
+                    Agents.finished(this, t, result);
+                }
             }
         }
+        // Left with nothing to do in a doorway (the last thing it reached for was in reach from there): a step aside.
+        if (task != null && !task.courtesy || reflex != null || !alive) idle = 0;
+        else if (task == null && ++idle == 30 && player.openContainer == player.inventoryContainer && player.onGround
+            && Navigate.byDoor(player.worldObj, Terrain.floor(player.posX), Terrain.floor(player.boundingBox.minY + 0.01D), Terrain.floor(player.posZ))) task = Navigate.aside(player);
+        // (With nothing to do: the door it came in by is not left standing open.)
+        if (alive && task == null && reflex == null && !doors.isEmpty() && player.openContainer == player.inventoryContainer) Navigate.shutBehind(this);
         body();
         // The handler's own tick: its counters against spam run down, and an idle player is kicked if the server says so.
         handler.onNetworkTick();
@@ -165,6 +177,13 @@ final class Agent {
 
     Task start(Task t) {
         if (!alive()) throw new IllegalStateException("dead (respawn first)");
+        if (task != null && task.courtesy) {
+            // (What it was doing of itself gives way to an order.)
+            Task c = task;
+            task = null;
+            c.stop(this);
+            c.done.complete(no("an order came"));
+        }
         if (task != null) throw new IllegalStateException("busy: " + task.what + " (stop it first)");
         task = t;
         return t;
@@ -175,7 +194,7 @@ final class Agent {
         Task t = task;
         if (t == null) return;
         task = null;
-        last = t;
+        if (!t.courtesy) last = t;
         try {
             t.stop(this);
         } catch (Throwable e) {
@@ -183,7 +202,7 @@ final class Agent {
         }
         Map<String, Object> answer = no(why);
         t.done.complete(answer);
-        Agents.finished(this, t, answer);
+        if (!t.courtesy) Agents.finished(this, t, answer);
     }
 
     short nextAction() {
@@ -225,6 +244,11 @@ final class Agent {
 
     /** Where a line from an eye lands on a block, in sight and within an arm of it; or null, and why not. */
     static MovingObjectPosition sight(World w, Vec3 eye, int x, int y, int z, double reach, int wantSide, String[] why) {
+        return sight(w, eye, x, y, z, reach, wantSide, why, null);
+    }
+
+    /** The same for an eye that is not where its body now stands (a place it thinks of going to): the body itself is not in its way. */
+    static MovingObjectPosition sight(World w, Vec3 eye, int x, int y, int z, double reach, int wantSide, String[] why, Entity self) {
         Block b = w.getBlock(x, y, z);
         if (b.isAir(w, x, y, z)) return not(why, "nothing at " + x + " " + y + " " + z);
         b.setBlockBoundsBasedOnState(w, x, y, z);
@@ -236,6 +260,19 @@ final class Agent {
         if (nearest > reach) return not(why, "the block at " + x + " " + y + " " + z + " is out of reach (" + r(nearest) + " from the eye, " + r(reach) + " the arm)");
         String blocked = null;
         boolean near = false;
+        // (Whoever stands between: a click meant for a block lands on a body that is nearer, as a player's own does.
+        // The looker is the one the eye is in. A plant, which stops no one, is clicked through: this pack turns a
+        // swing at grass or a crop into a blow at whoever stands near the line of it, so such a block is in sight
+        // only with nobody within half a block of the line.)
+        final double wide = b.getCollisionBoundingBoxFromPool(w, x, y, z) == null ? 0.5D : 0D;
+        List<Entity> bodies = null;
+        for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, net.minecraft.util.AxisAlignedBB.getBoundingBox(Math.min(eye.xCoord, x0) - 1D, Math.min(eye.yCoord, y0) - 2D, Math.min(eye.zCoord, z0) - 1D, Math.max(eye.xCoord, x1) + 1D, Math.max(eye.yCoord, y1) + 1D, Math.max(eye.zCoord, z1) + 1D))) {
+            Entity e = (Entity) o;
+            if (e == self || e.isDead || !e.canBeCollidedWith()) continue;
+            if (e.boundingBox.expand(0.15D, 0.15D, 0.15D).isVecInside(eye) || eye.xCoord > e.boundingBox.minX - 0.15D && eye.xCoord < e.boundingBox.maxX + 0.15D && eye.zCoord > e.boundingBox.minZ - 0.15D && eye.zCoord < e.boundingBox.maxZ + 0.15D && eye.yCoord >= e.boundingBox.minY && eye.yCoord <= e.boundingBox.maxY + 0.3D) continue;
+            if (bodies == null) bodies = new ArrayList<>();
+            bodies.add(e);
+        }
         // (Water and lava are looked at as a bucket looks: the line stops at a source.)
         boolean liquid = b.getMaterial()
             .isLiquid();
@@ -259,12 +296,23 @@ final class Agent {
                 continue;
             }
             if (eye.distanceTo(hit.hitVec) > reach) continue;
+            if (bodies != null) {
+                Entity between = null;
+                for (Entity e : bodies) {
+                    double border = Math.max(e.getCollisionBorderSize(), wide);
+                    if (e.boundingBox.expand(border, border, border).calculateIntercept(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord)) != null) between = e;
+                }
+                if (between != null) {
+                    if (blocked == null) blocked = between.getCommandSenderName() + " stands";
+                    continue;
+                }
+            }
             near = true;
             if (wantSide >= 0 && hit.sideHit != wantSide) continue;
             return hit;
         }
         if (near) return not(why, "side " + wantSide + " of the block at " + x + " " + y + " " + z + " is not in sight");
-        if (blocked != null) return not(why, "the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + " is in the way");
+        if (blocked != null) return not(why, "the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + (blocked.endsWith(" stands") ? " in the way" : " is in the way"));
         return not(why, "no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
     }
 

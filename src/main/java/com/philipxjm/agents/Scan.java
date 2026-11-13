@@ -49,6 +49,8 @@ final class Scan {
             m.put("meta", st != null ? st.getItemDamage() : meta);
             if (st != null) m.put("label", Spec.label(st));
             m.put("distance", Agent.r(far));
+            // (Part of what somebody built: not for the taking.)
+            if (Built.spared(w, x, y, z)) m.put("built", true);
             return m;
         }
     }
@@ -158,8 +160,8 @@ final class Scan {
      * The lie of the land about a place, as one sees it looking over it: for each column the height of the ground
      * (the topmost block that is not air, leaves, a trunk or a plant), drawn as a map of rows from north to south, each
      * a string from west to east of how far the ground stands above the lowest ('0'-'9', then 'a'-'z'); '~' where
-     * water lies on top, '^' where something made stands (a block with a tile entity), '?' where the world is not
-     * loaded.
+     * water lies on top, '^' where something made stands (a block with a tile entity), '#' where the ground is part of
+     * what somebody built, '?' where the world is not loaded.
      */
     /** The height of the ground's top block in a column: trees, plants and water looked past (0 where none is known). */
     static int top(World w, int x, int z) {
@@ -194,6 +196,7 @@ final class Scan {
                 }
                 if (!m.blocksMovement() || m == net.minecraft.block.material.Material.plants || m == net.minecraft.block.material.Material.vine) continue;
                 if (b.hasTileEntity(w.getBlockMetadata(x, y, z))) mark[dz][dx] = '^';
+                else if (Built.kept(w, x, y, z)) mark[dz][dx] = '#';
                 h[dz][dx] = y;
                 break;
             }
@@ -219,7 +222,7 @@ final class Scan {
         m.put("low", low);
         m.put("high", high);
         m.put("rows", rows);
-        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ^ something made");
+        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ^ a chest or machine, # ground that is part of what somebody built (not to be dug or built on unasked)");
         return m;
     }
 }

@@ -19,7 +19,9 @@ final class Tools {
         + "(to a point, or with 'block' to where that block can be touched), then 'dig', 'use', 'click'. "
         + "An agent does one thing at a time. An order that takes time (goto, walk, dig, hold, use of an item) answers when it is over, or after "
         + "'wait' seconds (45 unless given) with \"running\": then 'wait' to go on waiting for it, or 'stop' to end it. "
-        + "An answer with ok false says why in words; what it says is true of the world (out of reach, no line of sight, no way), so change the plan rather than repeat the order.";
+        + "An answer with ok false says why in words; what it says is true of the world (out of reach, no line of sight, no way), so change the plan rather than repeat the order. "
+        + "What players have built is theirs ('base' shows it: a house, its chests and machines, a field): the agents walk in by the doors and use what stands there, "
+        + "but no order digs through it, gathers out of it or leaves a pillar in it, unless it says \"built\": true because the player asked for exactly that.";
 
     static final class Tool {
 
@@ -86,6 +88,9 @@ final class Tools {
     private static final String NAME = "name:string!:the agent's name", WAIT = "wait:number:seconds to wait for it to be over before answering that it is still running (45 unless given; no more than 50 "
         + "unless you were told this connection waits longer)";
 
+    private static final String BUILT = "built:boolean:only when the player asked for just this: it may break what is part of somebody's building (a base, a field, a claim), "
+        + "which is otherwise left standing";
+
     private static void tool(String name, String description, String... params) {
         ALL.put(name, new Tool(name, description, params));
     }
@@ -102,15 +107,29 @@ final class Tools {
             "machine:boolean:also what a machine there shows of itself: the plain numbers it keeps (progress, heat, whether it is at work), the liquids in its "
                 + "tanks, and of a GregTech machine whether it is whole (mMachine) and running");
         tool("ground", "The lie of the land about a place, as one sees it looking over it: a map of the height of the ground in each column (trees and plants "
-            + "looked past), with water and things made marked. For choosing where to build, and where is level.", NAME,
+            + "looked past), with water (~), chests and machines (^) and the ground of what somebody has built (#) marked. For choosing where to build, and "
+            + "where is level and nobody's.", NAME,
             "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)");
         tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
             "range:number:blocks, 64 at most (16 unless given)");
         tool("inbox", "What players have asked of the agents in the game's chat: a line beginning with an agent's name (\"Ada, get some iron\") or with \"agents\" "
-            + "(to: \"*\", for whichever agents suit). Each ask says who asked, of whom, the words, and where the asker stood. Waits up to 'wait' seconds for "
-            + "one. Answer the asker through the agent's own 'chat'.", "after:integer:the \"seq\" of the last answer here (unless given: only what is asked from now on)",
+            + "(to: \"*\", for whichever agents suit). Each ask says who asked, of whom, the words, where the asker stood, and what block they were looking at "
+            + "as they said it (\"looking\": what \"this chest\", \"that tree\", \"here\" mean). Waits up to 'wait' seconds for one. Answer the asker through the "
+            + "agent's own 'chat'.", "after:integer:the \"seq\" of the last answer here (unless given: only what is asked from now on)",
             "wait:number:seconds to wait for an ask (30 unless given)");
-        tool("players", "Who is in the world: the players and the agents, each with its place; and the roster (the agents that belong to this world, in it or not).");
+        tool("players", "Who is in the world: the players and the agents, each with its place, and for a player the block they are looking at now (\"looking\": "
+            + "what they mean by \"this\" and \"there\"); and the roster (the agents that belong to this world, in it or not).");
+        tool("base", "What somebody has built about a place: each building in use (found by its doors, chests, machines and made blocks; nobody need declare it) with "
+            + "its box, whether the agent is inside it, its chests (and what the agents remember each to hold), furnaces, crafting tables and machines by "
+            + "name, beds, doors, and its fields (tilled earth, what grows, how much is ripe). Use it on arriving where a player lives, and before choosing "
+            + "where to dig, build or farm: all inside a box is the player's. With 'claim' a box is added by word to what is kept (a garden, a wall of plain "
+            + "earth); 'unclaim' gives one up.", NAME, "near:pos:[x, y, z] to look about, if not where the agent stands", "player:string:or: about where this player stands",
+            "radius:integer:how far to look, 96 at most (48 unless given)", "claim:array:[x0, y0, z0, x1, y1, z1]: keep this box as somebody's, at a player's word",
+            "as:string:the claim's name (\"Phil's orchard\")", "by:string:the player who asked for the claim", "unclaim:string:the name of a claim to give up");
+        tool("follow", "Keep by a player: the agent comes after them wherever they walk and stands by when they stand, till it is stopped ('stop') or the time is "
+            + "up. For \"follow me\", \"come with me\". Long: it answers \"running\" after 'wait'; give the next order after a 'stop'.", NAME,
+            "player:string!:whom to follow", "range:number:how near to keep, in blocks (3 unless given)",
+            "ticks:integer:for how long (12000 unless given, 72000 at most)", WAIT);
         tool("items", "Find things by what they are called: every kind a recipe or the ore dictionary knows whose name (or id) has all the words given. Answers with "
             + "each one's kind (\"mod:name@meta\", as every other tool takes it) and label. Use it before guessing an id.", "like:string!:words of the name (\"bronze plate\")",
             "limit:integer:how many to list (20 unless given)");
@@ -131,7 +150,8 @@ final class Tools {
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
         tool("goto", "Travel: a way is found and walked, round walls, up by jumps and ladders, down by drops that do not hurt, through water and wooden doors, never "
             + "through lava or fire. To a point ('to') a way is broken where none goes: out of a hole into the open first, and through what stands before a place that is "
-            + "near (\"walk\": true for never breaking anything). Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
+            + "near (\"walk\": true for never breaking anything; and never through what somebody has built: a house is entered by its door, which is shut "
+            + "again behind). Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
             + "block can be touched: before 'dig' or 'use' on it). When there is no way the answer says the nearest place a body gets to.", NAME,
             "to:point:[x, y, z] of where the feet should be, or [x, z]", "block:xyz:[x, y, z] of a block to come within reach and sight of",
             "player:string:instead: a player's (or agent's) name, to come to where they stand",
@@ -144,16 +164,18 @@ final class Tools {
             "forward:number:1 forward, -1 back", "strafe:number:1 left, -1 right", "jump:boolean:", "sneak:boolean:", "sprint:boolean:", "ticks:integer:for how long (20 unless given)", WAIT);
         tool("dig", "Break a block within reach and sight, at the speed of what is in hand (select the right tool first; some blocks need one to break at all or to "
             + "drop anything). The drop falls where the block was: walk over it to pick it up.", NAME, "at:xyz!:[x, y, z]",
-            "ticks:integer:refuse a dig that would take longer than this (1200 unless given)", WAIT);
+            "ticks:integer:refuse a dig that would take longer than this (1200 unless given)", BUILT, WAIT);
         tool("find", "Where the blocks of a kind are round an agent, the nearest first, in the chunks loaded about it (to the depth of the world: what is buried is "
             + "found too). A kind is written \"minecraft:log\" (any sort of it), \"minecraft:log@1\" (one sort), \"ore:logWood\" (the ore dictionary's name; * for any run "
-            + "of letters, as ore:ore*), \"~copper ore\" (what is called so, in part), or several with | between.", NAME, "what:string!:the kind",
+            + "of letters, as ore:ore*), \"~copper ore\" (what is called so, in part), or several with | between. A hit marked \"built\" is part of what "
+            + "somebody built: theirs, not there for the taking.", NAME, "what:string!:the kind",
             "radius:integer:blocks, 96 at most (32 unless given)", "limit:integer:how many to list (16 unless given)", "exposed:boolean:only what has a side open to air or water",
             "y:array:[lowest, highest] height to look between");
         tool("equip", "Bring a carried item to hand (from anywhere in the inventory), by its kind as for 'find'.", NAME, "what:string!:the kind");
         tool("break", "Break one block and pick up what it drops: the agent goes to it (on foot, and where there is no way by breaking through what is in the way, or "
             + "building up under itself with dirt or cobblestone), takes the best tool it carries, breaks it. Refused if nothing carried would get its drops, unless "
-            + "'anyhow'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
+            + "'anyhow'. A block that is part of what somebody built is refused, unless 'built'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing",
+            "ticks:integer:give up after this many ticks (2400 unless given)", BUILT, WAIT);
         tool("collect", "Pick up the items lying round the agent: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
             "ticks:integer:give up after this many ticks (1200 unless given)", WAIT);
         tool("place", "Put a carried block into a cell: the agent goes to where it can, and clicks a face of a neighbour of the cell (crouching, so nothing is opened). "
@@ -165,12 +187,13 @@ final class Tools {
         tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
             + "need be), broken with the best tool carried, and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
             + "'want' in how many more of an item are carried than at the start (the dust an ore drops, the flint of gravel). Answers with what was gained; ok false "
-            + "says what ended it short. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",
+            + "says what ended it short. Blocks that are part of what somebody built (the logs of a house, the crops of a field, a yard's trees) are passed "
+            + "over and counted in \"leftBuilt\", unless 'built'. Long: look in on it with 'wait' and 'state' (\"doing\").", NAME, "what:string!:the kind of block, as for 'find'",
             "count:integer!:how many", "want:string:the kind of item to count", "radius:integer:how far to look, 96 at most (32 unless given)",
             "exposed:boolean:only blocks with a side open to air or water (nothing dug for blind)", "y:array:[lowest, highest] height to look between",
             "near:pos:[x, y, z] of a place to gather about instead of where the agent stands: it goes there first (a vein known of, far off)",
             "spare:integer:the uses a wearing tool is left with: the getting ends there, with the tool whole enough to break a way home (10 unless given; 0 to wear it out)",
-            "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
+            "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", BUILT + " (a harvest of the player's own field, at their word)", WAIT);
         tool("eat", "Eat of what is carried till fed: the most filling thing first, while there is hunger. ok false if nothing to eat is carried. (An agent's hunger is "
             + "\"food\" in 'state', 20 full; this pack starves the slow way: weak and slow at 3, dead at 0.)", NAME, "what:string:only this kind of food",
             "upTo:integer:stop at this much food (20 unless given)", WAIT);
@@ -183,12 +206,12 @@ final class Tools {
             + "had one open), then to those no one has opened yet, and takes by hand till it has the number. Answers with what was got; an error says what the "
             + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "near:pos:[x, y, z] of the store, if not where the agent stands",
-            "radius:integer:chests within so many blocks of the place (16 unless given)", "in:string:what counts as a chest (minecraft:chest unless given)", WAIT);
+            "radius:integer:chests within so many blocks of the place (16 unless given)", "in:string:what counts as a chest (chests of every sort unless given)", WAIT);
         tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room. "
             + "With no 'what' (or \"all\") everything that stacks goes, and tools, buckets and books are kept.", NAME,
             "what:string:the kind to put away (as for 'find'), or an array of kinds", "except:string:a kind to keep back",
             "near:pos:[x, y, z] of the store, if not where the agent stands", "radius:integer:chests within so many blocks of the place (16 unless given)",
-            "in:string:what counts as a chest (minecraft:chest unless given)", WAIT);
+            "in:string:what counts as a chest (chests of every sort unless given)", WAIT);
         tool("store", "What the agents remember of the chests about a place: what each held when one of them last had it open, the sum of it, the free slots, and "
             + "how many chests no one has opened yet. Nothing is looked into for this, unless 'look' is given: then the agent first goes round the chests not "
             + "opened yet and looks into each (what is remembered is kept with the world).", NAME, "near:pos:[x, y, z] of the store, if not where the agent stands",
@@ -234,12 +257,12 @@ final class Tools {
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
-                + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, and what "
-                + "could not be used is told in \"failed\")",
+                + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, never the "
+                + "water of somebody's field or basin unless 'built', and what could not be used is told in \"failed\")",
             "radius:integer:with 'on': how far to look (32 unless given)",
             "area:array:with 'on': [x0, y0, z0, x1, y1, z1], a box: every block of the kind in it is used once, the top of each clicked (a field tilled: "
                 + "{\"on\": \"minecraft:dirt|minecraft:grass\", \"area\": [..], \"with\": a hoe}; sown: {\"on\": \"minecraft:farmland\", \"area\": [..], \"with\": seed})",
-            "release:integer:without 'at': let go after this many ticks (a bow)", WAIT);
+            "release:integer:without 'at': let go after this many ticks (a bow)", BUILT, WAIT);
         tool("look", "Turn the head: at a point, or to a yaw (0 south +z, 90 west -x, 180 north, -90 east) and pitch (90 down, -90 up).", NAME, "at:pos:[x, y, z]",
             "yaw:number:", "pitch:number:");
         tool("select", "Choose the hotbar slot in hand (0 to 8; inventory slots 0 to 8 are the hotbar).", NAME, "slot:integer!:0 to 8");

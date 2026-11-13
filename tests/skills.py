@@ -421,6 +421,166 @@ def t_aloft():
     return f"on a block six up in the air: on foot no way; as a journey, the drop taken for want of another way down ({20 - s['health']:.0f} of 20 health it cost), and on to the place in {time.time() - t0:.0f} s"
 
 
+def region(box):
+    r = agent('region', box=box)
+    # (A gate shut again may hang the other way round: the same gate, shut.)
+    kinds = [k.replace('fence_gate@2', 'fence_gate@0').replace('fence_gate@3', 'fence_gate@1') for k in r['kinds']]
+    return [kinds[i] for i in r['cells']]
+
+
+def differ(a, b):
+    return sum(1 for x, y in zip(a, b) if x != y)
+
+
+HOUSE = [209, 3, -1179, 213, 8, -1174]
+
+
+def house(door=True):
+    """A hut of planks, five by five, roofed, a door in its south wall, a chest and a crafting table inside."""
+    b = []
+    for x in range(209, 214):
+        for z in range(-1178, -1173):
+            if x in (209, 213) or z in (-1178, -1174):
+                b += [blk(x, y, z, 'minecraft:planks') for y in (4, 5, 6)]
+            b.append(blk(x, 7, z, 'minecraft:planks'))
+    b = [c for c in b if not (c['at'][0] == 211 and c['at'][2] == -1174 and c['at'][1] in (4, 5))]
+    if door:
+        b += [blk(211, 4, -1174, 'minecraft:wooden_door', 1), blk(211, 5, -1174, 'minecraft:wooden_door', 8)]
+    else:
+        b += [blk(211, 4, -1174, 'minecraft:planks'), blk(211, 5, -1174, 'minecraft:planks')]
+    build(b + [blk(210, 4, -1177, 'minecraft:chest'), blk(212, 4, -1177, 'minecraft:crafting_table')])
+
+
+@check('built')
+def t_built():
+    clear()
+    house()
+    build([blk(202, 4, -1166, 'minecraft:planks'), blk(203, 4, -1166, 'minecraft:planks')])
+    before = region(HOUSE)
+    b = agent('base')
+    site = b['built'][0]
+    assert len(b['built']) == 1 and len(site['chests']) == 1 and site['doors'] == [[211, 4, -1174]], b
+    assert any('rafting' in k for k in site.get('stations', {})), site
+    f = agent('find', what='minecraft:planks', radius=14, limit=200)
+    theirs = [h for h in f['nearest'] if h.get('built')]
+    assert len(theirs) == f['count'] - 2 and len(theirs) > 60, (f['count'], len(theirs))
+    g = agent('gather', what='minecraft:planks', count=4, radius=14)
+    assert not g['ok'] and g['broken'] == 2 and g['leftBuilt'] == len(theirs) and 'built' in g['error'], g
+    br = agent('break', at=[209, 5, -1176])
+    dg = agent('goto', block=[211, 5, -1174])
+    dg = agent('dig', at=[213, 5, -1174]) if dg['ok'] else dg
+    assert not br['ok'] and 'built' in br['error'] and not dg['ok'] and 'built' in dg['error'], (br, dg)
+    # In by the door, which is shut again behind.
+    inn = agent('goto', to=[211.5, 4, -1175.5])
+    wait(10)
+    assert inn['ok'] and region(HOUSE) == before, (inn, differ(region(HOUSE), before))
+    # Left standing just inside the door, it steps out of the doorway of itself, and the door is shut.
+    agent('goto', to=[211.5, 4, -1174.5], range=0.3)
+    time.sleep(5)
+    stood = state()['pos']
+    assert abs(stood[2] + 1174.5) > 0.9 or abs(stood[0] - 211.5) > 0.9, stood
+    assert region(HOUSE) == before, differ(region(HOUSE), before)
+    # Walled in (the door made a wall): no way out is broken, with or without blocks to build of.
+    build([blk(211, 4, -1174, 'minecraft:planks'), blk(211, 5, -1174, 'minecraft:planks')])
+    sealed = region(HOUSE)
+    give('minecraft:dirt', 8)
+    out = agent('goto', to=[208.5, 4, -1172.5], ticks=600)
+    assert not out['ok'] and "somebody's building" in out['error'] and region(HOUSE) == sealed, (out, differ(region(HOUSE), sealed))
+    # At the player's word, the two blocks named are broken, and no more.
+    y1 = agent('break', at=[211, 5, -1174], built=True)
+    y2 = agent('break', at=[211, 4, -1174], built=True)
+    out2 = agent('goto', to=[208.5, 4, -1172.5])
+    assert y1['ok'] and y2['ok'] and out2['ok'] and differ(region(HOUSE), sealed) == 2, (y1, y2, out2, differ(region(HOUSE), sealed))
+    return (f"a hut with a door, a chest and a table is known for somebody's ({len(theirs)} planks marked built, 2 loose ones not): gather takes the 2 and leaves the "
+            f"hut, break and dig refuse; in by the door and the door shut again; walled in, no way is broken out ({out['error'][-80:]}); with built: true the two blocks named are broken")
+
+
+@check('yard')
+def t_yard():
+    clear()
+    ring = [(x, z) for x in range(200, 209) for z in range(-1173, -1164) if x in (200, 208) or z in (-1173, -1165)]
+    build([blk(x, 4, z, 'minecraft:fence') for x, z in ring if (x, z) != (204, -1173)]
+          + [blk(204, 4, -1173, 'minecraft:fence_gate', 0), blk(204, 4, -1169, 'minecraft:dirt'), blk(213, 4, -1168, 'minecraft:dirt')])
+    home((212.5, 4, -1176.5))
+    PEN = [200, 3, -1173, 208, 6, -1165]
+    before = region(PEN)
+    g = agent('gather', what='minecraft:dirt', count=2, radius=14, y=[4, 8])
+    assert not g['ok'] and g['broken'] == 1 and g['leftBuilt'] == 1 and region(PEN) == before, (g, differ(region(PEN), before))
+    inn = agent('goto', to=[204.5, 4, -1170.5])
+    wait(10)
+    assert inn['ok'] and region(PEN) == before, (inn, differ(region(PEN), before))
+    g2 = agent('gather', what='minecraft:dirt', count=1, radius=6, y=[4, 8], built=True)
+    out = agent('goto', to=[204.5, 4, -1175.5])
+    wait(10)
+    assert g2['ok'] and out['ok'] and differ(region(PEN), before) == 1, (g2, out, differ(region(PEN), before))
+    return "a pen of fence with a gate: the dirt in the middle of it (four blocks from any fence) is left by gather, the one outside taken; in by the gate and out again, the gate shut behind each time; with built: true the dirt inside is taken"
+
+
+@check('follow')
+def t_follow():
+    clear()
+    other = 'Bob'
+    if other not in [a['name'] for a in agent('agents')['agents']]:
+        agent('spawn', name=other)
+    rcon(f'gamemode 0 {other}')
+    rcon(f'tp {other} {X0 + 2.5} 4 {Z0 + 2.5}')
+    r = agent('follow', player=other, range=2, ticks=600, wait=3)
+    near = state()['pos']
+    walk = agent('goto', name=other, to=[X0 + 14.5, 4, Z0 + 14.5])
+    time.sleep(4)
+    me, they = state()['pos'], [a for a in agent('agents')['agents'] if a['name'] == other][0]['pos']
+    far = ((me[0] - they[0]) ** 2 + (me[2] - they[2]) ** 2) ** 0.5
+    agent('stop')
+    agent('despawn', name=other)
+    assert r.get('running') == 'follow' and abs(near[0] - (X0 + 2.5)) < 4 and walk['ok'] and far < 4.5, (r, near, walk, me, they)
+    return f"another followed: come to where they stood, and after them when they crossed the square ({far:.1f} blocks off at the end)"
+
+
+@check('camp')
+def t_camp():
+    clear()
+    give('minecraft:chest', 2)
+    give('minecraft:furnace', 1)
+    a = [agent('place', what='minecraft:chest', at=[204, 4, -1168]), agent('place', what='minecraft:chest', at=[205, 4, -1168]), agent('place', what='minecraft:furnace', at=[204, 4, -1166])]
+    build([blk(206, 4, -1167, 'minecraft:dirt')])
+    b = agent('base', radius=10)
+    g = agent('gather', what='minecraft:dirt', count=1, radius=8, y=[4, 8])
+    assert all(x['ok'] for x in a) and b['built'] == [] and g['ok'] and 'leftBuilt' not in g, (a, b, g)
+    return "two chests and a furnace put down by the agent itself are no player's building: nothing is told as built there, and the dirt beside them is gathered"
+
+
+@check('bystander')
+def t_bystander():
+    clear()
+    other = 'Bob'
+    if other not in [a['name'] for a in agent('agents')['agents']]:
+        agent('spawn', name=other)
+    rcon(f'gamemode 0 {other}')
+    # A flower, and another standing right by the line from here to it: a swing at a plant past somebody lands on them.
+    build([blk(204, 4, -1169, 'minecraft:red_flower')])
+    rcon(f'tp {other} 206.5 4 -1170.5')
+    wait(10)
+    was = [a for a in agent('agents')['agents'] if a['name'] == other][0]['health']
+    near = agent('dig', at=[204, 4, -1169]) if agent('goto', to=[207.5, 4, -1171.5], range=0.2)['ok'] else {'ok': True}
+    g = agent('gather', what='minecraft:red_flower', count=1, radius=12)
+    now = [a for a in agent('agents')['agents'] if a['name'] == other][0]['health']
+    agent('despawn', name=other)
+    assert not near['ok'] and 'stands in the way' in near['error'], near
+    assert g['ok'] and count(state(), 'minecraft:red_flower') == 1 and now == was, (g, was, now)
+    return f"a flower past where another stands: not swung at from there ({near['error'][-60:]}); gathered from where nobody is near the line, and nobody hit"
+
+
+@check('pointing')
+def t_pointing():
+    clear()
+    build([blk(206, 4, -1170, 'minecraft:chest')])
+    seq = agent('inbox', wait=0)['seq']
+    agent('tell', to=NAME, text='put it in this chest', at=[208.5, 4, -1172.5], looking=[206, 4, -1170], **{'from': 'tester'})
+    got = agent('inbox', after=seq, wait=2)['asks']
+    assert got and got[-1]['looking'] == {'at': [206, 4, -1170], 'id': 'minecraft:chest'}, got
+    return "an ask carries what the asker was looking at as they said it (\"this chest\")"
+
+
 @check('facing')
 def t_facing():
     clear()

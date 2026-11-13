@@ -59,6 +59,7 @@ final class Navigate extends Task {
         EntityPlayerMP p = a.player;
         if (age >= maxTicks) return over(a, false, "out of time on the way to " + words);
         if (doorWait > 0) doorWait--;
+        else shutBehind(a);
         if (path == null) {
             still(a);
             if (search == null) {
@@ -250,7 +251,8 @@ final class Navigate extends Task {
         EntityPlayerMP p = a.player;
         World w = p.worldObj;
         double feet = p.boundingBox.minY, tx = to.x + 0.5D, tz = to.z + 0.5D;
-        AxisAlignedBB lane = AxisAlignedBB.getBoundingBox(Math.min(p.posX, tx) - 0.3D, feet + 0.05D, Math.min(p.posZ, tz) - 0.3D, Math.max(p.posX, tx) + 0.3D, feet + 1.8D, Math.max(p.posZ, tz) + 0.3D);
+        // (The middle of the body's way: a door that stands across it is opened; one swung open beside it is brushed past, not clicked shut again.)
+        AxisAlignedBB lane = AxisAlignedBB.getBoundingBox(Math.min(p.posX, tx) - 0.1D, feet + 0.05D, Math.min(p.posZ, tz) - 0.1D, Math.max(p.posX, tx) + 0.1D, feet + 1.8D, Math.max(p.posZ, tz) + 0.1D);
         int x0 = Terrain.floor(lane.minX), x1 = Terrain.floor(lane.maxX), z0 = Terrain.floor(lane.minZ), z1 = Terrain.floor(lane.maxZ), y0 = Terrain.floor(feet + 0.05D);
         for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) for (int y = y0; y <= y0 + 1; y++) {
             Block b = w.getBlock(x, y, z);
@@ -262,14 +264,142 @@ final class Navigate extends Task {
                 MovingObjectPosition hit = a.aim(x, y, z, -1);
                 Packets.place(a.handler, x, y, z, hit.sideHit, p.inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
                 Packets.swing(a.handler);
-                doorWait = 6;
+                doorWait = SWING;
                 doorTries++;
+                opened(a, w, x, y, z);
                 return true;
             } catch (IllegalArgumentException e) {
                 return false; // not in reach yet: walk on up to it
             }
         }
         return false;
+    }
+
+    /** A door or gate this body opened, to be shut again behind it. */
+    static final class Door {
+
+        final int x, y, z;
+        /** Where the body stood when it opened it. */
+        final double fromX, fromZ;
+        /** When it was last clicked (the world's time), and how often to shut it. */
+        long clicked;
+        int tries;
+
+        Door(int x, int y, int z, double fromX, double fromZ, long clicked) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+            this.fromX = fromX;
+            this.fromZ = fromZ;
+            this.clicked = clicked;
+        }
+    }
+
+    /** A door swings for some ticks after a click (and a mod's door heeds no click while it swings): how long to leave it be. */
+    private static final int SWING = 12;
+
+    private static void opened(Agent a, World w, int x, int y, int z) {
+        // (A door is known by its lower half.)
+        if (w.getBlock(x, y, z) instanceof BlockDoor && (w.getBlockMetadata(x, y, z) & 8) != 0) y--;
+        for (Door d : a.doors) if (d.x == x && d.y == y && d.z == z) {
+            d.clicked = w.getTotalWorldTime();
+            return;
+        }
+        a.doors.add(new Door(x, y, z, a.player.posX, a.player.posZ, w.getTotalWorldTime()));
+        if (a.doors.size() > 8) a.doors.remove(0);
+    }
+
+    private static boolean open(World w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        return (b instanceof BlockDoor || b instanceof BlockFenceGate) && (w.getBlockMetadata(x, y, z) & 4) != 0;
+    }
+
+    /**
+     * The doors and gates this body opened are shut again once it is through them (or has turned away from them):
+     * a door left open lets the night into a house, a gate the animals out of a pen. A door is clicked, and looked at
+     * again when it has had time to swing: one still open is clicked once more.
+     */
+    static void shutBehind(Agent a) {
+        if (a.doors.isEmpty()) return;
+        EntityPlayerMP p = a.player;
+        World w = p.worldObj;
+        long now = w.getTotalWorldTime();
+        for (java.util.Iterator<Door> it = a.doors.iterator(); it.hasNext();) {
+            Door d = it.next();
+            if (now - d.clicked < SWING && now >= d.clicked) continue;
+            Block b = w.getBlock(d.x, d.y, d.z);
+            if (!(b instanceof BlockDoor) && !(b instanceof BlockFenceGate) || !open(w, d.x, d.y, d.z)) {
+                it.remove(); // shut (by this hand or another), or gone
+                continue;
+            }
+            double dx = p.posX - (d.x + 0.5D), dz = p.posZ - (d.z + 0.5D), far = Math.sqrt(dx * dx + dz * dz);
+            if (far > 10D || Math.abs(p.posY - d.y) > 5D || d.tries >= 4) {
+                it.remove(); // left behind
+                continue;
+            }
+            // Through it: on the other side from where it was opened, and clear of it. Or turned away from it.
+            AxisAlignedBB body = p.boundingBox;
+            boolean out = body.maxX < d.x - 0.05D || body.minX > d.x + 1.05D || body.maxZ < d.z - 0.05D || body.minZ > d.z + 1.05D;
+            boolean through = dx * (d.fromX - (d.x + 0.5D)) + dz * (d.fromZ - (d.z + 0.5D)) < 0D && out;
+            if (!through && far < 3.5D) continue;
+            // (Not on another who is in the doorway.)
+            boolean clear = true;
+            for (Object o : w.playerEntities) {
+                net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+                if (Math.abs(q.posX - (d.x + 0.5D)) < 0.9D && Math.abs(q.posZ - (d.z + 0.5D)) < 0.9D && Math.abs(q.posY - d.y) < 2D) clear = false;
+            }
+            if (!clear) continue;
+            float yaw = p.rotationYaw, pitch = p.rotationPitch;
+            try {
+                MovingObjectPosition hit = a.aim(d.x, d.y, d.z, -1);
+                Packets.place(a.handler, d.x, d.y, d.z, hit.sideHit, p.inventory.getCurrentItem(), (float) (hit.hitVec.xCoord - d.x), (float) (hit.hitVec.yCoord - d.y), (float) (hit.hitVec.zCoord - d.z));
+                Packets.swing(a.handler);
+                d.clicked = now;
+                d.tries++;
+            } catch (IllegalArgumentException e) {
+                // Out of reach or sight from here: a little further on, perhaps; too far, and it is left.
+                if (far > 5D) it.remove();
+            }
+            p.rotationYaw = yaw;
+            p.rotationPitch = pitch;
+        }
+    }
+
+    /** Whether a cell is a doorway or right before one: where a body standing about is in everybody's way. */
+    static boolean byDoor(World w, int x, int y, int z) {
+        for (int f = -1; f < 4; f++) {
+            int nx = x + (f == 0 ? 1 : f == 1 ? -1 : 0), nz = z + (f == 2 ? 1 : f == 3 ? -1 : 0);
+            for (int yy = y; yy <= y + 1; yy++) {
+                Block b = w.getBlock(nx, yy, nz);
+                if (b instanceof BlockDoor || b instanceof BlockFenceGate) return true;
+            }
+        }
+        return false;
+    }
+
+    /** A few steps to the nearest place that is no doorway: what a body left standing in one does of itself. */
+    static Navigate aside(final EntityPlayerMP p) {
+        Pathfinder.Goal goal = new Pathfinder.Goal() {
+
+            @Override
+            public boolean met(Node n) {
+                if (n.kind != Pathfinder.STAND || byDoor(p.worldObj, n.x, Terrain.floor(n.feet + 0.01D), n.z)) return false;
+                for (Object o : p.worldObj.playerEntities) {
+                    net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
+                    if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                }
+                return true;
+            }
+
+            @Override
+            public double left(Node n) {
+                return 0D;
+            }
+        };
+        Navigate nav = new Navigate(goal, "a place out of the doorway", 1D, false, 160);
+        nav.nodes = 300;
+        nav.courtesy = true;
+        return nav;
     }
 
     private String noWay(Pathfinder s) {
@@ -281,6 +411,7 @@ final class Navigate extends Task {
     }
 
     private Map<String, Object> over(Agent a, boolean arrived, String why) {
+        shutBehind(a);
         Map<String, Object> m = arrived ? Agent.yes() : Agent.no(why);
         m.put("arrived", arrived);
         m.put("ticks", age);

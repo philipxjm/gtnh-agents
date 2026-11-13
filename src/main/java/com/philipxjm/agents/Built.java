@@ -1,0 +1,884 @@
+package com.philipxjm.agents;
+
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.block.Block;
+import net.minecraft.block.material.Material;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.tileentity.TileEntityMobSpawner;
+import net.minecraft.world.IWorldAccess;
+import net.minecraft.world.World;
+import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
+import net.minecraftforge.event.world.ChunkEvent;
+import net.minecraftforge.event.world.WorldEvent;
+
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+
+/**
+ * What somebody has built, which is not the agents' to break: a house, a workshop, a field, a pen. Nobody has to say
+ * where it is; it is read off the world. Blocks of a made kind (planks, bricks, glass, fences, stairs, tilled earth,
+ * whatever holds things) standing near each other are one building, and a building with signs of use in it (a door, a
+ * bed, a crafting table, a chest, a machine) is a site: its blocks, the rooms inside its walls, the ground under it
+ * and a few blocks about it are left as they are. No way is broken through a site, nothing is gathered out of it and
+ * no pillar is left in it, unless the order says the player asked for just that. To this a player can add places by
+ * word (a claim: an orchard, a wall of plain earth). What an agent itself puts down for the moment (a scaffold, its
+ * crafting table) is its own to take up again, and a chest or furnace the agents put down makes no site of the place.
+ */
+public final class Built {
+
+    public static final Built INSTANCE = new Built();
+
+    private Built() {}
+
+    /** How far from a made block its building reaches, in blocks: two made blocks so far apart twice over are one building. */
+    private static final int NEAR = 3;
+    /** The squares of chunks a lookup is answered from: each worked out with a margin of chunks round it. */
+    private static final int TILE = 4, MARGIN = 3;
+    private static final Object LOCK = new Object();
+
+    // ---------------------------------------------------------------------------------------------- made kinds
+
+    private static final Map<Integer, Boolean> MADE = new HashMap<>();
+
+    /** Whether a block is of a kind that does not come of the world itself: somebody made it and put it there. */
+    static boolean made(Block b, int meta) {
+        if (b == Blocks.air) return false;
+        int key = Block.getIdFromBlock(b) << 16 | meta & 0xFFFF;
+        Boolean got = MADE.get(key);
+        if (got == null) {
+            boolean v;
+            try {
+                v = kind(b, meta);
+            } catch (Throwable t) {
+                v = false;
+            }
+            MADE.put(key, got = v);
+        }
+        return got;
+    }
+
+    private static boolean kind(Block b, int meta) {
+        // (A torch is left in a cave by whoever passed, and a spawner is nobody's furniture.)
+        if (b instanceof net.minecraft.block.BlockTorch || b instanceof net.minecraft.block.BlockMobSpawner) return false;
+        if (b instanceof net.minecraft.block.BlockDoor || b instanceof net.minecraft.block.BlockTrapDoor
+            || b instanceof net.minecraft.block.BlockLadder
+            || b instanceof net.minecraft.block.BlockFence
+            || b instanceof net.minecraft.block.BlockFenceGate
+            || b instanceof net.minecraft.block.BlockWall
+            || b instanceof net.minecraft.block.BlockStairs
+            || b instanceof net.minecraft.block.BlockSlab
+            || b instanceof net.minecraft.block.BlockPane
+            || b instanceof net.minecraft.block.BlockCarpet
+            || b instanceof net.minecraft.block.BlockBed
+            || b instanceof net.minecraft.block.BlockWorkbench
+            || b instanceof net.minecraft.block.BlockFarmland
+            || b instanceof net.minecraft.block.BlockRailBase
+            || b instanceof net.minecraft.block.BlockSign
+            || b instanceof net.minecraft.block.BlockBookshelf
+            || b instanceof net.minecraft.block.BlockCompressed
+            || b instanceof net.minecraft.block.BlockHay
+            || b instanceof net.minecraft.block.BlockRedstoneWire
+            || b instanceof net.minecraft.block.BlockLever
+            || b instanceof net.minecraft.block.BlockButton
+            || b instanceof net.minecraft.block.BlockRedstoneDiode
+            || b instanceof net.minecraft.block.BlockBasePressurePlate
+            || b instanceof net.minecraft.block.BlockFlowerPot) return true;
+        String name = String.valueOf(Block.blockRegistry.getNameForObject(b))
+            .toLowerCase(java.util.Locale.ROOT);
+        // (What grows in a cave is nobody's glasswork.)
+        if (name.matches(".*(lichen|amethyst|vine|moss|root|dripleaf|sculk|coral|kelp|shroom|crystal).*")) return false;
+        Material m = b.getMaterial();
+        if (b.hasTileEntity(meta)) {
+            // (What holds something is made, but for what the world itself keeps a tile for: an ore, a hive, a node.)
+            return !(name.contains("blockores") || name.contains("hive") || name.contains("worldlogic") || name.contains("blockairy"));
+        }
+        if (m == Material.glass) return !(b instanceof net.minecraft.block.BlockGlowstone);
+        if (m == Material.cloth || m == Material.iron || m == Material.anvil || m == Material.carpet || m == Material.redstoneLight || m == Material.piston || m == Material.tnt || m == Material.cake) return true;
+        if (m == Material.wood) {
+            if (b instanceof net.minecraft.block.BlockLog || b instanceof net.minecraft.block.BlockHugeMushroom) return false;
+            try {
+                return !b.isWood(null, 0, 0, 0);
+            } catch (Throwable t) {
+                return false; // a trunk that asks the world what it is
+            }
+        }
+        if (m == Material.rock) {
+            if (b == Blocks.cobblestone || b == Blocks.stonebrick || b == Blocks.brick_block || b == Blocks.nether_brick || b == Blocks.quartz_block) return true;
+            if (b == Blocks.sandstone) return meta != 0;
+            // (GregTech's stones: the first of each eight kinds is the rock as it lies, the rest are cut of it.)
+            if (name.startsWith("gregtech:gt.block") && (name.contains("stones") || name.contains("granites"))) return meta % 8 != 0;
+            if (name.startsWith("chisel:")) return !(meta == 0 && name.matches("chisel:(marble|limestone|andesite|diorite|granite)"));
+            return name.contains("brick") || name.contains("concrete") || name.contains("casing") || name.contains("plank");
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------------------------------- an agent's own
+
+    /** What the agents put down for the moment (a scaffold, a table to craft at): theirs to break again. */
+    private static final Map<String, Block> OWN = new LinkedHashMap<>();
+
+    private static String key(World w, int x, int y, int z) {
+        return w.provider.dimensionId + ":" + x + ":" + y + ":" + z;
+    }
+
+    static void own(World w, int x, int y, int z) {
+        synchronized (LOCK) {
+            OWN.put(key(w, x, y, z), w.getBlock(x, y, z));
+            if (OWN.size() > 4096) OWN.remove(OWN.keySet().iterator().next());
+        }
+        changed(w, x, z);
+    }
+
+    static boolean owned(World w, int x, int y, int z) {
+        synchronized (LOCK) {
+            if (OWN.isEmpty()) return false;
+            String k = key(w, x, y, z);
+            Block b = OWN.get(k);
+            if (b == null) return false;
+            if (b == w.getBlock(x, y, z)) return true;
+            OWN.remove(k);
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- put down by agents
+
+    /**
+     * Where the agents themselves have put blocks down, kept with the world: a chest or a furnace of theirs is no
+     * sign that somebody lives there (a camp by their own mine is not a house to be gone round), though it is one
+     * more block of a player's building if it stands in one.
+     */
+    private static final java.util.Set<String> PLACED = new java.util.LinkedHashSet<>();
+    /** The same places whatever the dimension: for a quick no to "is this one of them". */
+    private static final java.util.Set<Long> PLACED_AT = new java.util.HashSet<>();
+    private static boolean placedDirty;
+    private static int placedSaved;
+
+    /** A block is gone from where an agent put one: what next stands there is whoever's put it. */
+    private static void gone(World w, int x, int y, int z) {
+        if (PLACED_AT.isEmpty() || !PLACED_AT.contains(Burrow.key(x, y, z)) || !w.isAirBlock(x, y, z)) return;
+        synchronized (LOCK) {
+            if (PLACED.remove(key(w, x, y, z))) placedDirty = true;
+        }
+    }
+
+    /** The list written out afresh when places have gone from it: now and then (call each tick), and with 'now' at once. */
+    static void save(boolean now) {
+        if (!placedDirty || !now && ++placedSaved < 6000) return;
+        placedSaved = 0;
+        placedDirty = false;
+        java.io.File f = placedFile();
+        if (f == null) return;
+        synchronized (LOCK) {
+            try {
+                java.nio.file.Files.write(f.toPath(), PLACED, java.nio.charset.StandardCharsets.UTF_8);
+            } catch (java.io.IOException e) {
+                AgentLog.error("writing what the agents put down", e);
+            }
+        }
+    }
+
+    private static java.io.File placedFile() {
+        java.io.File dir = net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory();
+        return dir == null ? null : new java.io.File(dir, "gtnhagents-placed.txt");
+    }
+
+    @SubscribeEvent
+    public void onPlace(net.minecraftforge.event.world.BlockEvent.PlaceEvent event) {
+        if (event.world.isRemote || !(event.player instanceof net.minecraft.entity.player.EntityPlayerMP) || !Agents.INSTANCE.is((net.minecraft.entity.player.EntityPlayerMP) event.player)) return;
+        String k = key(event.world, event.x, event.y, event.z);
+        synchronized (LOCK) {
+            if (!PLACED.add(k)) return;
+            PLACED_AT.add(Burrow.key(event.x, event.y, event.z));
+            java.io.File f = placedFile();
+            if (f != null) try {
+                java.nio.file.Files.write(f.toPath(), java.util.Collections.singletonList(k), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+            } catch (java.io.IOException e) {
+                AgentLog.error("writing what the agents put down", e);
+            }
+        }
+    }
+
+    private static boolean placed(World w, int x, int y, int z) {
+        return !PLACED.isEmpty() && PLACED.contains(key(w, x, y, z));
+    }
+
+    // ---------------------------------------------------------------------------------------------- claims
+
+    /** A place a player has said is theirs: a box, by a name. */
+    static final class Claim {
+
+        String name, by;
+        int dim;
+        int[] box;
+
+        Map<String, Object> json() {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("claim", name);
+            m.put("box", box);
+            if (by != null) m.put("by", by);
+            return m;
+        }
+    }
+
+    private static final List<Claim> CLAIMS = new ArrayList<>();
+
+    private static java.io.File claimsFile() {
+        java.io.File dir = net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory();
+        return dir == null ? null : new java.io.File(dir, "gtnhagents-claims.txt");
+    }
+
+    /** The claims, read back when the server starts. */
+    static void load() {
+        synchronized (LOCK) {
+            CLAIMS.clear();
+            OWN.clear();
+            SURVEYS.clear();
+            TILES.clear();
+            PLACED.clear();
+            PLACED_AT.clear();
+            placedDirty = false;
+            java.io.File pf = placedFile();
+            if (pf != null && pf.isFile()) try {
+                List<String> lines = java.nio.file.Files.readAllLines(pf.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+                // (The latest of them, if there are a great many: and the file cut down to those.)
+                PLACED.addAll(lines.subList(Math.max(0, lines.size() - 20000), lines.size()));
+                if (lines.size() > 30000) java.nio.file.Files.write(pf.toPath(), PLACED, java.nio.charset.StandardCharsets.UTF_8);
+                for (String k : PLACED) {
+                    String[] at = k.split(":");
+                    if (at.length == 4) PLACED_AT.add(Burrow.key(Integer.parseInt(at[1]), Integer.parseInt(at[2]), Integer.parseInt(at[3])));
+                }
+            } catch (Throwable e) {
+                AgentLog.error("reading what the agents put down", e);
+            }
+            java.io.File f = claimsFile();
+            if (f == null || !f.isFile()) return;
+            try {
+                for (String line : java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                    String[] p = line.split("\t");
+                    if (p.length < 4) continue;
+                    Claim c = new Claim();
+                    c.name = p[0];
+                    c.dim = Integer.parseInt(p[1]);
+                    String[] n = p[2].split(",");
+                    c.box = new int[6];
+                    for (int i = 0; i < 6; i++) c.box[i] = Integer.parseInt(n[i]);
+                    c.by = p[3].isEmpty() ? null : p[3];
+                    CLAIMS.add(c);
+                }
+            } catch (Throwable e) {
+                AgentLog.error("reading the claims", e);
+            }
+        }
+    }
+
+    private static void saveClaims() {
+        java.io.File f = claimsFile();
+        if (f == null) return;
+        List<String> lines = new ArrayList<>();
+        for (Claim c : CLAIMS) lines.add(c.name + "\t" + c.dim + "\t" + c.box[0] + "," + c.box[1] + "," + c.box[2] + "," + c.box[3] + "," + c.box[4] + "," + c.box[5] + "\t" + (c.by == null ? "" : c.by));
+        try {
+            java.nio.file.Files.write(f.toPath(), lines, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) {
+            AgentLog.error("writing the claims", e);
+        }
+    }
+
+    static Claim claim(World w, String name, int[] box, String by) {
+        if (name == null || !name.matches("[A-Za-z0-9 _'-]{1,40}")) throw new IllegalArgumentException("a claim's name: 1 to 40 letters, digits or spaces");
+        Claim c = new Claim();
+        c.name = name.trim();
+        c.dim = w.provider.dimensionId;
+        c.box = new int[] { Math.min(box[0], box[3]), Math.min(box[1], box[4]), Math.min(box[2], box[5]), Math.max(box[0], box[3]), Math.max(box[1], box[4]), Math.max(box[2], box[5]) };
+        if (c.box[3] - c.box[0] > 256 || c.box[5] - c.box[2] > 256) throw new IllegalArgumentException("a claim is 256 blocks a side at the most");
+        c.by = by;
+        synchronized (LOCK) {
+            for (java.util.Iterator<Claim> it = CLAIMS.iterator(); it.hasNext();) {
+                Claim o = it.next();
+                if (o.dim == c.dim && o.name.equalsIgnoreCase(c.name)) it.remove();
+            }
+            if (CLAIMS.size() >= 64) throw new IllegalArgumentException("no more than 64 claims (give one up first)");
+            CLAIMS.add(c);
+            saveClaims();
+        }
+        return c;
+    }
+
+    static boolean unclaim(World w, String name) {
+        synchronized (LOCK) {
+            boolean any = false;
+            for (java.util.Iterator<Claim> it = CLAIMS.iterator(); it.hasNext();) {
+                Claim o = it.next();
+                if (o.dim == w.provider.dimensionId && o.name.equalsIgnoreCase(name.trim())) {
+                    it.remove();
+                    any = true;
+                }
+            }
+            if (any) saveClaims();
+            return any;
+        }
+    }
+
+    static List<Claim> claims(World w) {
+        List<Claim> out = new ArrayList<>();
+        synchronized (LOCK) {
+            for (Claim c : CLAIMS) if (c.dim == w.provider.dimensionId) out.add(c);
+        }
+        return out;
+    }
+
+    private static Claim claimAt(World w, int x, int y, int z) {
+        if (CLAIMS.isEmpty()) return null;
+        for (Claim c : CLAIMS) if (c.dim == w.provider.dimensionId && x >= c.box[0] && x <= c.box[3] && y >= c.box[1] && y <= c.box[4] && z >= c.box[2] && z <= c.box[5]) return c;
+        return null;
+    }
+
+    // ---------------------------------------------------------------------------------------------- a chunk looked over
+
+    static final int DOOR = 1, BED = 2, TABLE = 3, HOLDS = 4, FIELD = 5;
+
+    /** A column's made blocks are told in runs: so many to a column, a new one where nothing made stands for so many blocks. */
+    private static final int RUNS = 4, SPLIT = 6;
+    /** Two runs in columns near each other are of one building when no more than this lies between their heights. */
+    private static final int RISE = 4;
+
+    /** What is made in one chunk: for each column its runs of made blocks from the lowest up, and the signs of use. */
+    private static final class Survey {
+
+        final short[] lo = new short[256 * RUNS], hi = new short[256 * RUNS], n = new short[256 * RUNS];
+        final byte[] runs = new byte[256];
+        /** Signs of use: {x, y, z, what}. */
+        final List<int[]> marks = new ArrayList<>();
+        final List<int[]> spawners = new ArrayList<>();
+        boolean any, field;
+    }
+
+    private static final Map<String, Survey> SURVEYS = new HashMap<>();
+    private static final Survey NOTHING = new Survey();
+
+    private static Survey survey(World w, int cx, int cz) {
+        String k = w.provider.dimensionId + ":" + cx + ":" + cz;
+        Survey s = SURVEYS.get(k);
+        if (s != null) return s;
+        if (!w.getChunkProvider()
+            .chunkExists(cx, cz)) return null;
+        Chunk chunk = w.getChunkFromChunkCoords(cx, cz);
+        s = new Survey();
+        ExtendedBlockStorage[] layers = chunk.getBlockStorageArray();
+        Block last = null;
+        int lastMeta = -1;
+        boolean lastMade = false;
+        for (int ly = 0; ly < layers.length; ly++) {
+            ExtendedBlockStorage st = layers[ly];
+            if (st == null || st.isEmpty()) continue;
+            for (int by = 0; by < 16; by++) for (int bz = 0; bz < 16; bz++) for (int bx = 0; bx < 16; bx++) {
+                Block b = st.getBlockByExtId(bx, by, bz);
+                if (b == Blocks.air) continue;
+                int meta = st.getExtBlockMetadata(bx, by, bz);
+                if (b != last || meta != lastMeta) {
+                    last = b;
+                    lastMeta = meta;
+                    lastMade = made(b, meta);
+                }
+                if (!lastMade) continue;
+                int x = (cx << 4) + bx, y = (ly << 4) + by, z = (cz << 4) + bz;
+                if (owned(w, x, y, z)) continue;
+                // (The layers are gone through from the lowest up: a column's runs come in their order.)
+                int c = bx + (bz << 4), had = s.runs[c], i = c * RUNS + had - 1;
+                if (had == 0 || y - s.hi[i] > SPLIT && had < RUNS) {
+                    i = c * RUNS + had;
+                    s.runs[c]++;
+                    s.lo[i] = (short) y;
+                }
+                s.hi[i] = (short) y;
+                s.n[i]++;
+                s.any = true;
+                if (b instanceof net.minecraft.block.BlockDoor) {
+                    if ((meta & 8) == 0 && !placed(w, x, y, z)) s.marks.add(new int[] { x, y, z, DOOR });
+                } else if (b instanceof net.minecraft.block.BlockFenceGate) {
+                    if (!placed(w, x, y, z)) s.marks.add(new int[] { x, y, z, DOOR });
+                } else if (b instanceof net.minecraft.block.BlockBed) {
+                    if ((meta & 8) == 0 && !placed(w, x, y, z)) s.marks.add(new int[] { x, y, z, BED });
+                } else if (b instanceof net.minecraft.block.BlockWorkbench) {
+                    if (!placed(w, x, y, z)) s.marks.add(new int[] { x, y, z, TABLE });
+                }
+                else if (b instanceof net.minecraft.block.BlockFarmland && !s.field) {
+                    // (Tilled earth is somebody's field: told once a chunk, not once a block.)
+                    s.field = true;
+                    s.marks.add(new int[] { x, y, z, FIELD });
+                }
+            }
+        }
+        for (Object o : chunk.chunkTileEntityMap.values()) {
+            TileEntity te = (TileEntity) o;
+            if (te == null || te.isInvalid()) continue;
+            if (te instanceof TileEntityMobSpawner) s.spawners.add(new int[] { te.xCoord, te.yCoord, te.zCoord });
+            else if (te instanceof IInventory && te.yCoord >= 0 && te.yCoord < 256 && !owned(w, te.xCoord, te.yCoord, te.zCoord) && !placed(w, te.xCoord, te.yCoord, te.zCoord)
+                // (By the block that stands there now: a tile entity may outlive its block by a tick.)
+                && made(chunk.getBlock(te.xCoord & 15, te.yCoord, te.zCoord & 15), chunk.getBlockMetadata(te.xCoord & 15, te.yCoord, te.zCoord & 15)))
+                s.marks.add(new int[] { te.xCoord, te.yCoord, te.zCoord, HOLDS });
+        }
+        if (!s.any && s.marks.isEmpty() && s.spawners.isEmpty()) s = NOTHING;
+        if (SURVEYS.size() > 8192) {
+            SURVEYS.clear();
+            TILES.clear();
+        }
+        SURVEYS.put(k, s);
+        return s;
+    }
+
+    // ---------------------------------------------------------------------------------------------- sites
+
+    /** A building in use, and what of the world goes with it. */
+    static final class Site {
+
+        int x0, y0, z0, x1, y1, z1;
+        private int wide;
+        private BitSet mask;
+        int made;
+        /** The signs of use in it: {x, y, z, what}. */
+        final List<int[]> marks = new ArrayList<>();
+
+        boolean covers(int x, int z) {
+            return x >= x0 && x <= x1 && z >= z0 && z <= z1 && mask.get(x - x0 + (z - z0) * wide);
+        }
+
+        boolean holds(int x, int y, int z) {
+            return y >= y0 && y <= y1 && covers(x, z);
+        }
+
+        int count(int what) {
+            int n = 0;
+            for (int[] m : marks) if (m[3] == what) n++;
+            return n;
+        }
+
+        /** In a few words, for whoever is told it stood in the way. */
+        String words() {
+            List<String> has = new ArrayList<>();
+            int d = count(DOOR), b = count(BED), t = count(TABLE), h = count(HOLDS);
+            if (h > 0) has.add(h + (h == 1 ? " chest or machine" : " chests and machines"));
+            if (d > 0) has.add(d + (d == 1 ? " door" : " doors"));
+            if (t > 0) has.add(t == 1 ? "a crafting table" : t + " crafting tables");
+            if (b > 0) has.add(b == 1 ? "a bed" : b + " beds");
+            if (count(FIELD) > 0) has.add("tilled earth");
+            return "what is built from " + x0 + " " + z0 + " to " + x1 + " " + z1 + " (" + String.join(", ", has) + ")";
+        }
+    }
+
+    private static final class Tile {
+
+        final List<Site> sites = new ArrayList<>();
+        long made;
+        /** Chunks of it were not loaded when it was worked out: it is worked out again soon. */
+        boolean partial;
+    }
+
+    private static final Map<String, Tile> TILES = new HashMap<>();
+    private static long cleared;
+
+    /** The sites among the chunks of a square (n a side, from chunk c0x, c0z): each building with signs of use. */
+    private static Tile analyse(World w, int c0x, int c0z, int n) {
+        Tile out = new Tile();
+        out.made = w.getTotalWorldTime();
+        final int W = n * 16, ox = c0x << 4, oz = c0z << 4;
+        // The runs of made blocks in the square: {x, z, lowest, highest, how many}, those of a column chained.
+        List<int[]> runs = new ArrayList<>();
+        int[] first = new int[W * W];
+        java.util.Arrays.fill(first, -1);
+        List<Integer> next = new ArrayList<>();
+        List<int[]> marks = new ArrayList<>(), spawners = new ArrayList<>();
+        for (int cx = 0; cx < n; cx++) for (int cz = 0; cz < n; cz++) {
+            Survey s = survey(w, c0x + cx, c0z + cz);
+            if (s == null) {
+                out.partial = true;
+                continue;
+            }
+            if (s == NOTHING) continue;
+            for (int c = 0; c < 256; c++) for (int r = 0; r < s.runs[c]; r++) {
+                int x = (cx << 4) + (c & 15), z = (cz << 4) + (c >> 4), g = x + z * W;
+                next.add(first[g]);
+                first[g] = runs.size();
+                runs.add(new int[] { x, z, s.lo[c * RUNS + r], s.hi[c * RUNS + r], s.n[c * RUNS + r] });
+            }
+            marks.addAll(s.marks);
+            spawners.addAll(s.spawners);
+        }
+        if (runs.isEmpty() || marks.isEmpty()) return out;
+        // The buildings: runs near each other, at heights that meet, are of one.
+        final int[] parent = new int[runs.size()];
+        for (int i = 0; i < parent.length; i++) parent[i] = i;
+        for (int i = 0; i < parent.length; i++) {
+            int[] a = runs.get(i);
+            for (int z = Math.max(0, a[1] - 2 * NEAR); z <= Math.min(W - 1, a[1] + 2 * NEAR); z++) for (int x = Math.max(0, a[0] - 2 * NEAR); x <= Math.min(W - 1, a[0] + 2 * NEAR); x++) {
+                for (int j = first[x + z * W]; j >= 0; j = next.get(j)) {
+                    if (j <= i) continue;
+                    int[] b = runs.get(j);
+                    if (a[2] - RISE > b[3] || b[2] - RISE > a[3]) continue;
+                    int ra = find(parent, i), rb = find(parent, j);
+                    if (ra != rb) parent[ra] = rb;
+                }
+            }
+        }
+        Map<Integer, Site> sites = new LinkedHashMap<>();
+        Map<Integer, int[]> boxes = new HashMap<>(); // {x0, z0, x1, z1, ylo, yhi, made, homely, spawner}
+        for (int[] m : marks) {
+            int x = m[0] - ox, z = m[2] - oz;
+            if (x < 0 || z < 0 || x >= W || z >= W) continue;
+            for (int j = first[x + z * W]; j >= 0; j = next.get(j)) {
+                int[] b = runs.get(j);
+                if (m[1] < b[2] - 1 || m[1] > b[3] + 1) continue;
+                int root = find(parent, j);
+                Site s = sites.get(root);
+                if (s == null) {
+                    sites.put(root, s = new Site());
+                    boxes.put(root, new int[] { W, W, -1, -1, 255, 0, 0, 0, 0 });
+                }
+                s.marks.add(m);
+                if (m[3] != HOLDS) boxes.get(root)[7] = 1;
+                break;
+            }
+        }
+        if (sites.isEmpty()) return out;
+        for (int[] m : spawners) {
+            int x = m[0] - ox, z = m[2] - oz;
+            for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) {
+                if (x + dx < 0 || z + dz < 0 || x + dx >= W || z + dz >= W) continue;
+                for (int j = first[x + dx + (z + dz) * W]; j >= 0; j = next.get(j)) {
+                    int[] b = runs.get(j), box = boxes.get(find(parent, j));
+                    if (box != null && m[1] >= b[2] - RISE && m[1] <= b[3] + RISE) box[8] = 1;
+                }
+            }
+        }
+        List<List<int[]>> of = new ArrayList<>();
+        Map<Integer, List<int[]>> members = new HashMap<>();
+        for (int i = 0; i < parent.length; i++) {
+            int root = find(parent, i);
+            int[] box = boxes.get(root);
+            if (box == null) continue;
+            int[] a = runs.get(i);
+            box[0] = Math.min(box[0], Math.max(0, a[0] - NEAR));
+            box[1] = Math.min(box[1], Math.max(0, a[1] - NEAR));
+            box[2] = Math.max(box[2], Math.min(W - 1, a[0] + NEAR));
+            box[3] = Math.max(box[3], Math.min(W - 1, a[1] + NEAR));
+            box[4] = Math.min(box[4], a[2]);
+            box[5] = Math.max(box[5], a[3]);
+            box[6] += a[4];
+            members.computeIfAbsent(root, k -> new ArrayList<>())
+                .add(a);
+        }
+        for (Map.Entry<Integer, Site> e : sites.entrySet()) {
+            Site s = e.getValue();
+            int[] box = boxes.get(e.getKey());
+            // (One chest in the wild is not a building; nor is a monsters' den, for the chest in it.)
+            if (!(s.marks.size() >= 2 || box[6] >= 8 || box[7] == 1) || box[8] == 1 && box[7] == 0) continue;
+            s.made = box[6];
+            s.x0 = ox + box[0];
+            s.z0 = oz + box[1];
+            s.x1 = ox + box[2];
+            s.z1 = oz + box[3];
+            s.y0 = Math.max(0, box[4] - 2);
+            s.y1 = Math.min(255, box[5] + 3);
+            s.wide = box[2] - box[0] + 1;
+            int bw = s.wide, bl = box[3] - box[1] + 1;
+            // What is near a made block of it, a few columns either way.
+            boolean[] in = new boolean[bw * bl];
+            for (int[] a : members.get(e.getKey())) {
+                for (int z = Math.max(box[1], a[1] - NEAR); z <= Math.min(box[3], a[1] + NEAR); z++) for (int x = Math.max(box[0], a[0] - NEAR); x <= Math.min(box[2], a[0] + NEAR); x++) in[x - box[0] + (z - box[1]) * bw] = true;
+            }
+            // And what is shut in by that (a room, a yard inside a fence): all that the outside does not reach.
+            s.mask = new BitSet(bw * bl);
+            boolean[] outside = new boolean[(bw + 2) * (bl + 2)];
+            int top = 0;
+            int[] q = new int[(bw + 2) * (bl + 2)];
+            q[top++] = 0;
+            outside[0] = true;
+            while (top > 0) {
+                int g = q[--top], x = g % (bw + 2), z = g / (bw + 2);
+                for (int f = 0; f < 4; f++) {
+                    int nx = x + (f == 0 ? 1 : f == 1 ? -1 : 0), nz = z + (f == 2 ? 1 : f == 3 ? -1 : 0);
+                    if (nx < 0 || nz < 0 || nx >= bw + 2 || nz >= bl + 2 || outside[nx + nz * (bw + 2)]) continue;
+                    if (nx >= 1 && nz >= 1 && nx <= bw && nz <= bl && in[nx - 1 + (nz - 1) * bw]) continue;
+                    outside[nx + nz * (bw + 2)] = true;
+                    q[top++] = nx + nz * (bw + 2);
+                }
+            }
+            for (int z = 0; z < bl; z++) for (int x = 0; x < bw; x++) if (!outside[x + 1 + (z + 1) * (bw + 2)]) s.mask.set(x + z * bw);
+            out.sites.add(s);
+        }
+        return out;
+    }
+
+    private static int find(int[] parent, int i) {
+        while (parent[i] != i) {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        return i;
+    }
+
+    private static int tile(int chunk) {
+        return Math.floorDiv(chunk, TILE);
+    }
+
+    /** The site a cell belongs to, or null. */
+    static Site at(World w, int x, int y, int z) {
+        if (!AgentsMod.protect) return null;
+        synchronized (LOCK) {
+            long now = w.getTotalWorldTime();
+            // (A safety against whatever changes the world without saying so: all of it looked over afresh now and then.)
+            if (now - cleared > 1200 || now < cleared) {
+                cleared = now;
+                SURVEYS.clear();
+                TILES.clear();
+            }
+            int tx = tile(x >> 4), tz = tile(z >> 4);
+            String k = w.provider.dimensionId + ":" + tx + ":" + tz;
+            Tile t = TILES.get(k);
+            if (t == null || t.partial && now - t.made > 40) TILES.put(k, t = analyse(w, tx * TILE - MARGIN, tz * TILE - MARGIN, TILE + 2 * MARGIN));
+            for (Site s : t.sites) if (s.holds(x, y, z)) return s;
+            return null;
+        }
+    }
+
+    /**
+     * Why a block is not the agents' to break, in words; null if it is: it stands in a place a player has claimed, or
+     * is part of a site (and is not something an agent put down for the moment).
+     */
+    static String guard(World w, int x, int y, int z) {
+        if (!AgentsMod.protect) return null;
+        if (owned(w, x, y, z)) return null;
+        synchronized (LOCK) {
+            Claim c = claimAt(w, x, y, z);
+            if (c != null) return "the block at " + x + " " + y + " " + z + " is in a place a player has claimed (\"" + c.name + "\")";
+        }
+        Site s = at(w, x, y, z);
+        return s == null ? null : "the block at " + x + " " + y + " " + z + " is part of " + s.words();
+    }
+
+    /** Whether the block in a cell is spared: in a site or a claim, and not an agent's own to take up again. */
+    static boolean spared(World w, int x, int y, int z) {
+        return kept(w, x, y, z) && !owned(w, x, y, z);
+    }
+
+    /** Whether a cell is in a site or a claim (whatever stands in it). */
+    static boolean kept(World w, int x, int y, int z) {
+        if (!AgentsMod.protect) return false;
+        synchronized (LOCK) {
+            if (claimAt(w, x, y, z) != null) return true;
+        }
+        return at(w, x, y, z) != null;
+    }
+
+    /** The sites about a place, looked over afresh: those any part of which is within so many blocks of it. */
+    static List<Site> about(World w, double x, double z, int radius) {
+        synchronized (LOCK) {
+            int c0x = (Terrain.floor(x) - radius - 16) >> 4, c0z = (Terrain.floor(z) - radius - 16) >> 4;
+            int n = Math.min(16, ((Terrain.floor(x) + radius + 16) >> 4) - c0x + 1);
+            for (int cx = 0; cx < n; cx++) for (int cz = 0; cz < n; cz++) SURVEYS.remove(w.provider.dimensionId + ":" + (c0x + cx) + ":" + (c0z + cz));
+            Tile t = analyse(w, c0x, c0z, n);
+            List<Site> out = new ArrayList<>();
+            for (Site s : t.sites) if (s.x1 >= x - radius && s.x0 <= x + radius && s.z1 >= z - radius && s.z0 <= z + radius) out.add(s);
+            return out;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- the world changing
+
+    /** A block changed: what was known of its chunk is looked over again, if the change is to what is made. */
+    private static void changed(World w, int x, int y, int z) {
+        if (!w.blockExists(x, y, z)) return;
+        synchronized (LOCK) {
+            if (SURVEYS.isEmpty() && TILES.isEmpty()) return;
+            Survey s = SURVEYS.get(w.provider.dimensionId + ":" + (x >> 4) + ":" + (z >> 4));
+            if (s == null) return; // (nothing is known of the chunk, and so nothing was made of it)
+            int c = (x & 15) + ((z & 15) << 4);
+            boolean was = false;
+            for (int r = 0; r < s.runs[c]; r++) was |= y >= s.lo[c * RUNS + r] && y <= s.hi[c * RUNS + r];
+            if (!was && !made(w.getBlock(x, y, z), w.getBlockMetadata(x, y, z))) return;
+        }
+        changed(w, x, z);
+    }
+
+    private static void changed(World w, int x, int z) {
+        synchronized (LOCK) {
+            int cx = x >> 4, cz = z >> 4, dim = w.provider.dimensionId;
+            SURVEYS.remove(dim + ":" + cx + ":" + cz);
+            if (TILES.isEmpty()) return;
+            for (int tx = tile(cx - MARGIN); tx <= tile(cx + MARGIN); tx++) for (int tz = tile(cz - MARGIN); tz <= tile(cz + MARGIN); tz++) TILES.remove(dim + ":" + tx + ":" + tz);
+        }
+    }
+
+    private static final java.util.Set<World> WATCHED = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<World, Boolean>());
+
+    /** Hear of every block that changes in a world (as the code that tells the clients does). */
+    static void watch(final World w) {
+        if (w == null || w.isRemote) return;
+        synchronized (LOCK) {
+            if (!WATCHED.add(w)) return;
+        }
+        w.addWorldAccess(new IWorldAccess() {
+
+            @Override
+            public void markBlockForUpdate(int x, int y, int z) {
+                changed(w, x, y, z);
+                gone(w, x, y, z);
+                Store.changed(w, x, y, z);
+            }
+
+            @Override
+            public void markBlockForRenderUpdate(int x, int y, int z) {}
+
+            @Override
+            public void markBlockRangeForRenderUpdate(int x0, int y0, int z0, int x1, int y1, int z1) {}
+
+            @Override
+            public void playSound(String name, double x, double y, double z, float volume, float pitch) {}
+
+            @Override
+            public void playSoundToNearExcept(EntityPlayer p, String name, double x, double y, double z, float volume, float pitch) {}
+
+            @Override
+            public void spawnParticle(String name, double x, double y, double z, double vx, double vy, double vz) {}
+
+            @Override
+            public void onEntityCreate(Entity e) {}
+
+            @Override
+            public void onEntityDestroy(Entity e) {}
+
+            @Override
+            public void playRecord(String name, int x, int y, int z) {}
+
+            @Override
+            public void broadcastSound(int a, int x, int y, int z, int data) {}
+
+            @Override
+            public void playAuxSFX(EntityPlayer p, int type, int x, int y, int z, int data) {}
+
+            @Override
+            public void destroyBlockPartially(int breaker, int x, int y, int z, int progress) {}
+
+            @Override
+            public void onStaticEntitiesChanged() {}
+        });
+    }
+
+    @SubscribeEvent
+    public void onWorldLoad(WorldEvent.Load event) {
+        watch(event.world);
+    }
+
+    @SubscribeEvent
+    public void onChunkUnload(ChunkEvent.Unload event) {
+        if (event.world.isRemote) return;
+        Chunk c = event.getChunk();
+        synchronized (LOCK) {
+            SURVEYS.remove(event.world.provider.dimensionId + ":" + c.xPosition + ":" + c.zPosition);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------- told to a planner
+
+    private static String label(World w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        ItemStack st = Spec.stack(w, x, y, z, b);
+        String l = st == null ? "" : Spec.label(st);
+        return l.isEmpty() ? Agent.blockName(b) : l;
+    }
+
+    /** A site as a planner is told of it: where it is, and what stands in it to be used. */
+    static Map<String, Object> told(World w, Site s, double px, double py, double pz) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("box", new int[] { s.x0, s.y0, s.z0, s.x1, s.y1, s.z1 });
+        double dx = Math.max(0D, Math.max(s.x0 - px, px - s.x1 - 1)), dz = Math.max(0D, Math.max(s.z0 - pz, pz - s.z1 - 1));
+        m.put("distance", Agent.r(Math.sqrt(dx * dx + dz * dz)));
+        m.put("inside", s.holds(Terrain.floor(px), Terrain.floor(py), Terrain.floor(pz)));
+        List<Object> chests = new ArrayList<>(), furnaces = new ArrayList<>(), beds = new ArrayList<>(), doors = new ArrayList<>();
+        Map<String, List<int[]>> others = new java.util.TreeMap<>();
+        for (int[] k : s.marks) {
+            int[] at = { k[0], k[1], k[2] };
+            Block b = w.getBlock(k[0], k[1], k[2]);
+            if (k[3] == FIELD) continue;
+            if (k[3] == DOOR) doors.add(at);
+            else if (k[3] == BED) beds.add(at);
+            else if (k[3] == HOLDS && Store.chests()
+                .matches(w, k[0], k[1], k[2], b, w.getBlockMetadata(k[0], k[1], k[2]))) {
+                    Map<String, Object> c = new LinkedHashMap<>();
+                    c.put("at", at);
+                    Store.Seen seen = Store.seen(w, k[0], k[1], k[2]);
+                    if (seen == null) c.put("opened", false);
+                    else {
+                        Map<String, Integer> has = new java.util.TreeMap<>();
+                        for (ItemStack st : seen.stacks) has.merge(Spec.label(st), st.stackSize, Integer::sum);
+                        c.put("holds", has);
+                        c.put("free", seen.free);
+                    }
+                    chests.add(c);
+                } else if (b instanceof net.minecraft.block.BlockFurnace) furnaces.add(at);
+            else others.computeIfAbsent(label(w, k[0], k[1], k[2]), x -> new ArrayList<>())
+                .add(at);
+        }
+        m.put("chests", chests);
+        if (!furnaces.isEmpty()) m.put("furnaces", furnaces);
+        if (!others.isEmpty()) {
+            // (Each kind of thing with a window, and where the first few of them stand.)
+            Map<String, Object> o = new LinkedHashMap<>();
+            for (Map.Entry<String, List<int[]>> e : others.entrySet()) {
+                Map<String, Object> one = new LinkedHashMap<>();
+                one.put("count", e.getValue().size());
+                one.put("at", e.getValue().subList(0, Math.min(4, e.getValue().size())));
+                o.put(e.getKey(), one);
+                if (o.size() >= 30) break;
+            }
+            m.put("stations", o);
+        }
+        if (!beds.isEmpty()) m.put("beds", beds);
+        m.put("doors", doors.size() <= 8 ? doors : doors.size());
+        // The fields: tilled earth, and what grows on it.
+        int tilled = 0;
+        int[] f = { Integer.MAX_VALUE, 0, Integer.MAX_VALUE, Integer.MIN_VALUE, 0, Integer.MIN_VALUE };
+        Map<String, int[]> crops = new java.util.TreeMap<>();
+        if ((long) (s.x1 - s.x0 + 1) * (s.z1 - s.z0 + 1) * (s.y1 - s.y0 + 1) <= 600000L) for (int x = s.x0; x <= s.x1; x++) for (int z = s.z0; z <= s.z1; z++) {
+            if (!s.covers(x, z) || !w.blockExists(x, 64, z)) continue;
+            for (int y = s.y0; y <= s.y1; y++) {
+                if (!(w.getBlock(x, y, z) instanceof net.minecraft.block.BlockFarmland)) continue;
+                tilled++;
+                f[0] = Math.min(f[0], x);
+                f[2] = Math.min(f[2], z);
+                f[3] = Math.max(f[3], x);
+                f[5] = Math.max(f[5], z);
+                f[1] = f[4] = y;
+                Block on = w.getBlock(x, y + 1, z);
+                if (on.isAir(w, x, y + 1, z)) crops.computeIfAbsent("(bare)", k -> new int[2])[1]++;
+                else {
+                    int meta = w.getBlockMetadata(x, y + 1, z);
+                    boolean ripe = on instanceof net.minecraft.block.BlockCrops && meta >= 7;
+                    crops.computeIfAbsent(Agent.blockName(on), k -> new int[2])[ripe ? 0 : 1]++;
+                }
+            }
+        }
+        if (tilled > 0) {
+            Map<String, Object> field = new LinkedHashMap<>();
+            field.put("tilled", tilled);
+            field.put("box", f);
+            Map<String, Object> grows = new LinkedHashMap<>();
+            for (Map.Entry<String, int[]> e : crops.entrySet()) grows.put(e.getKey(), e.getValue()[0] > 0 ? e.getValue()[0] + " ripe, " + e.getValue()[1] + " not" : e.getValue()[1]);
+            field.put("grows", grows);
+            m.put("field", field);
+        }
+        return m;
+    }
+}

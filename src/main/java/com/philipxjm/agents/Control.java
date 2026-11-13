@@ -81,6 +81,28 @@ final class Control {
             int[] at = ints(q, "at", 3);
             return flag(q, "machine") ? agent(q).machine(at[0], at[1], at[2]) : agent(q).block(at[0], at[1], at[2]);
         }));
+        route("/region", q -> now(() -> {
+            // What stands in a box, cell by cell (y rising, then z, then x): for telling what an errand changed.
+            int[] b = ints(q, "box", 6);
+            int[] box = { Math.min(b[0], b[3]), Math.max(0, Math.min(b[1], b[4])), Math.min(b[2], b[5]), Math.max(b[0], b[3]), Math.min(255, Math.max(b[1], b[4])), Math.max(b[2], b[5]) };
+            if ((long) (box[3] - box[0] + 1) * (box[4] - box[1] + 1) * (box[5] - box[2] + 1) > 400000L) throw new IllegalArgumentException("box: 400000 cells at the most");
+            net.minecraft.world.World w = net.minecraft.server.MinecraftServer.getServer()
+                .worldServerForDimension(num(q, "dimension", 0).intValue());
+            Map<String, Integer> palette = new LinkedHashMap<>();
+            List<Integer> cells = new ArrayList<>();
+            for (int x = box[0]; x <= box[3]; x++) for (int z = box[2]; z <= box[5]; z++) for (int y = box[1]; y <= box[4]; y++) {
+                net.minecraft.block.Block bl = w.getBlock(x, y, z);
+                String k = bl == net.minecraft.init.Blocks.air ? "air" : Agent.blockName(bl) + "@" + w.getBlockMetadata(x, y, z);
+                Integer i = palette.get(k);
+                if (i == null) palette.put(k, i = palette.size());
+                cells.add(i);
+            }
+            Map<String, Object> m = Agent.yes();
+            m.put("box", box);
+            m.put("kinds", new ArrayList<>(palette.keySet()));
+            m.put("cells", cells);
+            return m;
+        }));
         route("/ground", q -> now(() -> {
             Agent a = living(q);
             int[] at = q.has("at") ? ints(q, "at", 2) : new int[] { Terrain.floor(a.player.posX), Terrain.floor(a.player.posZ) };
@@ -112,7 +134,7 @@ final class Control {
             // What the agent is at, waited on (again): the answer of the order that began it, when it is over.
             Task t = now(() -> {
                 Agent a = agent(q);
-                return a.task != null ? a.task : a.last;
+                return a.task != null && !a.task.courtesy ? a.task : a.last;
             });
             if (t == null) {
                 Map<String, Object> m = Agent.yes();
@@ -149,7 +171,7 @@ final class Control {
                 List<String> idle = new ArrayList<>();
                 Map<String, Object> busy = new LinkedHashMap<>();
                 for (Agent a : Agents.INSTANCE.all()) {
-                    if (a.task == null) idle.add(a.name);
+                    if (a.task == null || a.task.courtesy) idle.add(a.name);
                     else busy.put(a.name, a.task.what + (a.task.doing() == null ? "" : ": " + a.task.doing()));
                 }
                 m.put("idle", idle);
@@ -175,7 +197,17 @@ final class Control {
                 to = hail[0];
             }
             Map<String, Object> m = Agent.yes();
-            m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null));
+            Map<String, Object> looking = null;
+            if (q.has("looking")) {
+                // (What the asker points at, for a front end that knows it: a block's place.)
+                int[] l = ints(q, "looking", 3);
+                net.minecraft.world.World w = net.minecraft.server.MinecraftServer.getServer()
+                    .worldServerForDimension(q.has("dimension") ? num(q, "dimension", 0).intValue() : 0);
+                looking = new LinkedHashMap<>();
+                looking.put("at", l);
+                looking.put("id", Agent.blockName(w.getBlock(l[0], l[1], l[2])));
+            }
+            m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, looking));
             return m;
         }));
         route("/say", q -> now(() -> {
@@ -194,6 +226,10 @@ final class Control {
                 one.put("pos", new double[] { Agent.r(p.posX), Agent.r(p.posY), Agent.r(p.posZ) });
                 one.put("dimension", p.dimension);
                 one.put("health", p.getHealth());
+                if (!Agents.INSTANCE.is(p)) {
+                    Map<String, Object> looking = Inbox.looking(p, 48D);
+                    if (looking != null) one.put("looking", looking);
+                }
                 out.add(one);
             }
             Map<String, Object> m = Agent.yes();
@@ -201,6 +237,72 @@ final class Control {
             m.put("roster", Agents.INSTANCE.roster());
             return m;
         }));
+        route("/base", q -> now(() -> {
+            // What is built about a place (the agent's, a point, or where a player stands), and the claims.
+            Agent a = living(q);
+            net.minecraft.world.World w = a.player.worldObj;
+            if (q.has("claim")) {
+                Built.Claim c = Built.claim(w, q.has("as") ? str(q, "as") : "claim", ints(q, "claim", 6), q.has("by") ? str(q, "by") : null);
+                Map<String, Object> m = Agent.yes();
+                m.put("claimed", c.json());
+                return m;
+            }
+            if (q.has("unclaim")) {
+                if (!Built.unclaim(w, str(q, "unclaim"))) throw new IllegalArgumentException("no claim called " + str(q, "unclaim"));
+                return Agent.yes();
+            }
+            double[] c;
+            if (q.has("player")) {
+                EntityPlayerMP other = net.minecraft.server.MinecraftServer.getServer()
+                    .getConfigurationManager()
+                    .func_152612_a(str(q, "player"));
+                if (other == null) throw new IllegalArgumentException("no player named " + str(q, "player") + " is in the world");
+                if (other.dimension != a.player.dimension) throw new IllegalStateException(str(q, "player") + " is in another dimension (" + other.dimension + ")");
+                c = new double[] { other.posX, other.posY, other.posZ };
+            } else c = q.has("near") ? doubles(q, "near", 3) : new double[] { a.player.posX, a.player.posY, a.player.posZ };
+            int radius = Math.max(8, Math.min(96, num(q, "radius", 48).intValue()));
+            List<Object> sites = new ArrayList<>();
+            List<Built.Site> found = Built.about(w, c[0], c[2], radius);
+            final double[] from = c;
+            found.sort(java.util.Comparator.comparingDouble(s -> Math.max(Math.max(s.x0 - from[0], from[0] - s.x1), Math.max(s.z0 - from[2], from[2] - s.z1))));
+            for (Built.Site s : found) {
+                if (sites.size() >= 6) break;
+                sites.add(Built.told(w, s, a.player.posX, a.player.posY, a.player.posZ));
+            }
+            Map<String, Object> m = Agent.yes();
+            m.put("about", new double[] { Agent.r(c[0]), Agent.r(c[1]), Agent.r(c[2]) });
+            m.put("built", sites);
+            if (found.size() > sites.size()) m.put("more", found.size() - sites.size());
+            List<Object> claims = new ArrayList<>();
+            for (Built.Claim cl : Built.claims(w)) claims.add(cl.json());
+            if (!claims.isEmpty()) m.put("claims", claims);
+            if (sites.isEmpty()) m.put("note", "nothing built within " + radius + " blocks: no door, chest, bed or table among made blocks");
+            else m.put("note", "what is in a box here (and a claim) is somebody's: walked through by its doors, its chests and machines used, nothing of it broken or dug unless the player asks");
+            return m;
+        }));
+        route("/made", q -> now(() -> {
+            // What counts as made about an agent, by kind (for whoever tunes what a building is known by).
+            Agent a = living(q);
+            int r = Math.max(1, Math.min(96, num(q, "radius", 48).intValue()));
+            net.minecraft.world.World w = a.player.worldObj;
+            int px = Terrain.floor(a.player.posX), pz = Terrain.floor(a.player.posZ);
+            Map<String, Integer> kinds = new java.util.TreeMap<>();
+            for (int x = px - r; x <= px + r; x++) for (int z = pz - r; z <= pz + r; z++) {
+                if (!w.blockExists(x, 64, z)) continue;
+                for (int y = 0; y < 256; y++) {
+                    net.minecraft.block.Block b = w.getBlock(x, y, z);
+                    if (b != net.minecraft.init.Blocks.air && Built.made(b, w.getBlockMetadata(x, y, z))) kinds.merge(Agent.blockName(b) + "@" + w.getBlockMetadata(x, y, z), 1, Integer::sum);
+                }
+            }
+            Map<String, Object> m = Agent.yes();
+            m.put("made", kinds);
+            return m;
+        }));
+        route("/follow", q -> {
+            String who = str(q, "player");
+            if (who == null) throw new IllegalArgumentException("player: whom to follow");
+            return skill(q, new Skills.Follow(who, Math.max(1.5D, Math.min(16D, num(q, "range", 3).doubleValue())), span(q, 12000)), 12000);
+        });
         route("/give", q -> {
             List<Tend.Move> what = q.has("take") ? moves(q, "take", true) : new ArrayList<>();
             if (q.has("what")) what.add(new Tend.Move(new Spec(str(q, "what")), q.has("count") ? Math.max(1, num(q, "count", 1).intValue()) : Tend.ALL, -1));
@@ -262,7 +364,7 @@ final class Control {
         });
         route("/dig", q -> {
             int[] at = ints(q, "at", 3);
-            return order(q, new Tasks.Dig(at[0], at[1], at[2], ticks(q, "ticks", 1200)));
+            return order(q, new Tasks.Dig(at[0], at[1], at[2], ticks(q, "ticks", 1200), flag(q, "built")));
         });
         route("/find", q -> now(() -> {
             Agent a = living(q);
@@ -630,6 +732,8 @@ final class Control {
 
     /** Start a skill and wait till it is over. */
     private static Object skill(JsonObject q, Task task, int otherwise) throws Exception {
+        // ("built": the player asked for what somebody built to be broken; what the order names may be, and no more.)
+        if (task instanceof Skill && flag(q, "built")) ((Skill) task).built = true;
         if (BUILDING.get() != null) {
             BUILDING.get()[0] = task;
             return null;

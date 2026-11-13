@@ -57,6 +57,7 @@ def wall_x(x, h=3, gaps=(), block='minecraft:stone'):
 def go(start, **kw):
     home(start)
     h0 = state()['health']
+    kw.setdefault('walk', True)      # (the way on foot is what is tried here: nothing broken to make one)
     r = agent('goto', **kw)
     r['hurt'] = round(h0 - state()['health'], 2)
     return r
@@ -80,7 +81,7 @@ def t_open():
     d = go((202.5, 4, N + 0.5), to=[214.5, 4, N + 12.5])
     assert d['ok'] and at(d, 214.5, 4, N + 12.5), d
     assert d['ticks'] < 12 * 6.55 + 25, d           # straight across the diagonal, not round two sides
-    here = agent('goto', to=[214.5, 4, N + 12.5])
+    here = agent('goto', walk=True, to=[214.5, 4, N + 12.5])
     assert here['ok'] and here['ticks'] <= 2, here
     return f"12 east: {brief(r)}; 12 diagonal: {d['ticks']} ticks; there already: {here['ticks']}"
 
@@ -119,7 +120,7 @@ def t_climb():
     yard(rows)
     up = go(WEST, to=[209.5, 7, ZM + 0.5])
     assert up['ok'] and at(up, 209.5, 7, ZM + 0.5), up
-    down = agent('goto', to=list(EAST))
+    down = agent('goto', walk=True, to=list(EAST))
     assert down['ok'] and at(down, *EAST), down
     assert state()['health'] == 20, state()['health']
     return f"up three: {brief(up)}; a drop of three and on: {down['ticks']} ticks, unhurt"
@@ -138,7 +139,7 @@ def t_slabs():
     up = go(WEST, to=[209.5, 6, ZM + 0.5])
     assert up['ok'] and at(up, 209.5, 6, ZM + 0.5), up
     assert up['ticks'] < 7 * 4.63 + 30, up          # no jump in it
-    on = agent('goto', to=list(EAST))
+    on = agent('goto', walk=True, to=list(EAST))
     assert on['ok'] and at(on, *EAST), on
     assert on['ticks'] > 60, on                     # round by the gap
     return f"up four half steps: {up['ticks']} ticks; round a fence: {on['ticks']} ticks"
@@ -152,7 +153,7 @@ def t_tower():
     no = go(top, to=list(EAST))
     assert not no['ok'] and 'no way' in no['error'], no
     assert at(no, *top, tol=1.5), no
-    yes = agent('goto', to=list(EAST), maxFall=6)
+    yes = agent('goto', walk=True, to=list(EAST), maxFall=6)
     assert yes['ok'] and at(yes, *EAST), yes
     s = state()
     assert 17.5 <= s['health'] <= 19, s['health']
@@ -174,7 +175,7 @@ def t_water():
     assert r['ok'] and at(r, *EAST), r
     s = state()
     assert not s['inWater'] and s['air'] == 300, s
-    back = agent('goto', to=list(WEST))
+    back = agent('goto', walk=True, to=list(WEST))
     assert back['ok'] and at(back, *WEST), back
     return f"across three of water and out: {brief(r)}; and back: {back['ticks']} ticks"
 
@@ -188,7 +189,7 @@ def t_ladder():
     top = (212.5, 8, ZM + 0.5)
     up = go(WEST, to=list(top))
     assert up['ok'] and at(up, *top), up
-    down = agent('goto', to=list(WEST))
+    down = agent('goto', walk=True, to=list(WEST))
     assert down['ok'] and at(down, *WEST), down
     assert state()['health'] == 20, state()['health']
     return f"up a ladder of four: {brief(up)}; down it: {down['ticks']} ticks, unhurt"
@@ -205,8 +206,10 @@ def t_door():
     r = go(WEST, to=list(EAST))
     assert r['ok'] and at(r, *EAST), r
     door, gate = agent('block', at=[208, 4, ZM])['meta'], agent('block', at=[211, 4, ZM + 3])['meta']
-    assert shut & 4 == 0 and door & 4 == 4 and gate & 4 == 4, (shut, door, gate)
-    return f"through a door and a gate, both opened by hand: {brief(r)}"
+    wait(15)
+    door, gate = agent('block', at=[208, 4, ZM])['meta'], agent('block', at=[211, 4, ZM + 3])['meta']
+    assert shut & 4 == 0 and door & 4 == 0 and gate & 4 == 0 and r['ticks'] > 70, (shut, door, gate, r)
+    return f"through a door and a gate, both opened by hand and shut again behind: {brief(r)}"
 
 
 @check('hazard')
@@ -231,7 +234,7 @@ def t_changed():
     yard(wall_x(211, gaps=(ZM,)))
     home(WEST)
     out = {}
-    t = threading.Thread(target=lambda: out.update(agent('goto', to=list(EAST))))
+    t = threading.Thread(target=lambda: out.update(agent('goto', walk=True, to=list(EAST))))
     t.start()
     time.sleep(1.2)
     build(col(211, ZM, 3) + [blk(211, y, N, 'minecraft:air') for y in (4, 5, 6)])
@@ -264,7 +267,7 @@ def t_far():
     walk = go((230.5, 4, ZM + 0.5), to=[310.5, 4, ZM + 0.5])
     assert walk['ok'] and at(walk, 310.5, 4, ZM + 0.5), walk
     assert walk['ticks'] < 80 * 4.63 + 60, walk
-    run = agent('goto', to=[230.5, 4, ZM + 0.5], sprint=True)
+    run = agent('goto', walk=True, to=[230.5, 4, ZM + 0.5], sprint=True)
     assert run['ok'] and at(run, 230.5, 4, ZM + 0.5), run
     assert run['ticks'] < 80 * 3.7 + 60, run
     return f"80 blocks: {brief(walk)}; back at a run: {run['ticks']} ticks"

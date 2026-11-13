@@ -18,7 +18,8 @@ import net.minecraft.world.World;
  * may break the blocks before them (a tunnel, a stair down to an ore, up through leaves) and, with blocks to spare,
  * build a pillar under the feet. What a step costs is the time it takes with the tools carried. It never breaks what
  * holds something (a chest, a machine), nor what wants a better tool than is carried (an ore, a casing: broken so, it
- * is lost), nor a block with lava against it, and it never opens the floor it lands on.
+ * is lost), nor a block with lava against it, nor anything of what somebody has built ({@link Built}: a house is gone
+ * round or in by its door, never through its wall), and it never opens the floor it lands on.
  */
 final class Burrow {
 
@@ -127,6 +128,8 @@ final class Burrow {
         final List<Step> steps = new ArrayList<>();
         /** Whether the way ends at the goal (or at the nearest the search came). */
         boolean found;
+        /** How many blocks of somebody's building stood round the nearest the search came to the goal (and were not broken). */
+        int spared;
         int looked;
         float cost;
         /** How far the nearest the search came is from the goal (by the goal's own count). */
@@ -178,6 +181,10 @@ final class Burrow {
 
     /** The deepest drop taken: 3 does not hurt; deeper is for when there is no other way down. */
     private int fall = 3;
+    /** Whether a pillar may be raised where somebody has built (a scaffold, taken down again by who raised it). */
+    private boolean raise;
+    /** The blocks in the way that were left standing for being part of what somebody built. */
+    private final List<int[]> sparedAt = new ArrayList<>();
 
     private Burrow(EntityPlayerMP p, Goal goal, int spare) {
         this.p = p;
@@ -210,6 +217,11 @@ final class Burrow {
                 // (What takes a better tool than is carried is left standing: broken, it would be lost. Plain rock
                 // and earth, which any pick or a hand gets, are what a way is broken through.)
                 if (v == SOLID && b.getHarvestLevel(meta) > 0 && !Inv.best(p, x, y, z).harvests) v = FIXED;
+                // (And what somebody built is gone round, never through.)
+                if (v == SOLID && Built.spared(w, x, y, z)) {
+                    v = FIXED;
+                    if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
+                }
             }
         }
         kinds.put(k, v);
@@ -281,6 +293,8 @@ final class Burrow {
     }
 
     private void drop(Node from, int x, int y, int z, float cost, int k, int... digs) {
+        // (Not down onto tilled earth: what grows there is trodden out by who lands on it.)
+        if (w.getBlock(x, y - 1, z) instanceof net.minecraft.block.BlockFarmland) return;
         Node n = node(x, y, z);
         to(from, x, y, z, cost, false, digs);
         if (n.from == from && n.step != null) n.step.drop = k;
@@ -351,7 +365,7 @@ final class Burrow {
         // (And up again from the top of that: a pillar as high as there are blocks to spare.)
         int built = 0;
         for (Node b = n; b != null && b.step != null && b.step.pillar; b = b.from) built++;
-        if (spare > built && (built > 0 || floor(x, y - 1, z)) && kind(x, y, z) == OPEN) to(n, x, y + 1, z, sum(PUT, pass(x, y + 2, z)), true, x, y + 2, z);
+        if (spare > built && (built > 0 || floor(x, y - 1, z)) && kind(x, y, z) == OPEN && (raise || !Built.kept(w, x, y, z))) to(n, x, y + 1, z, sum(PUT, pass(x, y + 2, z)), true, x, y + 2, z);
     }
 
     /**
@@ -364,12 +378,17 @@ final class Burrow {
 
     /** The same, with drops of up to so many cells taken (more than 3 hurts: for where there is no way down else). */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall) {
+        return plan(p, sx, sy, sz, goal, spare, limit, fall, false);
+    }
+
+    /** The same; with 'raise', a pillar may be built up where somebody has built too (a scaffold to be taken down again). */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise) {
         // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
         // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
         Plan best = null;
         int looked = 0;
         for (float keen = 1F; keen <= 9F; keen *= 3F) {
-            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall);
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise);
             looked += plan.looked;
             if (best == null || plan.found || plan.left < best.left) best = plan;
             if (plan.found) break;
@@ -378,9 +397,10 @@ final class Burrow {
         return best;
     }
 
-    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall) {
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise) {
         Burrow s = new Burrow(p, goal, spare);
         s.fall = fall;
+        s.raise = raise;
         Plan plan = new Plan();
         Node start = s.node(sx, sy, sz);
         // What a cell on the way costs, by the look of the straight line: so that a long tunnel is not searched as
@@ -424,6 +444,8 @@ final class Burrow {
         }
         plan.cost = best.g;
         plan.left = bestLeft;
+        // (Those by the nearest the search came to the goal: what kept it from coming nearer.)
+        for (int[] c : s.sparedAt) if (Math.abs(c[0] - best.x) + Math.abs(c[1] - best.y) + Math.abs(c[2] - best.z) <= 4) plan.spared++;
         for (Node n = best; n != null && n.step != null; n = n.from) plan.steps.add(n.step);
         Collections.reverse(plan.steps);
         return plan;

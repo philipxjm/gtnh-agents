@@ -195,13 +195,20 @@ final class Tasks {
         private int meta, side, digTicks;
         private float progress;
         private boolean begun, finished;
+        /** Whether it may break what somebody built (the player asked for just this block to go). */
+        private final boolean built;
 
         Dig(int x, int y, int z, int maxTicks) {
+            this(x, y, z, maxTicks, false);
+        }
+
+        Dig(int x, int y, int z, int maxTicks, boolean built) {
             super("dig");
             this.x = x;
             this.y = y;
             this.z = z;
             this.maxTicks = maxTicks;
+            this.built = built;
         }
 
         @Override
@@ -210,6 +217,10 @@ final class Tasks {
             World w = p.worldObj;
             if (!begun) {
                 if (a.hitDelay > 0) return null;
+                if (!built) {
+                    String kept = Built.guard(w, x, y, z);
+                    if (kept != null) throw new IllegalStateException(kept + ": it is left standing (broken only at a player's word, with \"built\": true)");
+                }
                 MovingObjectPosition hit = a.aim(x, y, z, -1);
                 block = w.getBlock(x, y, z);
                 meta = w.getBlockMetadata(x, y, z);

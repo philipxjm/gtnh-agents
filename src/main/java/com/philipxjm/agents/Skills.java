@@ -38,6 +38,9 @@ final class Skills {
             Block b = w.getBlock(x, y, z);
             if (b.isAir(w, x, y, z)) throw new Failed("there is no block at " + x + " " + y + " " + z);
             String id = Agent.blockName(b);
+            String kept = spared(x, y, z);
+            if (kept != null) throw new Failed(kept + ": it is left standing. With \"built\": true it is broken, and that is for when the player asked for just this");
+            if (built) grant = new int[] { x, y, z };
             Map<String, Integer> before = Inv.totals(p());
             say("going to " + id);
             Map<String, Object> r = approach(x, y, z, ticks);
@@ -225,6 +228,76 @@ final class Skills {
         }
     }
 
+    /**
+     * Keep by a player: wherever they go the agent comes after, on foot (through doors, never through what is built),
+     * and stands by when they stand; till it is stopped, or the time is up.
+     */
+    static final class Follow extends Skill {
+
+        private final String who;
+        private final double range;
+        private final int ticks;
+
+        Follow(String who, double range, int ticks) {
+            super("follow");
+            this.who = who;
+            this.range = range;
+            this.ticks = ticks;
+        }
+
+        @Override
+        Map<String, Object> run() {
+            int lost = 0, legs = 0;
+            String why = null;
+            while (age < ticks) {
+                EntityPlayerMP q = net.minecraft.server.MinecraftServer.getServer()
+                    .getConfigurationManager()
+                    .func_152612_a(who);
+                if (q == null || q.isDead) {
+                    why = who + " is not in the world any more";
+                    break;
+                }
+                if (q.dimension != p().dimension) {
+                    why = who + " went to another dimension (" + q.dimension + ")";
+                    break;
+                }
+                double d = q.getDistanceToEntity(p());
+                if (d <= range + 1D) {
+                    say("by " + who);
+                    lost = 0;
+                    snack();
+                    pause(10);
+                    continue;
+                }
+                say("following " + who + " (" + (int) d + " blocks off)");
+                // (A leg at a time, short: they walk on meanwhile, and the way is found again to where they are then.)
+                Map<String, Object> r = go(Pathfinder.near(q.posX, q.posY, q.posZ, range), who, Math.min(160, Math.max(20, ticks - age)), 12000, true);
+                legs++;
+                if (ok(r) || q.getDistanceToEntity(p()) < d - 1D) {
+                    lost = 0;
+                    continue;
+                }
+                // No way on foot: far off, as a journey (a way broken where none goes, out in the wild); near, a wait for them to come to where a way goes.
+                if (q.getDistanceToEntity(p()) > 16D) r = travel(Pathfinder.near(q.posX, q.posY, q.posZ, range), q.posX, q.posY, q.posZ, who, Math.min(1200, Math.max(20, ticks - age)));
+                if (ok(r)) {
+                    lost = 0;
+                    continue;
+                }
+                if (++lost >= 6) {
+                    why = "lost " + who + ": " + r.get("error");
+                    break;
+                }
+                pause(20);
+            }
+            Map<String, Object> m = why == null ? Agent.yes() : Agent.no(why);
+            m.put("followed", who);
+            m.put("legs", legs);
+            m.put("pos", new double[] { Agent.r(p().posX), Agent.r(p().posY), Agent.r(p().posZ) });
+            if (why == null) m.put("note", "the time given for following is up");
+            return m;
+        }
+    }
+
     /** Pick up what lies about. */
     static final class Collect extends Skill {
 
@@ -310,7 +383,7 @@ final class Skills {
             String why = null;
             List<int[]> used = new ArrayList<>();
             List<String> failed = new ArrayList<>();
-            int missed = 0;
+            int missed = 0, kept = 0;
             budget = 400;
             while (done < times) {
                 if (with != null && Inv.count(p(), with) == 0) {
@@ -337,6 +410,13 @@ final class Skills {
                     // (A liquid: a source, open above. What flows in where one was taken fills no bucket.)
                     if (c.block.getMaterial()
                         .isLiquid() && (!w.isAirBlock(c.x, c.y + 1, c.z) || w.getBlockMetadata(c.x, c.y, c.z) != 0)) continue;
+                    // (Nor the water somebody led to a field or keeps in a basin, unless that was asked for.)
+                    if (c.block.getMaterial()
+                        .isLiquid() && area == null && spared(c.x, c.y, c.z) != null) {
+                        skip.add(Burrow.key(c.x, c.y, c.z));
+                        kept++;
+                        continue;
+                    }
                     h = c;
                     break;
                 }
@@ -344,7 +424,8 @@ final class Skills {
                     // (A field is done when every block of the kind in it has been used.)
                     if (area != null && done > 0 && failed.isEmpty()) break;
                     why = area != null ? (done == 0 && failed.isEmpty() ? "no " + on + " in the area" : missed + " of the " + on + " in the area could not be used")
-                        : "no more " + on + " within " + radius + " blocks" + (missed == 0 ? "" : " that could be used (" + missed + " could not)");
+                        : "no more " + on + " within " + radius + " blocks" + (missed == 0 ? "" : " that could be used (" + missed + " could not)")
+                            + (kept == 0 ? "" : "; " + kept + " were left where somebody has built (theirs: taken only with \"built\": true, when the player asked)");
                     break;
                 }
                 skip.add(Burrow.key(h.x, h.y, h.z));
@@ -481,6 +562,9 @@ final class Skills {
             List<Scan.Hit> hits = new ArrayList<>();
             boolean fresh = false;
             String ended = null, lastWhy = null;
+            // What stands where somebody has built is left, unless the order says the player asked for it.
+            int left = 0;
+            String leftWhy = null;
             if (near != null && Math.max(Math.abs(p().posX - near[0]), Math.abs(p().posZ - near[2])) > Math.max(8, radius / 2)) {
                 // The place is elsewhere: first the way there (what is far is not loaded, and cannot be looked for).
                 say("going to " + Agent.r(near[0]) + " " + Agent.r(near[1]) + " " + Agent.r(near[2]));
@@ -509,13 +593,23 @@ final class Skills {
                 }
                 if (hits.isEmpty()) {
                     if (fresh) {
-                        ended = "no more " + block + " within " + radius + " blocks" + (skip.isEmpty() ? "" : " that could be got (" + skip.size() + " could not: " + lastWhy + ")");
+                        ended = "no more " + block + " within " + radius + " blocks" + (skip.size() <= left ? "" : " that could be got (" + (skip.size() - left) + " could not: " + lastWhy + ")");
                         break;
                     }
                     say("looking for " + block);
                     Scan.Found f = near == null ? Scan.find(p(), block, radius, y0, y1, 200 + skip.size(), !buried)
                         : Scan.find(w, near[0], near[1], near[2], block, radius, y0, y1, 200 + skip.size(), !buried);
-                    for (Scan.Hit h : f.hits) if (!skip.contains(Burrow.key(h.x, h.y, h.z))) hits.add(h);
+                    for (Scan.Hit h : f.hits) {
+                        if (skip.contains(Burrow.key(h.x, h.y, h.z))) continue;
+                        String kept = spared(h.x, h.y, h.z);
+                        if (kept != null) {
+                            skip.add(Burrow.key(h.x, h.y, h.z));
+                            left++;
+                            if (leftWhy == null) leftWhy = kept;
+                            continue;
+                        }
+                        hits.add(h);
+                    }
                     fresh = true;
                     pause();
                     continue;
@@ -551,6 +645,7 @@ final class Skills {
                     break;
                 }
                 say("going to " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
+                grant = built ? new int[] { h.x, h.y, h.z } : null;
                 Map<String, Object> r = approach(h.x, h.y, h.z, 1600);
                 if (ok(r)) {
                     say("breaking " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
@@ -569,9 +664,11 @@ final class Skills {
                 fresh = false;
                 collect(h.x + 0.5D, h.y + 0.5D, h.z + 0.5D, 4.5D, null, 200);
             }
+            if (left > 0 && ended != null) ended += "; " + left + " more were left standing where somebody has built (" + leftWhy + "): taken only with \"built\": true, when the player asked for those";
             Map<String, Object> m = ended == null ? Agent.yes() : Agent.no(ended);
             m.put("got", got);
             m.put("broken", broken);
+            if (left > 0) m.put("leftBuilt", left);
             m.put("gained", Inv.gained(before, Inv.totals(p())));
             return m;
         }

@@ -30,6 +30,18 @@ abstract class Skill extends Routine {
         super(what);
     }
 
+    /** The order says the player asked for what somebody built to be broken: what it names may be, and nothing else. */
+    boolean built;
+    /** The one block this order may break though it is part of what somebody built. */
+    protected int[] grant;
+    /** Set while a scaffold is raised to put a block from: a pillar may then stand where somebody has built. */
+    private boolean raising;
+
+    /** Why a block the order would break is left alone (null if it need not be): built by somebody, and not asked for. */
+    protected final String spared(int x, int y, int z) {
+        return built ? null : Built.guard(w(), x, y, z);
+    }
+
     protected final EntityPlayerMP p() {
         return a.player;
     }
@@ -195,7 +207,7 @@ abstract class Skill extends Routine {
                     + b.getHarvestLevel(w.getBlockMetadata(x, y, z)) + ")");
             if (tool.ticks() > 1200) throw new Failed(Agent.blockName(b) + " at " + x + " " + y + " " + z + " would take " + tool.ticks() + " ticks to break with what is carried");
             if (tool.slot >= 0) Inv.hold(a, tool.slot);
-            r = sub(new Tasks.Dig(x, y, z, 1200));
+            r = sub(new Tasks.Dig(x, y, z, 1200, grant != null && grant[0] == x && grant[1] == y && grant[2] == z));
             if (!ok(r)) return r;
             // (What stood on it comes down over the next ticks.)
             pause(3);
@@ -232,6 +244,8 @@ abstract class Skill extends Routine {
             EntityItem e = items.get(0);
             int before = e.getEntityItem().stackSize;
             say("picking up " + Spec.label(e.getEntityItem()));
+            // (Still falling: where it comes to rest is where it is gone for, not the air it is passing through.)
+            for (int i = 0; i < 80 && !e.isDead && !e.onGround && Math.abs(e.motionY) > 0.01D; i++) pause();
             if (!within(e)) {
                 Map<String, Object> r = go(Pathfinder.near(e.posX, e.posY, e.posZ, 0.9D), "the item at " + Agent.r(e.posX) + " " + Agent.r(e.posY) + " " + Agent.r(e.posZ), 400, 4000, false);
                 // (No way on foot: from the top of a pillar, down through it.)
@@ -265,6 +279,11 @@ abstract class Skill extends Routine {
 
     /** From an eye: the face of a neighbour of a cell that a block for the cell can be clicked onto. */
     static MovingObjectPosition faceFor(World w, Vec3 eye, int x, int y, int z, double reach) {
+        return faceFor(w, eye, x, y, z, reach, null);
+    }
+
+    /** The same for an eye at a place its body ('self') only thinks of going to. */
+    static MovingObjectPosition faceFor(World w, Vec3 eye, int x, int y, int z, double reach, net.minecraft.entity.Entity self) {
         for (int f = 0; f < 6; f++) {
             // The neighbour on the side opposite to the face clicked: its face f looks into the cell.
             int nx = x - FX[f], ny = y - FY[f], nz = z - FZ[f];
@@ -272,7 +291,7 @@ abstract class Skill extends Routine {
             Block nb = w.getBlock(nx, ny, nz);
             if (nb.isAir(w, nx, ny, nz) || nb.getMaterial()
                 .isLiquid() || nb.isReplaceable(w, nx, ny, nz)) continue;
-            MovingObjectPosition hit = Agent.sight(w, eye, nx, ny, nz, reach, f, null);
+            MovingObjectPosition hit = Agent.sight(w, eye, nx, ny, nz, reach, f, null, self);
             if (hit != null) return hit;
         }
         return null;
@@ -296,7 +315,7 @@ abstract class Skill extends Routine {
                     if (q != p && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
                 }
                 // (In sight from the middle of the place and a little off it each way, as for a block to be touched.)
-                for (double[] o : Pathfinder.OFF) if (faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]), x, y, z, 4.2D) == null) return false;
+                for (double[] o : Pathfinder.OFF) if (faceFor(p.worldObj, Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]), x, y, z, 4.2D, p) == null) return false;
                 return true;
             }
 
@@ -350,7 +369,13 @@ abstract class Skill extends Routine {
                     r.put("error", r.get("error") + "; and nothing to build a scaffold of is carried (" + fill() + ")");
                     return r;
                 }
-                Map<String, Object> t = tunnel(scaffold(w, x, y, z, a.reach()), "where a block can be put at " + x + " " + y + " " + z, 1200);
+                raising = true;
+                Map<String, Object> t;
+                try {
+                    t = tunnel(scaffold(w, x, y, z, a.reach(), p()), "where a block can be put at " + x + " " + y + " " + z, 1200);
+                } finally {
+                    raising = false;
+                }
                 if (!ok(t)) return t;
             }
             land();
@@ -488,15 +513,16 @@ abstract class Skill extends Routine {
             foot();
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
-            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000);
+            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
             int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
             if (!plan.found && deep > 3) {
-                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep);
+                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising);
                 if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
             }
             if (plan.steps.isEmpty()) {
-                why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)";
+                why = "no way to " + words + ", even breaking through (" + plan.looked + " cells looked at)"
+                    + (plan.spared > 0 ? ": of what stands in the way, part is somebody's building, which is not broken through (a door, or a way round, is wanted)" : "");
                 break;
             }
             say("breaking a way to " + words + " (" + plan.steps.size() + " steps)");
@@ -597,6 +623,7 @@ abstract class Skill extends Routine {
         land();
         if (cell()[1] != c[1] + 1) return false;
         raised.add(c);
+        Built.own(w(), c[0], c[1], c[2]);
         return true;
     }
 
@@ -628,7 +655,7 @@ abstract class Skill extends Routine {
     }
 
     /** Where a body can put a block into a cell from, reckoned over whole cells (for a way built or broken to it). */
-    static Burrow.Goal scaffold(final World w, final int x, final int y, final int z, final double reach) {
+    static Burrow.Goal scaffold(final World w, final int x, final int y, final int z, final double reach, final net.minecraft.entity.Entity self) {
         return new Burrow.Goal() {
 
             @Override
@@ -640,7 +667,7 @@ abstract class Skill extends Routine {
                 boolean room = false;
                 for (int f = 2; f < 6 && !room; f++) room = !firm(w, cx + FX[f], cy, cz + FZ[f]) && !firm(w, cx + FX[f], cy + 1, cz + FZ[f]);
                 if (!room) return false;
-                return faceFor(w, Vec3.createVectorHelper(cx + 0.5D, cy + Terrain.EYE, cz + 0.5D), x, y, z, reach - 0.2D) != null;
+                return faceFor(w, Vec3.createVectorHelper(cx + 0.5D, cy + Terrain.EYE, cz + 0.5D), x, y, z, reach - 0.2D, self) != null;
             }
 
             @Override

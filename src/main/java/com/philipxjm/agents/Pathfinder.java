@@ -107,7 +107,7 @@ final class Pathfinder {
                 // rest on the very middle, and a sight had by a hair there is none.
                 for (double[] o : OFF) {
                     Vec3 eye = Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]);
-                    if (Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, -1, null) == null) return false;
+                    if (Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, -1, null, p) == null) return false;
                 }
                 return true;
             }

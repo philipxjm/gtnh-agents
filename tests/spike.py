@@ -353,6 +353,8 @@ def t_eat():
 def t_fight():
     # A silverfish: a monster that bites back. (Animals are off on the test server, and the sun burns a zombie.)
     home()
+    rcon(f'effect {NAME} 6 1 10')        # (whole again after the fall: the pack's silverfish come in sorts, some of them sore)
+    wait(5)
     before = {e['id'] for e in agent('entities', range=16)['entities']}
     rcon('summon Silverfish 211.5 4 -1170.5')
     wait(5)

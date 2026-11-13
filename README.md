@@ -33,6 +33,9 @@ Then, in the game:
     Ada, go get some iron                      (or "@Ada …", "Ada: …")
     Bea, find rubber trees and tell me where
     agents, set up a wheat farm by the lake    (whichever agents suit; "agents, spawn a helper called Cyd")
+    Ada, smelt the ore in the big chest and put the ingots in this chest     ("this": what you are looking at)
+    Ada, harvest my wheat and replant it
+    Ada, follow me        …        Ada, wait here
     Ada, stop
 
 A line that begins with an agent's name is kept by the mod (`/inbox`); `agentd.py` hands it to a headless Claude
@@ -55,6 +58,29 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
 - The session has only the agents' tools and its one notes file (the only file it may read or write): no shell,
   no web, none of your own Claude Code settings, hooks or MCP servers. Whoever may ask in chat steers a planner on
   your machine and spends your tokens: set `masters` on a server that is not yours alone. `--budget` caps what one ask may cost; logs are under `brain/worlds/<server>/logs/`.
+
+### In a player's base
+
+A player has a house, chests, furnaces, a field; an agent works there as a guest (`Built.java`).
+
+- **What is built is known without being declared.** Blocks of a made kind (planks, bricks, glass, fences, stairs,
+  tilled earth, whatever holds things) near each other are a building; one with a sign of use in it (a door, a
+  bed, a crafting table, a chest or machine, a field) is somebody's, with the rooms inside its walls, the ground
+  under it and three blocks about it. `/base` tells a planner what stands there: chests (and what the agents
+  remember of each), furnaces, tables and machines by name, beds, doors, fields and what is ripe.
+- **Nothing of it is broken.** No way is dug through it (`Burrow` goes round, `Navigate` goes in by the door and
+  shuts it again behind, gates too), no pillar is left in it, `gather` passes over its blocks (the logs of a
+  cabin, the crops of a field, a yard's trees: counted in `leftBuilt`), `break` and `dig` refuse them, and a
+  bucket is not filled at its water. `"built": true` on an order lifts this for exactly what that order names,
+  for when the player asked for it ("harvest my wheat", "take that wall down"). A place the mod cannot know for
+  built (an orchard) is kept by word: `/base {claim: [box], as: "Phil's orchard"}`.
+- **The chests are used as a player uses them**: `/store`, `/fetch`, `/stow` (like to like) and `/tend` for the
+  one chest meant; chests of every sort count. The asker's eye says which: an ask carries the block they were
+  looking at (`looking`), which is what "this chest" and "that tree" mean.
+- **Manners of the body**: it does not swing at a crop or at grass past somebody (this pack turns that into a blow
+  at them), does not stand about in a doorway (it steps aside of itself), and treads no field out.
+- What the agents themselves put down (a camp's chest and furnace by their own mine) makes no site; tilled earth
+  does, whoever tilled it.
 
 Without `agentd.py`: a Claude Code session with the MCP server added (below) can be asked to "watch the inbox
 and do what players ask" (the `inbox` tool waits for the next line), with `brain/PLAYBOOK.md` given it to read.
@@ -107,6 +133,8 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/explore {what, far, heading?}` | the same farther off than is loaded: walked outward in a widening square till some are found |
 | `/items {like}` | things by what they are called: the kind ("mod:name@meta") every other order takes |
 | `/quests {player?, like?, id?}` | the pack's quest book: what is open, what each quest wants, a quest's text |
+| `/base {near?, player?, radius?}` | what somebody has built about a place: chests, furnaces, tables, machines, beds, doors, fields; `{claim: [box], as}` keeps a place by word |
+| `/follow {player, range?}` | keep by a player wherever they walk, till stopped |
 | `/players`, `/inbox {after, wait}` | who is in the world; what players have asked of the agents in chat |
 | `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |
@@ -148,7 +176,8 @@ was search (`thought`), and, when there is no way, the nearest place a body gets
 Where no way goes on foot, `Burrow` searches over whole cells whose steps may break what is in the way (a tunnel, a
 stair down to an ore, out of a hole into the open) or build a pillar under the feet of the dirt or cobblestone
 carried. It never breaks what holds something (a chest, a machine), nor what wants a better tool than is carried
-(an ore, a casing: broken so, it would be lost), nor glass, nor a block with lava against it.
+(an ore, a casing: broken so, it would be lost), nor glass, nor a block with lava against it, nor anything of
+what somebody has built (see "In a player's base").
 
 ## Building and testing
 
@@ -157,7 +186,9 @@ carried. It never breaks what holds something (a chest, a machine), nor what wan
     tests/spike.py           # the body: walk, dig, place, chest, craft, a GT machine, fall, eat, fight, sleep, die
     tests/path.py            # the way: walls, a one-wide lane, steps, slabs, drops, water, a ladder, doors, lava
     tests/terrain.py         # the way over real ground: round the compass and home (needs ./deploy.sh terrain)
-    tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold
+    tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold,
+                             # and a player's building left whole (built, yard, camp, bystander, follow)
+    tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name

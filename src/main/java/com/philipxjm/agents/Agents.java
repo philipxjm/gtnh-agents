@@ -56,6 +56,7 @@ public final class Agents {
         for (Agent a : new ArrayList<>(agents.values())) leave(a, "server stopping");
         stopping = false;
         Store.save(true);
+        Built.save(true);
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
@@ -115,6 +116,7 @@ public final class Agents {
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.run();
         Store.save(false);
+        Built.save(false);
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {
@@ -168,8 +170,29 @@ public final class Agents {
         Agent a = agents.get(key(typed));
         if (a != null) return a.name;
         for (String n : roster) if (n.equalsIgnoreCase(typed)) return n;
-        return null;
+        // One that was an agent of this world once (its things are kept with it) and was sent away: asked for by
+        // name, it is known still, and whoever plans brings it back.
+        if (!typed.matches("[A-Za-z0-9_]{3,16}")) return null;
+        String was = been.get(key(typed));
+        if (was == null) {
+            was = "";
+            java.io.File dir = net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory();
+            String[] spelt = { typed, typed.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + typed.substring(1).toLowerCase(java.util.Locale.ROOT) };
+            if (dir != null) for (String n : spelt) {
+                UUID id = UUID.nameUUIDFromBytes(("Agent:" + n).getBytes(StandardCharsets.UTF_8));
+                if (new java.io.File(new java.io.File(dir, "playerdata"), id + ".dat").isFile()) {
+                    was = n;
+                    break;
+                }
+            }
+            if (been.size() > 2000) been.clear();
+            been.put(key(typed), was);
+        }
+        return was.isEmpty() ? null : was;
     }
+
+    /** First words of chat lines, and the agent each once was ("" for none): so the disk is asked once a word. */
+    private final Map<String, String> been = new java.util.HashMap<>();
 
     // ------------------------------------------------------------------------------------------------ the roster
 

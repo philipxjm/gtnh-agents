@@ -41,10 +41,33 @@ final class Store {
     }
 
     private static final Map<String, Seen> SEEN = new LinkedHashMap<>();
+    /** Where the chests remembered stand (whatever the dimension): for a quick no to "is this one of them". */
+    private static final java.util.Set<Long> PLACES = new java.util.HashSet<>();
+
+    /** A block was set where a chest is remembered: taken away, or another put in its place. What was seen there is forgotten. */
+    static void changed(World w, int x, int y, int z) {
+        if (!PLACES.contains(Burrow.key(x, y, z))) return;
+        if (SEEN.remove(key(w, x, y, z)) != null) dirty = true;
+    }
     private static Spec chests;
 
+    /** What counts as a chest unless an order says otherwise: the game's own, and whatever a mod calls a chest and keeps things in. */
     static Spec chests() {
-        if (chests == null) chests = new Spec("minecraft:chest|minecraft:trapped_chest");
+        if (chests == null) {
+            StringBuilder sb = new StringBuilder("minecraft:chest|minecraft:trapped_chest");
+            for (Object o : net.minecraft.block.Block.blockRegistry.getKeys()) {
+                String name = String.valueOf(o);
+                net.minecraft.block.Block b = net.minecraft.block.Block.getBlockFromName(name);
+                if (b == null || name.startsWith("minecraft:") || !name.toLowerCase(java.util.Locale.ROOT).contains("chest")) continue;
+                try {
+                    if (b.hasTileEntity(0) && net.minecraft.item.Item.getItemFromBlock(b) != null) sb.append('|').append(name);
+                } catch (Throwable t) {
+                    // A block that cannot say: not a chest.
+                }
+            }
+            chests = new Spec(sb.toString());
+            AgentLog.info("chests: " + chests);
+        }
         return chests;
     }
 
@@ -93,6 +116,7 @@ final class Store {
         s.block = a.player.worldObj.getBlock(x, y, z);
         s.mark = mark(a.player.worldObj, x, y, z);
         SEEN.put(key(a.player.worldObj, x, y, z), s);
+        PLACES.add(Burrow.key(x, y, z));
         dirty = true;
     }
 
@@ -109,6 +133,7 @@ final class Store {
     /** What the agents remember of the chests, read back when the server starts. */
     static void load() {
         SEEN.clear();
+        PLACES.clear();
         dirty = false;
         java.io.File f = file();
         if (f == null || !f.isFile()) return;
@@ -128,7 +153,10 @@ final class Store {
                     ItemStack st = ItemStack.loadItemStackFromNBT(stacks.getCompoundTagAt(j));
                     if (st != null) s.stacks.add(st);
                 }
-                if (s.block != null) SEEN.put(c.getString("at"), s);
+                String[] at = c.getString("at").split(":");
+                if (s.block == null || at.length != 4) continue;
+                SEEN.put(c.getString("at"), s);
+                PLACES.add(Burrow.key(Integer.parseInt(at[1]), Integer.parseInt(at[2]), Integer.parseInt(at[3])));
             }
             AgentLog.info("store: " + SEEN.size() + " chests remembered");
         } catch (Throwable e) {
