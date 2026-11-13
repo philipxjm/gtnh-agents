@@ -1,0 +1,367 @@
+package com.philipxjm.agents;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.item.ItemStack;
+import net.minecraft.util.MovingObjectPosition;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+
+/**
+ * The planner's way in: JSON over HTTP on a local port. An order is answered when it is over (a walk when the agent
+ * has arrived or given up), so whoever plans can think in orders and outcomes. Every answer has "ok", and with it
+ * false an "error" that says in words what stood in the way.
+ */
+final class Control {
+
+    private static final Gson GSON = new GsonBuilder().serializeNulls()
+        .disableHtmlEscaping()
+        .create();
+
+    private final HttpServer server;
+
+    private interface Route {
+
+        Object run(JsonObject q) throws Exception;
+    }
+
+    Control(String host, int port) throws IOException {
+        server = HttpServer.create(new InetSocketAddress(host, port), 0);
+        server.setExecutor(Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "gtnhagents-control");
+            t.setDaemon(true);
+            return t;
+        }));
+
+        route("/agents", q -> now(() -> {
+            List<Object> out = new ArrayList<>();
+            for (Agent a : Agents.INSTANCE.all()) out.add(a.state());
+            Map<String, Object> m = Agent.yes();
+            m.put("agents", out);
+            return m;
+        }));
+        route("/spawn", q -> now(() -> {
+            double[] at = q.has("at") ? doubles(q, "at", 3) : null;
+            Agent a = Agents.INSTANCE.join(str(q, "name"), q.has("dimension") ? num(q, "dimension", 0).intValue() : null, at);
+            return a.state();
+        }));
+        route("/despawn", q -> now(() -> {
+            Agents.INSTANCE.leave(agent(q), "despawned");
+            return Agent.yes();
+        }));
+        route("/state", q -> now(() -> agent(q).state()));
+        route("/block", q -> now(() -> {
+            int[] at = ints(q, "at", 3);
+            return agent(q).block(at[0], at[1], at[2]);
+        }));
+        route("/entities", q -> now(() -> {
+            Map<String, Object> m = Agent.yes();
+            m.put("entities", agent(q).entities(Math.min(64D, num(q, "range", 16).doubleValue())));
+            return m;
+        }));
+        route("/stop", q -> now(() -> {
+            agent(q).fail("stopped");
+            return Agent.yes();
+        }));
+
+        // ---- orders that take time
+        route("/hold", q -> order(q, new Tasks.Hold(num(q, "forward", 0).floatValue(), num(q, "strafe", 0).floatValue(), flag(q, "jump"), flag(q, "sneak"), flag(q, "sprint"), ticks(q, "ticks", 20))));
+        route("/walk", q -> {
+            double[] to = doubles(q, "to", 2);
+            return order(q, new Tasks.Walk(to[0], to[1], num(q, "range", 0.3).doubleValue(), flag(q, "sprint"), ticks(q, "ticks", 600)));
+        });
+        route("/dig", q -> {
+            int[] at = ints(q, "at", 3);
+            return order(q, new Tasks.Dig(at[0], at[1], at[2], ticks(q, "ticks", 1200)));
+        });
+        route("/use", q -> {
+            if (!q.has("at")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
+            // A right click on a block: over at once.
+            int[] at = ints(q, "at", 3);
+            int side = q.has("side") ? num(q, "side", -1).intValue() : -1;
+            return now(() -> {
+                Agent a = living(q);
+                EntityPlayerMP p = a.player;
+                MovingObjectPosition hit = a.aim(at[0], at[1], at[2], side);
+                ItemStack held = p.inventory.getCurrentItem();
+                int before = p.openContainer.windowId;
+                Packets.place(a.handler, at[0], at[1], at[2], hit.sideHit, held, (float) (hit.hitVec.xCoord - at[0]), (float) (hit.hitVec.yCoord - at[1]), (float) (hit.hitVec.zCoord - at[2]));
+                Packets.swing(a.handler);
+                p = a.handler.playerEntity;
+                Map<String, Object> m = Agent.yes();
+                m.put("side", hit.sideHit);
+                m.put("opened", p.openContainer != p.inventoryContainer && p.openContainer.windowId != before);
+                m.put("window", a.window());
+                m.put("sleeping", p.isPlayerSleeping());
+                return m;
+            });
+        });
+
+        // ---- orders over at once
+        route("/look", q -> now(() -> {
+            Agent a = living(q);
+            if (q.has("at")) {
+                double[] at = doubles(q, "at", 3);
+                a.look(at[0], at[1], at[2]);
+            } else {
+                a.player.rotationYaw = num(q, "yaw", a.player.rotationYaw).floatValue();
+                a.player.rotationPitch = Math.max(-90F, Math.min(90F, num(q, "pitch", a.player.rotationPitch).floatValue()));
+                a.player.rotationYawHead = a.player.rotationYaw;
+            }
+            return Agent.yes();
+        }));
+        route("/select", q -> now(() -> {
+            Agent a = living(q);
+            int slot = num(q, "slot", 0).intValue();
+            if (slot < 0 || slot > 8) throw new IllegalArgumentException("the hotbar is slots 0 to 8");
+            Packets.held(a.handler, slot);
+            Map<String, Object> m = Agent.yes();
+            m.put("held", Agent.stack(a.player.inventory.getCurrentItem()));
+            return m;
+        }));
+        route("/click", q -> now(() -> {
+            Agent a = living(q);
+            int slot = num(q, "slot", -999).intValue();
+            if (slot != -999 && (slot < 0 || slot >= a.player.openContainer.inventorySlots.size())) throw new IllegalArgumentException("the window has slots 0 to " + (a.player.openContainer.inventorySlots.size() - 1) + " (-999: outside it)");
+            Packets.click(a.handler, slot, num(q, "button", 0).intValue(), num(q, "mode", 0).intValue(), a.nextAction());
+            Map<String, Object> m = Agent.yes();
+            m.put("cursor", Agent.stack(a.player.inventory.getItemStack()));
+            m.put("window", a.window());
+            return m;
+        }));
+        route("/close", q -> now(() -> {
+            Agent a = living(q);
+            if (a.player.openContainer != a.player.inventoryContainer) Packets.closeWindow(a.handler);
+            return Agent.yes();
+        }));
+        route("/attack", q -> now(() -> hitEntity(q, true)));
+        route("/interact", q -> now(() -> hitEntity(q, false)));
+        route("/drop", q -> now(() -> {
+            Agent a = living(q);
+            Packets.dig(a.handler, flag(q, "stack") ? Packets.DROP_STACK : Packets.DROP_ONE, 0, 0, 0, 0);
+            return Agent.yes();
+        }));
+        route("/wake", q -> now(() -> {
+            Agent a = living(q);
+            if (a.player.isPlayerSleeping()) Packets.entityAction(a.handler, Packets.LEAVE_BED);
+            return Agent.yes();
+        }));
+        route("/chat", q -> now(() -> {
+            Agent a = agent(q);
+            String text = str(q, "text");
+            if (text == null || text.isEmpty() || text.length() > 100) throw new IllegalArgumentException("text: 1 to 100 characters");
+            int before;
+            synchronized (a.conn.heard) {
+                before = a.conn.heardCount;
+            }
+            Packets.chat(a.handler, text);
+            Map<String, Object> m = Agent.yes();
+            synchronized (a.conn.heard) {
+                List<String> all = new ArrayList<>(a.conn.heard);
+                int fresh = Math.min(all.size(), a.conn.heardCount - before);
+                m.put("heard", all.subList(all.size() - fresh, all.size()));
+            }
+            return m;
+        }));
+        route("/respawn", q -> now(() -> {
+            Agent a = agent(q);
+            if (a.player.getHealth() > 0F) throw new IllegalStateException("not dead");
+            Packets.respawn(a.handler);
+            a.player = a.handler.playerEntity;
+            return a.state();
+        }));
+        server.start();
+    }
+
+    void stop() {
+        server.stop(0);
+    }
+
+    // ------------------------------------------------------------------------------------------------ plumbing
+
+    private static Map<String, Object> hitEntity(JsonObject q, boolean attack) {
+        Agent a = living(q);
+        Entity e = a.aimEntity(num(q, "entity", -1).intValue());
+        Packets.swing(a.handler);
+        Packets.useEntity(a.handler, e.getEntityId(), attack);
+        Map<String, Object> m = Agent.yes();
+        m.put("gone", e.isDead);
+        if (e instanceof net.minecraft.entity.EntityLivingBase) m.put("health", Agent.r(((net.minecraft.entity.EntityLivingBase) e).getHealth()));
+        m.put("window", a.window());
+        return m;
+    }
+
+    private static Agent agent(JsonObject q) {
+        return Agents.INSTANCE.get(str(q, "name"));
+    }
+
+    private static Agent living(JsonObject q) {
+        Agent a = agent(q);
+        if (!a.alive()) throw new IllegalStateException("dead (respawn first)");
+        return a;
+    }
+
+    /** On the server thread, at the end of a tick, and answered then. */
+    private static <T> T now(Callable<T> job) throws Exception {
+        return Agents.call(job, 30);
+    }
+
+    /** Start a task and wait till it is over: as long as the task may take, and a little. */
+    private static Object order(JsonObject q, Task task) throws Exception {
+        now(() -> living(q).start(task));
+        int ticks = ticks(q, "ticks", 1200);
+        try {
+            // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
+            return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            now(() -> {
+                Agent a = agent(q);
+                if (a.task == task) a.fail("gave up waiting");
+                return null;
+            });
+            return task.done.getNow(Agent.no("gave up waiting"));
+        }
+    }
+
+    private void route(String path, Route route) {
+        server.createContext(path, ex -> {
+            Object out;
+            int code = 200;
+            try {
+                out = route.run(request(ex));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                out = Agent.no(e.getMessage());
+            } catch (Throwable e) {
+                AgentLog.error("control " + path, e);
+                out = Agent.no(String.valueOf(e));
+                code = 500;
+            }
+            byte[] body = GSON.toJson(out)
+                .getBytes(StandardCharsets.UTF_8);
+            ex.getResponseHeaders()
+                .set("Content-Type", "application/json; charset=utf-8");
+            ex.sendResponseHeaders(code, body.length);
+            try (OutputStream os = ex.getResponseBody()) {
+                os.write(body);
+            }
+        });
+    }
+
+    /** What was asked: a POST's JSON body, a GET's query (values as strings). */
+    private static JsonObject request(HttpExchange ex) throws IOException {
+        JsonObject q = new JsonObject();
+        String query = ex.getRequestURI()
+            .getRawQuery();
+        if (query != null) for (String pair : query.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) continue;
+            String k = URLDecoder.decode(pair.substring(0, eq), "UTF-8"), v = URLDecoder.decode(pair.substring(eq + 1), "UTF-8");
+            // at=1,2,3 for a GET's coordinates
+            if (v.matches("-?[0-9.]+(,-?[0-9.]+)+")) {
+                com.google.gson.JsonArray arr = new com.google.gson.JsonArray();
+                for (String n : v.split(",")) arr.add(new com.google.gson.JsonPrimitive(Double.parseDouble(n)));
+                q.add(k, arr);
+            } else q.addProperty(k, v);
+        }
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try (InputStream in = ex.getRequestBody()) {
+            byte[] chunk = new byte[4096];
+            int n;
+            while ((n = in.read(chunk)) > 0) {
+                buf.write(chunk, 0, n);
+                if (buf.size() > 1 << 20) throw new IllegalArgumentException("the request is too large");
+            }
+        }
+        String body = new String(buf.toByteArray(), StandardCharsets.UTF_8).trim();
+        if (!body.isEmpty()) {
+            JsonElement el;
+            try {
+                el = new JsonParser().parse(body);
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("the body is not JSON: " + e.getMessage());
+            }
+            if (!el.isJsonObject()) throw new IllegalArgumentException("the body must be a JSON object");
+            for (Map.Entry<String, JsonElement> e : el.getAsJsonObject()
+                .entrySet()) q.add(e.getKey(), e.getValue());
+        }
+        return q;
+    }
+
+    private static String str(JsonObject q, String key) {
+        return q.has(key) && q.get(key)
+            .isJsonPrimitive()
+                ? q.get(key)
+                    .getAsString()
+                : null;
+    }
+
+    private static Number num(JsonObject q, String key, Number otherwise) {
+        if (!q.has(key) || q.get(key)
+            .isJsonNull()) return otherwise;
+        try {
+            return q.get(key)
+                .getAsDouble();
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(key + " must be a number");
+        }
+    }
+
+    private static boolean flag(JsonObject q, String key) {
+        if (!q.has(key) || !q.get(key)
+            .isJsonPrimitive()) return false;
+        String v = q.get(key)
+            .getAsString();
+        return v.equals("true") || v.equals("1");
+    }
+
+    private static int ticks(JsonObject q, String key, int otherwise) {
+        int t = num(q, key, otherwise).intValue();
+        if (t < 0 || t > 12000) throw new IllegalArgumentException(key + " must be 0 to 12000 ticks");
+        return t;
+    }
+
+    private static double[] doubles(JsonObject q, String key, int n) {
+        if (!q.has(key) || !q.get(key)
+            .isJsonArray()
+            || q.getAsJsonArray(key)
+                .size() != n) throw new IllegalArgumentException(key + " must be " + n + " numbers");
+        double[] out = new double[n];
+        try {
+            for (int i = 0; i < n; i++) out[i] = q.getAsJsonArray(key)
+                .get(i)
+                .getAsDouble();
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException(key + " must be " + n + " numbers");
+        }
+        return out;
+    }
+
+    private static int[] ints(JsonObject q, String key, int n) {
+        double[] d = doubles(q, key, n);
+        int[] out = new int[n];
+        for (int i = 0; i < n; i++) out[i] = (int) Math.floor(d[i]);
+        return out;
+    }
+
+}

@@ -1,0 +1,387 @@
+package com.philipxjm.agents;
+
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.block.Block;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.EntityList;
+import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.Container;
+import net.minecraft.inventory.Slot;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.NetHandlerPlayServer;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
+import net.minecraft.world.World;
+
+import cpw.mods.fml.relauncher.ReflectionHelper;
+
+/**
+ * One agent: a player entity, and the part of a client the server cannot do without. Each tick it turns what is held
+ * down (forward, jump, sneak) into movement by the game's own physics, as a client does for its player, and sees to
+ * what that movement costs (hunger, a fall's damage, the chunks loaded round it). What it does to the world goes
+ * through {@link Packets}; before that, the checks a client makes and a server only half repeats are made here: a
+ * block must be within arm's reach of the eye and in plain sight of it.
+ */
+final class Agent {
+
+    /** The server heeds no block click from a player it has moved and not heard back from; an agent has heard. */
+    private static final Field HAS_MOVED = ReflectionHelper.findField(NetHandlerPlayServer.class, "hasMoved", "field_147380_r");
+
+    final String name;
+    final AgentConnection conn;
+    final NetHandlerPlayServer handler;
+    /** The body. Not final: a death's respawn is a new entity. */
+    EntityPlayerMP player;
+
+    float forward, strafe;
+    boolean jump, sneak, sprint;
+    Task task;
+    /** Ticks till the next block may be hit: a client rests five after each block it breaks. */
+    int hitDelay;
+    int deaths;
+    private short action;
+    private boolean wasAlive = true;
+
+    Agent(String name, AgentConnection conn, NetHandlerPlayServer handler) {
+        this.name = name;
+        this.conn = conn;
+        this.handler = handler;
+        this.player = handler.playerEntity;
+    }
+
+    // ---------------------------------------------------------------------------------------------- the tick
+
+    void tick() throws Exception {
+        player = handler.playerEntity;
+        if (hitDelay > 0) hitDelay--;
+        boolean alive = alive();
+        if (wasAlive && !alive) {
+            deaths++;
+            AgentLog.info(name + " died at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ));
+            fail("died");
+        }
+        wasAlive = alive;
+        if (task != null) {
+            Task t = task;
+            Map<String, Object> result;
+            try {
+                result = t.tick(this);
+                t.age++;
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                result = no(e.getMessage());
+            }
+            if (result != null && task == t) {
+                task = null;
+                t.stop(this);
+                t.done.complete(result);
+            }
+        }
+        body();
+        // The handler's own tick: its counters against spam run down, and an idle player is kicked if the server says so.
+        handler.onNetworkTick();
+    }
+
+    /** One tick of the body: a client's movement code, with the server's entity as the one it moves. */
+    private void body() throws Exception {
+        EntityPlayerMP p = player;
+        if (p.isDead) return; // out of the world till it respawns
+        HAS_MOVED.setBoolean(handler, true);
+        p.stepHeight = 0.5F;
+        if (!alive()) {
+            forward = strafe = 0F;
+            jump = sneak = sprint = false;
+        }
+        if (sneak != p.isSneaking()) Packets.entityAction(handler, sneak ? Packets.SNEAK : Packets.UNSNEAK);
+        boolean run = sprint && !sneak
+            && forward >= 0.8F
+            && p.getFoodStats()
+                .getFoodLevel() > 6
+            && !p.isUsingItem()
+            && !p.isCollidedHorizontally;
+        if (run != p.isSprinting()) Packets.entityAction(handler, run ? Packets.SPRINT : Packets.UNSPRINT);
+        float f = forward, s = strafe;
+        if (sneak) {
+            f *= 0.3F;
+            s *= 0.3F;
+        }
+        if (p.isUsingItem()) {
+            f *= 0.2F;
+            s *= 0.2F;
+        }
+        p.moveForward = f;
+        p.moveStrafing = s;
+        p.setJumping(jump);
+        double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
+        // The living update: gravity, the move itself (and the hunger it costs), breath, food, the item in use, sleep,
+        // the items walked over.
+        p.onUpdateEntity();
+        p = handler.playerEntity;
+        // A fall's damage: the server takes a client's word for how far it fell, and so counts it here.
+        p.handleFalling(p.posY - y0, p.onGround);
+        if (p.posX != x0 || p.posZ != z0) MinecraftServer.getServer()
+            .getConfigurationManager()
+            .updatePlayerPertinentChunks(p);
+    }
+
+    boolean alive() {
+        return player.getHealth() > 0F && !player.isDead;
+    }
+
+    Task start(Task t) {
+        if (!alive()) throw new IllegalStateException("dead (respawn first)");
+        if (task != null) throw new IllegalStateException("busy: " + task.what + " (stop it first)");
+        task = t;
+        return t;
+    }
+
+    /** End what the agent is at, unfinished. */
+    void fail(String why) {
+        Task t = task;
+        if (t == null) return;
+        task = null;
+        try {
+            t.stop(this);
+        } catch (Throwable e) {
+            AgentLog.error(name + " stopping " + t.what, e);
+        }
+        t.done.complete(no(why));
+    }
+
+    short nextAction() {
+        return ++action < 0 ? (action = 1) : action;
+    }
+
+    // ---------------------------------------------------------------------------------------------- eye and arm
+
+    double reach() {
+        return player.theItemInWorldManager.isCreative() ? 5.0D : 4.5D;
+    }
+
+    Vec3 eye() {
+        return Vec3.createVectorHelper(player.posX, player.posY + player.getEyeHeight(), player.posZ);
+    }
+
+    void look(double x, double y, double z) {
+        EntityPlayerMP p = player;
+        double dx = x - p.posX, dy = y - (p.posY + p.getEyeHeight()), dz = z - p.posZ;
+        double h = Math.sqrt(dx * dx + dz * dz);
+        if (h > 1e-6 || Math.abs(dy) > 1e-6) {
+            if (h > 1e-6) p.rotationYaw = (float) (Math.atan2(-dx, dz) * 180D / Math.PI);
+            p.rotationPitch = (float) (-Math.atan2(dy, h) * 180D / Math.PI);
+            p.rotationYawHead = p.rotationYaw;
+        }
+    }
+
+    /**
+     * Find a line from the eye to the block (to one side of it, if a side is asked for; -1 for any) that nothing stands
+     * in and that is no longer than the arm, turn to it, and say where it lands. No such line: an error saying why.
+     */
+    MovingObjectPosition aim(int x, int y, int z, int wantSide) {
+        World w = player.worldObj;
+        Block b = w.getBlock(x, y, z);
+        if (b.isAir(w, x, y, z)) throw new IllegalArgumentException("nothing at " + x + " " + y + " " + z);
+        b.setBlockBoundsBasedOnState(w, x, y, z);
+        double x0 = x + b.getBlockBoundsMinX(), x1 = x + b.getBlockBoundsMaxX();
+        double y0 = y + b.getBlockBoundsMinY(), y1 = y + b.getBlockBoundsMaxY();
+        double z0 = z + b.getBlockBoundsMinZ(), z1 = z + b.getBlockBoundsMaxZ();
+        double reach = reach();
+        Vec3 eye = eye();
+        String blocked = null;
+        boolean near = false;
+        final double[] at = { 0.5D, 0.15D, 0.85D };
+        for (double fy : at) for (double fx : at) for (double fz : at) {
+            double tx = x0 + (x1 - x0) * fx, ty = y0 + (y1 - y0) * fy, tz = z0 + (z1 - z0) * fz;
+            double dx = tx - eye.xCoord, dy = ty - eye.yCoord, dz = tz - eye.zCoord;
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (d < 1e-6) continue;
+            double k = (reach + 0.5D) / d;
+            MovingObjectPosition hit = w.func_147447_a(
+                eye(),
+                Vec3.createVectorHelper(eye.xCoord + dx * k, eye.yCoord + dy * k, eye.zCoord + dz * k),
+                false,
+                false,
+                false);
+            if (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK) continue;
+            if (hit.blockX != x || hit.blockY != y || hit.blockZ != z) {
+                if (blocked == null) blocked = blockName(w.getBlock(hit.blockX, hit.blockY, hit.blockZ)) + " at " + hit.blockX + " " + hit.blockY + " " + hit.blockZ;
+                continue;
+            }
+            if (eye.distanceTo(hit.hitVec) > reach) continue;
+            near = true;
+            if (wantSide >= 0 && hit.sideHit != wantSide) continue;
+            look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+            return hit;
+        }
+        if (near) throw new IllegalArgumentException("side " + wantSide + " of the block at " + x + " " + y + " " + z + " is not in sight");
+        if (blocked != null) throw new IllegalArgumentException("the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + " is in the way");
+        throw new IllegalArgumentException("the block at " + x + " " + y + " " + z + " is out of reach (" + r(reach) + " from the eye)");
+    }
+
+    /** An entity within the arm's reach and in sight, turned to; an error if it is not. */
+    Entity aimEntity(int id) {
+        Entity e = player.worldObj.getEntityByID(id);
+        if (e == null || e.isDead || e == player) throw new IllegalArgumentException("no entity " + id);
+        Vec3 eye = eye();
+        double cx = Math.max(e.boundingBox.minX, Math.min(eye.xCoord, e.boundingBox.maxX));
+        double cy = Math.max(e.boundingBox.minY, Math.min(eye.yCoord, e.boundingBox.maxY));
+        double cz = Math.max(e.boundingBox.minZ, Math.min(eye.zCoord, e.boundingBox.maxZ));
+        double d = eye.distanceTo(Vec3.createVectorHelper(cx, cy, cz));
+        double reach = player.theItemInWorldManager.isCreative() ? 5.0D : 3.0D;
+        if (d > reach) throw new IllegalArgumentException("entity " + id + " is out of reach (" + r(d) + " away, " + r(reach) + " the arm)");
+        if (!player.canEntityBeSeen(e)) throw new IllegalArgumentException("entity " + id + " is not in sight");
+        look(e.posX, e.boundingBox.minY + e.height * 0.5D, e.posZ);
+        return e;
+    }
+
+    // ---------------------------------------------------------------------------------------------- what it knows
+
+    Map<String, Object> state() {
+        EntityPlayerMP p = player;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", true);
+        m.put("name", name);
+        m.put("dimension", p.dimension);
+        m.put("pos", new double[] { r(p.posX), r(p.posY), r(p.posZ) });
+        m.put("yaw", r(p.rotationYaw));
+        m.put("pitch", r(p.rotationPitch));
+        m.put("health", r(p.getHealth()));
+        m.put("food", p.getFoodStats().getFoodLevel());
+        m.put("saturation", r(p.getFoodStats().getSaturationLevel()));
+        m.put("air", p.getAir());
+        m.put("level", p.experienceLevel);
+        m.put("onGround", p.onGround);
+        m.put("inWater", p.isInWater());
+        m.put("sleeping", p.isPlayerSleeping());
+        m.put("alive", alive());
+        m.put("deaths", deaths);
+        m.put("gameMode", p.theItemInWorldManager.getGameType().getName());
+        m.put("task", task == null ? null : task.what);
+        m.put("usingItem", p.isUsingItem());
+        m.put("held", p.inventory.currentItem);
+        m.put("cursor", stack(p.inventory.getItemStack()));
+        List<Object> inv = new ArrayList<>();
+        for (int i = 0; i < p.inventory.mainInventory.length; i++) slot(inv, i, p.inventory.mainInventory[i]);
+        for (int i = 0; i < p.inventory.armorInventory.length; i++) slot(inv, 100 + i, p.inventory.armorInventory[i]);
+        m.put("inventory", inv);
+        m.put("window", window());
+        synchronized (conn.heard) {
+            m.put("heardCount", conn.heardCount);
+            m.put("heard", new ArrayList<>(conn.heard));
+        }
+        return m;
+    }
+
+    /** The open window (the agent's own inventory when no other is): its slots by the numbers clicks go by. */
+    Map<String, Object> window() {
+        EntityPlayerMP p = player;
+        Container c = p.openContainer;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.windowId);
+        m.put("own", c == p.inventoryContainer);
+        m.put("type", c.getClass().getName());
+        m.put("size", c.inventorySlots.size());
+        List<Object> slots = new ArrayList<>();
+        for (int i = 0; i < c.inventorySlots.size(); i++) {
+            Slot s = (Slot) c.inventorySlots.get(i);
+            ItemStack st = s.getStack();
+            if (st == null) continue;
+            Map<String, Object> e = stack(st);
+            e.put("slot", i);
+            if (s.inventory == p.inventory) e.put("mine", s.getSlotIndex());
+            slots.add(e);
+        }
+        m.put("slots", slots);
+        return m;
+    }
+
+    private static void slot(List<Object> out, int slot, ItemStack st) {
+        if (st == null) return;
+        Map<String, Object> e = stack(st);
+        e.put("slot", slot);
+        out.add(e);
+    }
+
+    static Map<String, Object> stack(ItemStack st) {
+        if (st == null) return null;
+        Map<String, Object> e = new LinkedHashMap<>();
+        Item item = st.getItem();
+        e.put("id", item == null ? null : Item.itemRegistry.getNameForObject(item));
+        e.put("meta", st.getItemDamage());
+        e.put("count", st.stackSize);
+        try {
+            e.put("label", st.getDisplayName());
+        } catch (Throwable t) {
+            // A name is a nicety, and some items' names need a client.
+        }
+        if (st.hasTagCompound()) e.put("nbt", true);
+        return e;
+    }
+
+    static String blockName(Block b) {
+        return String.valueOf(Block.blockRegistry.getNameForObject(b));
+    }
+
+    Map<String, Object> block(int x, int y, int z) {
+        World w = player.worldObj;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", true);
+        if (!w.blockExists(x, y, z)) {
+            m.put("loaded", false);
+            return m;
+        }
+        Block b = w.getBlock(x, y, z);
+        m.put("id", blockName(b));
+        m.put("meta", w.getBlockMetadata(x, y, z));
+        m.put("air", b.isAir(w, x, y, z));
+        m.put("hardness", r(b.getBlockHardness(w, x, y, z)));
+        TileEntity te = w.getTileEntity(x, y, z);
+        if (te != null) m.put("tile", te.getClass().getName());
+        return m;
+    }
+
+    List<Object> entities(double range) {
+        EntityPlayerMP p = player;
+        List<Object> out = new ArrayList<>();
+        for (Object o : p.worldObj.getEntitiesWithinAABBExcludingEntity(p, p.boundingBox.expand(range, range, range))) {
+            Entity e = (Entity) o;
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", e.getEntityId());
+            String type = EntityList.getEntityString(e);
+            m.put("type", type != null ? type : e.getClass().getSimpleName());
+            m.put("name", e.getCommandSenderName());
+            m.put("pos", new double[] { r(e.posX), r(e.posY), r(e.posZ) });
+            m.put("distance", r(p.getDistanceToEntity(e)));
+            if (e instanceof EntityLivingBase) m.put("health", r(((EntityLivingBase) e).getHealth()));
+            if (e instanceof EntityItem) m.put("item", stack(((EntityItem) e).getEntityItem()));
+            out.add(m);
+        }
+        return out;
+    }
+
+    static Map<String, Object> no(String why) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", false);
+        m.put("error", why);
+        return m;
+    }
+
+    static Map<String, Object> yes() {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ok", true);
+        return m;
+    }
+
+    static double r(double v) {
+        return Double.isNaN(v) || Double.isInfinite(v) ? 0D : Math.round(v * 1000D) / 1000D;
+    }
+}

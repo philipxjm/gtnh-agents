@@ -1,0 +1,151 @@
+package com.philipxjm.agents;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+
+import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.NetHandlerPlayServer;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.management.ItemInWorldManager;
+import net.minecraft.server.management.ServerConfigurationManager;
+import net.minecraft.util.ChatComponentText;
+import net.minecraft.world.WorldServer;
+
+import com.mojang.authlib.GameProfile;
+
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
+import cpw.mods.fml.common.gameevent.PlayerEvent;
+import cpw.mods.fml.common.gameevent.TickEvent;
+
+/**
+ * The agents in the world, and the one place they are run from: at the end of each server tick (where the server
+ * hears its clients), what the planner asked for is done first and then every agent lives one tick.
+ */
+public final class Agents {
+
+    public static final Agents INSTANCE = new Agents();
+
+    private final Map<String, Agent> agents = new LinkedHashMap<>();
+    private final Queue<FutureTask<?>> jobs = new ConcurrentLinkedQueue<>();
+    private volatile boolean running;
+
+    private Agents() {}
+
+    void serverStarted() {
+        running = true;
+    }
+
+    void serverStopping() {
+        running = false;
+        for (Agent a : new ArrayList<>(agents.values())) leave(a, "server stopping");
+        FutureTask<?> t;
+        while ((t = jobs.poll()) != null) t.cancel(false);
+    }
+
+    /** Run a job on the server thread (at the end of a tick) and wait for what it returns. */
+    static <T> T call(Callable<T> job, int seconds) throws Exception {
+        if (!INSTANCE.running) throw new IllegalStateException("the server is not running");
+        FutureTask<T> task = new FutureTask<>(job);
+        INSTANCE.jobs.add(task);
+        try {
+            return task.get(seconds, TimeUnit.SECONDS);
+        } catch (java.util.concurrent.ExecutionException e) {
+            throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+        }
+    }
+
+    @SubscribeEvent
+    public void onTick(TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !running) return;
+        FutureTask<?> t;
+        while ((t = jobs.poll()) != null) t.run();
+        for (Agent a : new ArrayList<>(agents.values())) {
+            try {
+                if (!a.conn.isChannelOpen()) {
+                    // Kicked (by a command, by a mod): gone as a client would be.
+                    AgentLog.info(a.name + " kicked: " + a.conn.closedBecause().getUnformattedText());
+                    agents.remove(key(a.name));
+                    a.fail("kicked: " + a.conn.closedBecause().getUnformattedText());
+                    a.handler.onDisconnect(a.conn.closedBecause());
+                    continue;
+                }
+                a.tick();
+            } catch (Throwable e) {
+                AgentLog.error(a.name + " tick", e);
+                a.fail("error: " + e);
+            }
+        }
+    }
+
+    /** An account by an agent's name has logged in: the name is the account's, and the agent leaves. */
+    @SubscribeEvent
+    public void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
+        Agent a = agents.get(key(event.player.getCommandSenderName()));
+        if (a != null && a.player != event.player && a.handler.playerEntity != event.player) leave(a, "an account took the name");
+    }
+
+    private static String key(String name) {
+        return name.toLowerCase(java.util.Locale.ROOT);
+    }
+
+    Agent get(String name) {
+        Agent a = name == null ? null : agents.get(key(name));
+        if (a == null) throw new IllegalArgumentException("no agent named " + name);
+        return a;
+    }
+
+    List<Agent> all() {
+        return new ArrayList<>(agents.values());
+    }
+
+    /** An agent joins: as a player logging in does, short of the handshake nobody is there for. */
+    Agent join(String name, Integer dim, double[] at) {
+        if (name == null || !name.matches("[A-Za-z0-9_]{3,16}")) throw new IllegalArgumentException("a name is 3 to 16 of A-Z a-z 0-9 _");
+        if (agents.containsKey(key(name))) throw new IllegalArgumentException(name + " is here already");
+        if (agents.size() >= AgentsMod.maxAgents) throw new IllegalArgumentException("no more than " + AgentsMod.maxAgents + " agents (config)");
+        MinecraftServer server = MinecraftServer.getServer();
+        ServerConfigurationManager players = server.getConfigurationManager();
+        if (players.func_152612_a(name) != null) throw new IllegalArgumentException("a player named " + name + " is online");
+
+        // Its own id, not the one an account by that name would have: an agent's things are its own.
+        UUID id = UUID.nameUUIDFromBytes(("Agent:" + name).getBytes(StandardCharsets.UTF_8));
+        GameProfile profile = new GameProfile(id, name);
+        WorldServer world = server.worldServerForDimension(0);
+        EntityPlayerMP player = new EntityPlayerMP(server, world, profile, new ItemInWorldManager(world));
+        AgentConnection conn = new AgentConnection();
+        NetHandlerPlayServer handler = new NetHandlerPlayServer(server, conn, player);
+        // Reads its saved data (where it was, what it carried) or starts it at the world's spawn, puts it in the world
+        // and the player list, and tells the mods a player has logged in.
+        players.initializeConnectionToPlayer(conn, player, handler);
+        player = handler.playerEntity;
+
+        Agent a = new Agent(name, conn, handler);
+        agents.put(key(name), a);
+        if (dim != null && dim != player.dimension) {
+            players.transferPlayerToDimension(player, dim);
+        }
+        if (at != null) handler.setPlayerLocation(at[0], at[1], at[2], player.rotationYaw, player.rotationPitch);
+        AgentLog.info(name + " joined (" + id + ") in dimension " + player.dimension + " at " + Agent.r(player.posX) + " " + Agent.r(player.posY) + " " + Agent.r(player.posZ));
+        return a;
+    }
+
+    void leave(Agent a, String why) {
+        if (agents.remove(key(a.name)) == null) return;
+        a.fail("left: " + why);
+        AgentLog.info(a.name + " left: " + why);
+        try {
+            a.handler.onDisconnect(new ChatComponentText(why));
+        } catch (Throwable e) {
+            AgentLog.error(a.name + " leaving", e);
+        }
+    }
+}

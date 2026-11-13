@@ -1,0 +1,8 @@
+[{
+  "modid": "gtnhagents",
+  "name": "GTNH Agents",
+  "description": "Players without an account or a client: the server runs their body by the rules a client is held to, and a planner outside the game tells them what to do. Server side only.",
+  "version": "${modVersion}",
+  "mcversion": "${minecraftVersion}",
+  "authorList": ["Philip Xu"]
+}]
