@@ -33,6 +33,8 @@ final class Machines {
         FluidStack[] fin, fout;
         int[] chances;
         int ticks, eut;
+        /** What else a planner should know of it (a smeltery's heat, where a casting's metal comes from). */
+        String note;
 
         Map<String, Object> json() {
             Map<String, Object> m = new LinkedHashMap<>();
@@ -49,6 +51,7 @@ final class Machines {
             m.put("takes", t);
             m.put("ticks", ticks);
             m.put("eut", eut);
+            if (note != null) m.put("note", note);
             return m;
         }
     }
@@ -105,9 +108,144 @@ final class Machines {
             failed = "GregTech's recipes could not be read here (" + t + ")";
             AgentLog.info(failed);
         }
+        try {
+            int n = list.size();
+            tinkers(list);
+            for (Entry e : list.subList(n, list.size())) {
+                for (ItemStack st : e.out) if (st != null && st.getItem() != null) out.computeIfAbsent(st.getItem(), k -> new ArrayList<>())
+                    .add(e);
+                for (ItemStack st : e.in) if (st != null && st.getItem() != null) in.computeIfAbsent(st.getItem(), k -> new ArrayList<>())
+                    .add(e);
+            }
+            AgentLog.info("smeltery recipes: " + (list.size() - n) + " read (melting, casting)");
+        } catch (ClassNotFoundException none) {
+            // No Tinkers' Construct here.
+        } catch (Throwable t) {
+            AgentLog.info("Tinkers' Construct's smeltery recipes could not be read here (" + t + ")");
+        }
         byOut = out;
         byIn = in;
         all = list;
+    }
+
+    /**
+     * Tinkers' Construct's smeltery, which keeps its recipes to itself: what melts to which metal and at what heat
+     * ("smeltery"), and what a casting table or basin makes of a metal poured over a cast ("casting table", "casting
+     * basin"), each with where its metal comes from (melted of what, or mixed of which metals).
+     */
+    private static void tinkers(List<Entry> list) throws Exception {
+        Class<?> sm = Class.forName("tconstruct.library.crafting.Smeltery"), reg = Class.forName("tconstruct.library.TConstructRegistry");
+        Class<?> wrap = Class.forName("mantle.utils.ItemMetaWrapper");
+        Field wi = field(wrap, "item"), wm = field(wrap, "meta");
+        Map<?, ?> melts = (Map<?, ?>) sm.getMethod("getSmeltingList")
+            .invoke(null), heats = (Map<?, ?>) sm.getMethod("getTemperatureList")
+                .invoke(null);
+        // The hottest fuel: what melts above it cannot be melted here at all.
+        String fuels = "";
+        try {
+            Field ff = sm.getDeclaredField("smelteryFuels");
+            ff.setAccessible(true);
+            StringBuilder b = new StringBuilder();
+            for (Map.Entry<?, ?> e : ((Map<?, ?>) ff.get(sm.getField("instance")
+                .get(null))).entrySet()) {
+                Integer[] v = (Integer[]) e.getValue();
+                b.append(b.length() == 0 ? "" : ", ")
+                    .append(((net.minecraftforge.fluids.Fluid) e.getKey()).getName())
+                    .append(' ')
+                    .append(v[0])
+                    .append("°");
+            }
+            fuels = b.toString();
+        } catch (Throwable ignored) {}
+        // A metal's plainest source: an ingot if one melts to it, else whatever gives the least.
+        Map<String, String> source = new HashMap<>();
+        Map<String, Integer> rank = new HashMap<>();
+        for (Map.Entry<?, ?> e : melts.entrySet()) {
+            Item item = (Item) wi.get(e.getKey());
+            FluidStack f = (FluidStack) e.getValue();
+            if (item == null || f == null || f.getFluid() == null) continue;
+            ItemStack st = new ItemStack(item, 1, ((Number) wm.get(e.getKey())).intValue());
+            Object heat = heats.get(e.getKey());
+            Entry n = new Entry();
+            n.machine = "smeltery";
+            n.in = new ItemStack[] { st };
+            n.out = new ItemStack[0];
+            n.fin = new FluidStack[0];
+            n.fout = new FluidStack[] { f };
+            n.note = "melts at " + heat + "° in a Tinkers' smeltery" + (fuels.isEmpty() ? "" : " (its fuels: " + fuels + ")");
+            list.add(n);
+            String label = Spec.label(st);
+            int r = (label.endsWith("Ingot") ? 0 : 1000000) + Math.abs(f.amount - 144);
+            String name = f.getFluid()
+                .getName();
+            if (!rank.containsKey(name) || r < rank.get(name)) {
+                rank.put(name, r);
+                source.put(name, "1 " + Recipes.name(st) + " melts to " + f.amount + " mB at " + heat + "°");
+            }
+        }
+        Map<String, String> mixed = new HashMap<>();
+        for (Object a : (List<?>) sm.getMethod("getAlloyList")
+            .invoke(null)) {
+            FluidStack result = (FluidStack) a.getClass()
+                .getField("result")
+                .get(a);
+            List<?> mixers = (List<?>) a.getClass()
+                .getField("mixers")
+                .get(a);
+            if (result == null || result.getFluid() == null) continue;
+            StringBuilder b = new StringBuilder();
+            for (Object o : mixers) {
+                FluidStack f = (FluidStack) o;
+                if (f == null || f.getFluid() == null) continue;
+                b.append(b.length() == 0 ? "" : " + ")
+                    .append(f.amount)
+                    .append(" mB ")
+                    .append(f.getFluid()
+                        .getName());
+            }
+            mixed.put(result.getFluid()
+                .getName(), result.amount + " mB mixes itself in the smeltery of " + b);
+        }
+        for (String[] kind : new String[][] { { "getTableCasting", "casting table" }, { "getBasinCasting", "casting basin" } }) {
+            Object casting = reg.getMethod(kind[0])
+                .invoke(null);
+            for (Object r : (List<?>) casting.getClass()
+                .getMethod("getCastingRecipes")
+                .invoke(casting)) {
+                ItemStack made = (ItemStack) r.getClass()
+                    .getField("output")
+                    .get(r), cast = (ItemStack) r.getClass()
+                        .getField("cast")
+                        .get(r);
+                FluidStack metal = (FluidStack) r.getClass()
+                    .getField("castingMetal")
+                    .get(r);
+                if (made == null || made.getItem() == null || metal == null || metal.getFluid() == null) continue;
+                Entry n = new Entry();
+                n.machine = kind[1];
+                if (cast != null && cast.getItem() != null) {
+                    ItemStack c = cast.copy();
+                    c.stackSize = r.getClass()
+                        .getField("consumeCast")
+                        .getBoolean(r) ? 1 : 0;
+                    n.in = new ItemStack[] { c };
+                } else n.in = new ItemStack[0];
+                n.out = new ItemStack[] { made.copy() };
+                n.fin = new FluidStack[] { metal };
+                n.fout = new FluidStack[0];
+                n.ticks = r.getClass()
+                    .getField("coolTime")
+                    .getInt(r);
+                String name = metal.getFluid()
+                    .getName(), from = source.get(name), mix = mixed.get(name);
+                n.note = "the metal is poured from a smeltery's drain by a faucet onto the " + kind[1]
+                    + (cast != null ? " with the cast lying on it" : " (empty)")
+                    + (from != null ? "; " + from : "")
+                    + (mix != null ? "; " + mix : "")
+                    + (from == null && mix == null ? "; nothing is known to melt to it" : "");
+                list.add(n);
+            }
+        }
     }
 
     private static ItemStack[] nonNull(ItemStack[] a) {
