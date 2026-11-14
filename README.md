@@ -254,3 +254,31 @@ On `~/fun/gtnh-minetest` (a generated world), 2026-11-12:
 What the run taught went into the mod as it went: sources only for a bucket, a solver that does not make a thing of
 itself and reuses a bucket given back, scaffolds for what cannot be reached from the ground, casings never broken to
 get by, furnaces shared between agents without one taking another's work.
+
+## The LV run
+
+From bare hands to the electric age, 2026-11-13: ten agents (Ada to Jon) on `~/fun/gtnh-minetest`, Claude Code
+planning over the control port. The goal was the quest book's: a Basic Steam Turbine crafted ("Steam-a-licious!",
+which opens "Welcome to Tier 1, LV"), then stood against a boiler with EU in it.
+
+- The turbine was crafted 3 h 59 min 45 s after the first agent spawned, and stood full of EU (3072) at 4 h 01 min.
+  The clock includes four restarts of the server for fixes to the mod (about 14 min) and the planner's thinking.
+- Survival, Peaceful, `keepInventory` on, hunger real. Nothing given. Three deaths (one drowned at underwater
+  clay, one fell and one burned in the Nether), nothing lost by them.
+- The world was the old Mineflayer speedrun's start world, and the planner used what that project knew of it
+  (where the village's Tinkers tables and smeltery stand, where veins lie), and the harness surveyed lava, rubber
+  trees and ores before the start. During the run the harness only read machine states. So this is a set-seed
+  run with a map, not a blind one.
+- By the clock: flint picks 14 min, an iron hammer 22, a boiler under steam 39, the alloy smelter 43, the
+  compressor 59, a Tinkers' smeltery 100, the Bricked Blast Furnace 106, the first steel 113, a Nether portal lit
+  144 (obsidian cast in place, flint and steel of the first five ingots), sulfur home 155, a second blast furnace
+  on the first one's wall 162, the Mold (Ball) 170, the Electronic Circuit 186, and then 54 minutes of nothing but
+  waiting for steel: the turbine wants 33 ingots at six minutes each.
+- What cost time that need not have: the second blast furnace should have been lit with the first (about 25 min),
+  all three boilers ran dry unseen (10 min), a deploy script started the server over the old one (5 min).
+
+What the run taught went into the mod as it went: a reflex that swims or digs to air; a drop out of a doorway;
+berry bushes and magma kept off; a solver that says what is really missing and takes two sorts of plank; plants
+swept out of a cell built in; double chests counted once; furnaces' long tails spread; sight past another agent's
+body; the Tinkers' smeltery in `recipes`; and, rehearsed by a second session on the flat server meanwhile, the
+Nether (`cast`, `portal`, `through`). The planner's notes on the age are in `brain/PLAYBOOK.md`.
