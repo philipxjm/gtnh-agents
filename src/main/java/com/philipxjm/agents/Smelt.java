@@ -87,6 +87,9 @@ final class Smelt extends Skill {
     }
 
     /** The first stack carried that the words name and a furnace makes something of. */
+    /** The furnaces a long tail has been taken out of once. */
+    private final java.util.Set<Long> spread = new java.util.HashSet<>();
+
     /** So many still to smelt in one furnace is a long wait, where another furnace stands empty. */
     private static final int TAIL = 12;
 
@@ -190,9 +193,11 @@ final class Smelt extends Skill {
                 if (take && in(2) != null) take(null, Tend.ALL, 2);
                 // A long tail in one furnace while others stand empty (they were another's when this was loaded):
                 // part of it comes out again, for the empty ones, this round or the next.
-                if (stay && what != null && burnable() && ours.contains(Burrow.key(f[0], f[1], f[2])) && in(0) != null && what.matches(in(0)) && in(0).stackSize >= TAIL) {
+                if (stay && what != null && burnable() && ours.contains(Burrow.key(f[0], f[1], f[2])) && in(0) != null && what.matches(in(0)) && in(0).stackSize >= TAIL && !spread.contains(Burrow.key(f[0], f[1], f[2]))) {
                     int empty = empties(order, t);
                     if (empty > 0) {
+                        // (Once a furnace: what will not spread, for want of fire, is not taken out again and again.)
+                        spread.add(Burrow.key(f[0], f[1], f[2]));
                         int back = in(0).stackSize - in(0).stackSize / (empty + 1);
                         loaded -= take(null, back, 0);
                     }
@@ -259,7 +264,7 @@ final class Smelt extends Skill {
                     if (at) burning++;
                     if (at && mine) cooking++;
                     if (mine && out != null && !at) again = true;
-                    if (mine && what != null && in != null && in.stackSize >= TAIL && burnable() && empties(all, t) > 0) again = true;
+                    if (mine && what != null && in != null && in.stackSize >= TAIL && burnable() && !spread.contains(Burrow.key(f[0], f[1], f[2])) && empties(all, t) > 0) again = true;
                     if (more && (in == null || free(t, feed()) && in.stackSize < 64)) again = true;
                 }
                 if (again) break;
