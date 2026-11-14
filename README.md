@@ -196,7 +196,8 @@ through it as players do.
   lights it. Flint and steel lights about one time in three in this pack: it is struck till the portal stands.
 - **`/cast`** is the one block: lava poured into the cell from the cell beside it at its height, water poured at
   the agent's own feet (the lava is obsidian that moment), the water taken up again before it has run anywhere.
-  Lava begins to run a second and a half after it is poured; the water is down within a quarter of one.
+  Lava begins to run a second and a half after it is poured; the water is down within a quarter of one. Where the
+  cell to stand in is up in the air, a pillar is raised to it of the dirt or cobblestone carried (and left).
 - **`/through`** is the only order that walks into a portal: every way found keeps out of them (a body that stands
   four seconds in one is in the other world, and one this pack shields after a death or a crossing is taken at
   the first touch), and `goto` into one is refused. It answers with the portal it came out of.
@@ -204,8 +205,11 @@ through it as players do.
   block; the mod does the same for an agent (one smothered there before it did).
 - Under a roof there is no sky to dig out to: the caverns are the open, the ground is the floor at the agent's own
   height (`/ground` maps that, lava marked `!`), and a way is broken on towards a far place only where none goes
-  on foot. A long reckoning of such a way no longer stops the server: it waits a tick after a few milliseconds.
-- `gather` and `break` leave a block with lava against it standing, as a way broken has always left it.
+  on foot. A long reckoning of such a way no longer stops the server: all the agents together reckon for half a
+  tick at the most, and a way that got nowhere is tried once more and then given up.
+- `gather` and `break` leave a block with lava against it standing, as a way broken has always left it; and a
+  block is never broken from under the one who stands on it with nothing near below to land on (an ore in a
+  cavern's roof, a cloud over the lava lake): it is gone to from beside, or left.
 - What this pack does to whoever carries lava: on any difficulty but Peaceful a bucket of lava burns its carrier
   (GT New Horizons' hazardous items: a point and a half as often as four times a second, by how many players are
   on); breaking GregTech ores in the Nether angers the pigmen within 16 blocks. `state` tells what last hurt an

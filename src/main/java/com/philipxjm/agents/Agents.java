@@ -61,6 +61,9 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
 
+    /** When the agents' turn of this tick began: what they reckon at length is shared out of the time from then ({@link Skill}). */
+    static volatile long began;
+
     /** The tasks that ended, the latest last: what a planner with many agents waits on. */
     private static final List<Map<String, Object>> FEED = new ArrayList<>();
     private static long seq;
@@ -125,6 +128,7 @@ public final class Agents {
                 AgentLog.info(name + " of the roster did not come back: " + e.getMessage());
             }
         }
+        began = System.nanoTime();
         for (Agent a : new ArrayList<>(agents.values())) {
             try {
                 if (!a.conn.isChannelOpen()) {

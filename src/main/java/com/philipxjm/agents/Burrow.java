@@ -25,7 +25,12 @@ final class Burrow {
 
     static final float INF = Float.MAX_VALUE;
     private static final float WALK = 5F, AIM = 6F, PUT = 16F, WET = 80F;
-    private static final byte OPEN = 1, SOLID = 2, FIXED = 3, WATER = 4, LAVA = 5;
+    /**
+     * What a cell is to the search. THIN is a thing that stands in the way and breaks like any block, but is no floor
+     * to it: a slab, a carpet, a cloud of the Nether, which hold a body up inside their own cell, where this search,
+     * reckoning in whole cells, has no place for one (the way on foot knows them as they are).
+     */
+    private static final byte OPEN = 1, SOLID = 2, FIXED = 3, WATER = 4, LAVA = 5, THIN = 6;
     private static final int[] DX = { 1, -1, 0, 0 }, DZ = { 0, 0, 1, -1 };
 
     interface Goal {
@@ -237,6 +242,10 @@ final class Burrow {
                     v = FIXED;
                     if (sparedAt.size() < 4096) sparedAt.add(new int[] { x, y, z });
                 }
+                if (v == SOLID) {
+                    net.minecraft.util.AxisAlignedBB box = b.getCollisionBoundingBoxFromPool(w, x, y, z);
+                    if (box != null && box.maxY - y <= 0.5D + 1e-3D) v = THIN;
+                }
             }
         }
         kinds.put(k, v);
@@ -274,7 +283,7 @@ final class Burrow {
         byte k = kind(x, y, z);
         if (k == OPEN) return 0F;
         if (k == WATER) return 8F;
-        if (k != SOLID) return INF;
+        if (k != SOLID && k != THIN) return INF;
         float t = time(x, y, z);
         if (t == INF) return INF;
         // Never a block with lava against it; and water against it is let in only at a price.
@@ -292,7 +301,8 @@ final class Burrow {
     }
 
     private boolean solid(int x, int y, int z) {
-        return kind(x, y, z) == SOLID;
+        byte k = kind(x, y, z);
+        return k == SOLID || k == THIN;
     }
 
     private Node node(int x, int y, int z) {
@@ -368,7 +378,7 @@ final class Burrow {
         }
         // Straight down, if what is under the floor holds: or through the floor (the leaves of a tree's top, a
         // ledge) and down the open air under it to the first thing that does.
-        if (solid(x, y - 1, z)) for (int k = 1; k <= fall; k++) {
+        if (kind(x, y - 1, z) == SOLID) for (int k = 1; k <= fall; k++) {
             if (floor(x, y - k - 1, z)) {
                 drop(n, x, y - k, z, sum(4F + (k > 1 ? fallen(k) : 0F), pass(x, y - 1, z)), k, x, y - 1, z);
                 break;

@@ -127,6 +127,14 @@ abstract class Skill extends Routine {
                 }
             }
             if (!ok(t)) {
+                // (A way broken part of the way has still brought the body on: from where it now stands the way on
+                // foot is looked for again, and may be there. Only a try that moved nothing ends the journey.)
+                int[] now = cell();
+                if (now[0] != c[0] || now[1] != c[1] || now[2] != c[2]) {
+                    did.add("broke a way as near as " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
+                    out = false;
+                    continue;
+                }
                 r.put("error", r.get("error") + "; and " + t.get("error"));
                 if (!did.isEmpty()) r.put("did", did);
                 return r;
@@ -581,11 +589,13 @@ abstract class Skill extends Routine {
     private long reckoning;
 
     /**
-     * A breath in a long reckoning: after a few milliseconds of it the server is let go on a tick (the body stands
-     * meanwhile), so that a way looked for through tens of thousands of cells stops nobody else.
+     * A breath in a long reckoning: the server is let go on a tick (the body stands meanwhile), so that a way looked
+     * for through tens of thousands of cells stops nobody else. All the agents together reckon for half a tick at
+     * the most, and each for its two milliseconds at the least.
      */
     private void breathe() {
-        if (System.nanoTime() - reckoning < 4_000_000L) return;
+        long now = System.nanoTime();
+        if (now - reckoning < 2_000_000L || now - Agents.began < 25_000_000L) return;
         pause();
         reckoning = System.nanoTime();
     }
@@ -594,10 +604,19 @@ abstract class Skill extends Routine {
     protected final Map<String, Object> tunnel(Burrow.Goal goal, String words, int ticks) {
         int end = age + ticks;
         String why = "out of time";
+        int[] was = null;
+        int still = 0;
         for (int tries = 0; tries < 16 && age < end; tries++) {
             foot();
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
+            // (A try that left the body where it was is made once more, the world having perhaps changed, and then
+            // no more: the same way reckoned again from the same place fails the same way, and each reckoning is long.)
+            // (Unless another stands in the way: that one moves on, and the wait below is for it.)
+            if (was != null && was[0] == c[0] && was[1] == c[1] && was[2] == c[2] && !beside(2.5D)) {
+                if (++still >= 2) break;
+            } else still = 0;
+            was = c;
             reckoning = System.nanoTime();
             Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
