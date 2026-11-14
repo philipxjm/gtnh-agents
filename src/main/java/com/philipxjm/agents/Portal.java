@@ -76,11 +76,12 @@ final class Portal {
         protected final void stand(int x, int y, int z) {
             int[] c = cell();
             if (c[0] != x || c[1] != y || c[2] != z || !settled()) {
-                Map<String, Object> r = go(Pathfinder.near(x + 0.5D, (double) y, z + 0.5D, 0.3D), "the cell at " + x + " " + y + " " + z, 400, 6000, false);
+                Map<String, Object> r = go(Pathfinder.near(x + 0.5D, (double) y, z + 0.5D, 0.3D), "the cell at " + x + " " + y + " " + z, 400, 3000, false);
                 land();
                 c = cell();
                 if (c[0] != x || c[1] != y || c[2] != z) {
-                    if (ok(r)) r = travel(Pathfinder.near(x + 0.5D, (double) y, z + 0.5D, 0.3D), x + 0.5D, (double) y, z + 0.5D, "the cell at " + x + " " + y + " " + z, 1200);
+                    // (No way to it on foot, a cell up in the air beside a frame half built: a pillar is raised to it of what is carried.)
+                    r = tunnel(Burrow.cell(x, y, z), "the cell at " + x + " " + y + " " + z, 1200);
                     land();
                     c = cell();
                     if (c[0] != x || c[1] != y || c[2] != z) throw new Failed("could not come to stand at " + x + " " + y + " " + z + (ok(r) ? "" : ": " + r.get("error")));
@@ -528,8 +529,11 @@ final class Portal {
                     double dx = c[0] + 0.5D - p().posX, dy = c[1] - p().posY, dz = c[2] + 0.5D - p().posZ;
                     if (dx * dx + dy * dy + dz * dz > 9D) {
                         r = travel(Pathfinder.near(c[0] + 0.5D, (double) c[1], c[2] + 0.5D, 2.5D), c[0] + 0.5D, (double) c[1], c[2] + 0.5D, words, Math.max(100, end - age));
-                        if (!ok(r)) return r;
                         land();
+                        dx = c[0] + 0.5D - p().posX;
+                        dy = c[1] - p().posY;
+                        dz = c[2] + 0.5D - p().posZ;
+                        if (!ok(r) && dx * dx + dy * dy + dz * dz > 25D) return r;
                     }
                     if (p().dimension != dim) break;
                     r = into(c, words, dim, Math.max(100, end - age));

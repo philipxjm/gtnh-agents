@@ -731,6 +731,15 @@ def t_cast():
     b = agent('use', at=[210, 4, -1170], **{'with': 'minecraft:bucket'})
     s = state()
     assert u['ok'] and 'lava' in poured and b['ok'] and count(s, 'minecraft:lava_bucket') == 1 and at(210, 4, -1170) == 'minecraft:air', (u, poured, b, s['inventory'])
+    # A cell up off the ground, cast from a cell beside it that has to be built up to: a block of what is carried under the feet.
+    give('minecraft:water_bucket')
+    give('minecraft:dirt', 2)
+    build([blk(214, 4, -1166, 'minecraft:stone')])
+    up = agent('cast', at=[214, 5, -1166], **{'from': [215, 5, -1166]})
+    s = state()
+    assert up['ok'] and at(214, 5, -1166) == 'minecraft:obsidian' and at(215, 4, -1166) == 'minecraft:dirt' and s['pos'][1] == 5 and count(s, 'minecraft:water_bucket') == 1, (up, s['pos'], s['inventory'])
+    rcon(f'clear {NAME}')
+    give('minecraft:lava_bucket')
     # With no water carried nothing is poured.
     none = agent('cast', at=[212, 4, -1172])
     assert not none['ok'] and 'water' in none['error'] and at(212, 4, -1172) == 'minecraft:air' and count(state(), 'minecraft:lava_bucket') == 1, none
