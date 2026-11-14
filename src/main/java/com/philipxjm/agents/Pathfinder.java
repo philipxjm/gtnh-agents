@@ -346,13 +346,17 @@ final class Pathfinder {
         if (rise > 0.5D + EPS && !t.free(n.x + 0.5D - Terrain.HALF, f, n.z + 0.5D - Terrain.HALF, n.x + 0.5D + Terrain.HALF, f2 + Terrain.HEIGHT, n.z + 0.5D + Terrain.HALF)) return false;
         if (!t.free(ax, top, az, bx, top + Terrain.HEIGHT, bz)) return false;
         if (t.any(Terrain.HAZARD, ax, top, az, bx, top + Terrain.HEIGHT, bz)) return false;
+        boolean door = t.sawDoor;
         if (kind == DROP) {
+            // (A door stood in at the top is stepped out of and down, as off a house's sill; one in the way of the
+            // fall itself is not fallen through.)
+            t.sawDoor = false;
             double mx0 = m.x + 0.5D - Terrain.HALF, mz0 = m.z + 0.5D - Terrain.HALF, mx1 = m.x + 0.5D + Terrain.HALF, mz1 = m.z + 0.5D + Terrain.HALF;
-            if (!t.free(mx0, m.kind == STAND ? f2 : m.y, mz0, mx1, f + Terrain.HEIGHT, mz1)) return false;
+            if (!t.free(mx0, m.kind == STAND ? f2 : m.y, mz0, mx1, f, mz1)) return false;
             if (t.any(Terrain.HAZARD, mx0, f2, mz0, mx1, f + Terrain.HEIGHT, mz1)) return false;
             if (t.sawDoor) return false;
         }
-        if (t.sawDoor) cost += T_DOOR;
+        if (door) cost += T_DOOR;
         offer(n, m, kind, cost);
         return true;
     }

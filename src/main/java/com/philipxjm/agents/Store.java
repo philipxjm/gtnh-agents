@@ -47,7 +47,8 @@ final class Store {
     /** A block was set where a chest is remembered: taken away, or another put in its place. What was seen there is forgotten. */
     static void changed(World w, int x, int y, int z) {
         if (!PLACES.contains(Burrow.key(x, y, z))) return;
-        if (SEEN.remove(key(w, x, y, z)) != null) dirty = true;
+        // (Either half of a double chest: what was seen is kept under the lesser of the two.)
+        if (SEEN.remove(raw(w, x, y, z)) != null | SEEN.remove(raw(w, x - 1, y, z)) != null | SEEN.remove(raw(w, x, y, z - 1)) != null) dirty = true;
     }
     private static Spec chests;
 
@@ -71,11 +72,43 @@ final class Store {
         return chests;
     }
 
-    private static String key(World w, int x, int y, int z) {
+    private static String raw(World w, int x, int y, int z) {
         return w.provider.dimensionId + ":" + x + ":" + y + ":" + z;
     }
 
+    /**
+     * The cell a chest is known by: of the two halves of a double chest, the one of the lesser x or z (one chest, one
+     * memory: either half opened shows the same things).
+     */
+    static int[] home(World w, int x, int y, int z) {
+        net.minecraft.block.Block b = w.getBlock(x, y, z);
+        if (b instanceof net.minecraft.block.BlockChest) {
+            if (w.getBlock(x - 1, y, z) == b) return new int[] { x - 1, y, z };
+            if (w.getBlock(x, y, z - 1) == b) return new int[] { x, y, z - 1 };
+        }
+        return new int[] { x, y, z };
+    }
+
+    /** The other half of a double chest known by a cell, or null. */
+    private static int[] half(World w, int x, int y, int z) {
+        net.minecraft.block.Block b = w.getBlock(x, y, z);
+        if (b instanceof net.minecraft.block.BlockChest) {
+            if (w.getBlock(x + 1, y, z) == b) return new int[] { x + 1, y, z };
+            if (w.getBlock(x, y, z + 1) == b) return new int[] { x, y, z + 1 };
+        }
+        return null;
+    }
+
+    private static String key(World w, int x, int y, int z) {
+        int[] h = home(w, x, y, z);
+        return raw(w, h[0], h[1], h[2]);
+    }
+
     static Seen seen(World w, int x, int y, int z) {
+        int[] at = home(w, x, y, z);
+        x = at[0];
+        y = at[1];
+        z = at[2];
         Seen s = SEEN.get(key(w, x, y, z));
         // (Only to forget by: what it holds now is not told to anyone till an agent has opened it again.)
         if (s != null && (s.block != w.getBlock(x, y, z) || s.mark != mark(w, x, y, z))) {
@@ -88,6 +121,13 @@ final class Store {
 
     /** A mark of what the thing at a place holds (0 for what holds nothing that can be told). */
     private static int mark(World w, int x, int y, int z) {
+        int[] at = home(w, x, y, z), other = half(w, at[0], at[1], at[2]);
+        int h = mark1(w, at[0], at[1], at[2]);
+        if (h != 0 && other != null) h = h * 31 + mark1(w, other[0], other[1], other[2]);
+        return h;
+    }
+
+    private static int mark1(World w, int x, int y, int z) {
         net.minecraft.tileentity.TileEntity te = w.getTileEntity(x, y, z);
         if (!(te instanceof net.minecraft.inventory.IInventory)) return 0;
         net.minecraft.inventory.IInventory inv = (net.minecraft.inventory.IInventory) te;
@@ -112,11 +152,18 @@ final class Store {
             if (st == null) s.free++;
             else s.stacks.add(st.copy());
         }
-        s.when = a.player.worldObj.getTotalWorldTime();
-        s.block = a.player.worldObj.getBlock(x, y, z);
-        s.mark = mark(a.player.worldObj, x, y, z);
-        SEEN.put(key(a.player.worldObj, x, y, z), s);
-        PLACES.add(Burrow.key(x, y, z));
+        World w = a.player.worldObj;
+        int[] at = home(w, x, y, z), other = half(w, at[0], at[1], at[2]);
+        s.when = w.getTotalWorldTime();
+        s.block = w.getBlock(at[0], at[1], at[2]);
+        s.mark = mark(w, at[0], at[1], at[2]);
+        SEEN.put(raw(w, at[0], at[1], at[2]), s);
+        PLACES.add(Burrow.key(at[0], at[1], at[2]));
+        if (other != null) {
+            PLACES.add(Burrow.key(other[0], other[1], other[2]));
+            // (What was remembered of the other half by itself, before the two were one chest.)
+            SEEN.remove(raw(w, other[0], other[1], other[2]));
+        }
         dirty = true;
     }
 
@@ -242,6 +289,13 @@ final class Store {
         int y = Terrain.floor(c[1]);
         List<Scan.Hit> hits = new ArrayList<>(Scan.find(w, c[0], c[1], c[2], in, radius, y - 12, y + 12, 128, false).hits);
         Collections.sort(hits);
+        // A double chest once, by its nearer half.
+        java.util.Set<Long> had = new java.util.HashSet<>();
+        for (java.util.Iterator<Scan.Hit> it = hits.iterator(); it.hasNext();) {
+            Scan.Hit h = it.next();
+            int[] at = home(w, h.x, h.y, h.z);
+            if (!had.add(Burrow.key(at[0], at[1], at[2]))) it.remove();
+        }
         return hits;
     }
 

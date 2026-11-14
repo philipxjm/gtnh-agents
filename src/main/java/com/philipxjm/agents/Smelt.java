@@ -87,6 +87,19 @@ final class Smelt extends Skill {
     }
 
     /** The first stack carried that the words name and a furnace makes something of. */
+    /** So many still to smelt in one furnace is a long wait, where another furnace stands empty. */
+    private static final int TAIL = 12;
+
+    /** The furnaces of a list, one aside, that stand empty and cold. */
+    private int empties(List<int[]> of, TileEntityFurnace but) {
+        int n = 0;
+        for (int[] g : of) {
+            TileEntityFurnace u = tile(g);
+            if (u != null && u != but && u.getStackInSlot(0) == null && u.getStackInSlot(2) == null && !u.isBurning()) n++;
+        }
+        return n;
+    }
+
     private ItemStack feed() {
         for (ItemStack st : p().inventory.mainInventory) if (st != null && what.matches(st) && Recipes.smelted(st) != null) return st;
         return null;
@@ -175,6 +188,15 @@ final class Smelt extends Skill {
                     continue;
                 }
                 if (take && in(2) != null) take(null, Tend.ALL, 2);
+                // A long tail in one furnace while others stand empty (they were another's when this was loaded):
+                // part of it comes out again, for the empty ones, this round or the next.
+                if (stay && what != null && burnable() && ours.contains(Burrow.key(f[0], f[1], f[2])) && in(0) != null && what.matches(in(0)) && in(0).stackSize >= TAIL) {
+                    int empty = empties(order, t);
+                    if (empty > 0) {
+                        int back = in(0).stackSize - in(0).stackSize / (empty + 1);
+                        loaded -= take(null, back, 0);
+                    }
+                }
                 // Free for this: nothing in it, or the same going in and the same coming out.
                 if (free(t, kind)) {
                     // (The rest shared between the furnaces still to come that are free for it.)
@@ -237,6 +259,7 @@ final class Smelt extends Skill {
                     if (at) burning++;
                     if (at && mine) cooking++;
                     if (mine && out != null && !at) again = true;
+                    if (mine && what != null && in != null && in.stackSize >= TAIL && burnable() && empties(all, t) > 0) again = true;
                     if (more && (in == null || free(t, feed()) && in.stackSize < 64)) again = true;
                 }
                 if (again) break;

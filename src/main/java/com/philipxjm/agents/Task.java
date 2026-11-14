@@ -11,6 +11,8 @@ abstract class Task {
     int age;
     /** Something the body does of itself when it has nothing to do (a step out of a doorway): any order takes its place, and no one is told of it. */
     boolean courtesy;
+    /** A reflex that moves the body itself (a way to air swum): the keys it holds down are heeded, where a reflex's else are not. */
+    boolean drives;
 
     Task(String what) {
         this.what = what;

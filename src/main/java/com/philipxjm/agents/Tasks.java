@@ -14,13 +14,140 @@ final class Tasks {
     private Tasks() {}
 
     /**
+     * Make for air: a body under water whose breath is all but out, where floating up has not brought it to air (a
+     * bank hangs over it, it dug itself into a lake's bed and the water came after). The nearest cell with air at
+     * the head is found through the water and the open, and swum to; where there is none to be reached, what is
+     * over the head is broken till there is.
+     */
+    static final class Surface extends Task {
+
+        private static final int FAR = 10, AIR = 60;
+        private java.util.List<int[]> way;
+        private int at, since;
+        private Unbury dig;
+
+        Surface() {
+            super("surface");
+            drives = true;
+        }
+
+        private static boolean wet(EntityPlayerMP p) {
+            return p.isInsideOfMaterial(net.minecraft.block.material.Material.water);
+        }
+
+        static boolean wanted(EntityPlayerMP p) {
+            return p.getAir() < AIR && wet(p);
+        }
+
+        private static boolean open(World w, int x, int y, int z) {
+            return !w.getBlock(x, y, z)
+                .getMaterial()
+                .blocksMovement();
+        }
+
+        private static boolean air(World w, int x, int y, int z) {
+            return !w.getBlock(x, y, z)
+                .getMaterial()
+                .isLiquid() && open(w, x, y, z);
+        }
+
+        /** The cells from where the body is to the nearest it can breathe in (its head's cell air), through cells a body fits in; or null. */
+        private static java.util.List<int[]> find(EntityPlayerMP p) {
+            World w = p.worldObj;
+            int sx = MathHelper.floor_double(p.posX), sy = MathHelper.floor_double(p.boundingBox.minY + 0.01D), sz = MathHelper.floor_double(p.posZ);
+            java.util.Map<Long, int[]> from = new java.util.HashMap<>();
+            java.util.ArrayDeque<int[]> q = new java.util.ArrayDeque<>();
+            int[] start = { sx, sy, sz };
+            from.put(key(start), start);
+            q.add(start);
+            int[][] steps = { { 0, 1, 0 }, { 1, 0, 0 }, { -1, 0, 0 }, { 0, 0, 1 }, { 0, 0, -1 }, { 0, -1, 0 } };
+            while (!q.isEmpty() && from.size() < 4000) {
+                int[] c = q.poll();
+                if (air(w, c[0], c[1] + 1, c[2]) && (c != start || !wet(p))) {
+                    java.util.LinkedList<int[]> path = new java.util.LinkedList<>();
+                    for (int[] n = c; n != start; n = from.get(key(n))) path.addFirst(n);
+                    return path;
+                }
+                for (int[] d : steps) {
+                    int[] n = { c[0] + d[0], c[1] + d[1], c[2] + d[2] };
+                    if (Math.abs(n[0] - sx) > FAR || Math.abs(n[1] - sy) > FAR + 6 || Math.abs(n[2] - sz) > FAR) continue;
+                    if (from.containsKey(key(n)) || !open(w, n[0], n[1], n[2]) || !open(w, n[0], n[1] + 1, n[2])) continue;
+                    from.put(key(n), c);
+                    q.add(n);
+                }
+            }
+            return null;
+        }
+
+        private static long key(int[] c) {
+            return ((long) (c[0] & 0x3FFFFFF) << 38) | ((long) (c[2] & 0x3FFFFFF) << 12) | (c[1] & 0xFFF);
+        }
+
+        @Override
+        Map<String, Object> tick(Agent a) {
+            EntityPlayerMP p = a.player;
+            World w = p.worldObj;
+            if (!wet(p)) return Agent.yes();
+            if (++since > 600) return Agent.no("no air was come to");
+            if (dig != null) {
+                // (What is over the head is being broken: the body floats up against it meanwhile.)
+                a.forward = 0F;
+                a.jump = true;
+                if (dig.tick(a) != null || dig.cell == null) dig = null;
+                return null;
+            }
+            if (way == null || at >= way.size() || since % 40 == 0) {
+                way = find(p);
+                at = 0;
+                if (way == null) {
+                    // Shut in: up through what is overhead.
+                    int x = MathHelper.floor_double(p.posX), z = MathHelper.floor_double(p.posZ);
+                    for (int y = MathHelper.floor_double(p.posY + p.getEyeHeight()); y < 256; y++) {
+                        if (open(w, x, y, z)) continue;
+                        dig = new Unbury();
+                        dig.cell = new int[] { x, y, z };
+                        dig.block = w.getBlock(x, y, z);
+                        a.look(x + 0.5D, y + 0.5D, z + 0.5D);
+                        break;
+                    }
+                    a.forward = 0F;
+                    a.jump = true;
+                    return null;
+                }
+            }
+            if (way.isEmpty()) {
+                a.forward = 0F;
+                a.jump = true;
+                return null;
+            }
+            int[] c = way.get(at);
+            double dx = c[0] + 0.5D - p.posX, dz = c[2] + 0.5D - p.posZ, dy = c[1] - p.boundingBox.minY;
+            double h = Math.sqrt(dx * dx + dz * dz);
+            if (h < 0.3D && Math.abs(dy) < 0.6D) {
+                at++;
+                return null;
+            }
+            if (h > 0.05D) a.look(c[0] + 0.5D, p.posY + p.getEyeHeight(), c[2] + 0.5D);
+            a.forward = h > 0.2D ? 1F : 0F;
+            a.jump = dy > -0.2D;
+            return null;
+        }
+
+        @Override
+        void stop(Agent a) {
+            a.forward = 0F;
+            a.jump = false;
+        }
+    }
+
+    /**
      * Dig the head out of what came down on it (gravel, sand): a body's own doing, before whatever it was at, as
      * its breath is. The block the head is in is broken with what is in hand, and the next, till the head is free.
      */
     static final class Unbury extends Task {
 
-        private int[] cell;
-        private Block block;
+        int[] cell;
+        Block block;
         private float progress;
         private boolean begun;
         int dug;

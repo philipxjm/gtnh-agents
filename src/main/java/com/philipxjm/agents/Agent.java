@@ -46,8 +46,8 @@ final class Agent {
     float forward, strafe;
     boolean jump, sneak, sprint;
     Task task;
-    /** The body's own doing, before the task: its head dug out of what came down on it. */
-    Tasks.Unbury reflex;
+    /** The body's own doing, before the task: its head dug out of what came down on it, a way swum to air when its breath is all but out. */
+    Task reflex;
     int unburied;
     /** The task before, over: its answer can be asked for again. */
     Task last;
@@ -85,6 +85,14 @@ final class Agent {
             reflex = new Tasks.Unbury();
             AgentLog.info(name + " is buried at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": digging its head out");
         }
+        // And for its breath: under water with the air nearly out and none straight above (a bank's overhang, a
+        // hole dug into a lake's bed), a way to air is found and swum, or dug.
+        if (alive && reflex == null && Tasks.Surface.wanted(player)) {
+            reflex = new Tasks.Surface();
+            forward = strafe = 0F;
+            jump = false;
+            AgentLog.info(name + " is out of breath at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + ": making for air");
+        }
         if (reflex != null) {
             Map<String, Object> over;
             try {
@@ -93,8 +101,15 @@ final class Agent {
                 over = no(String.valueOf(e.getMessage()));
             }
             if (over != null) {
-                AgentLog.info(name + " dug " + reflex.dug + " blocks off its head" + (Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error")));
-                unburied += reflex.dug;
+                String bad = Boolean.TRUE.equals(over.get("ok")) ? "" : ": " + over.get("error");
+                if (reflex instanceof Tasks.Unbury) {
+                    AgentLog.info(name + " dug " + ((Tasks.Unbury) reflex).dug + " blocks off its head" + bad);
+                    unburied += ((Tasks.Unbury) reflex).dug;
+                } else {
+                    AgentLog.info(name + " came up for air at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + bad);
+                    forward = strafe = 0F;
+                    jump = false;
+                }
                 reflex = null;
             }
         } else if (task != null) {
@@ -145,7 +160,8 @@ final class Agent {
             && !p.isUsingItem()
             && !p.isCollidedHorizontally;
         if (run != p.isSprinting()) Packets.entityAction(handler, run ? Packets.SPRINT : Packets.UNSPRINT);
-        float f = reflex != null ? 0F : forward, s = reflex != null ? 0F : strafe;
+        boolean held = reflex == null || reflex.drives;
+        float f = held ? forward : 0F, s = held ? strafe : 0F;
         if (sneak) {
             f *= 0.3F;
             s *= 0.3F;
@@ -157,8 +173,8 @@ final class Agent {
         p.moveForward = f;
         p.moveStrafing = s;
         // A body's own care for its breath: with nothing to do it floats, and at work it comes up before the air is out.
-        boolean under = alive() && p.isInsideOfMaterial(net.minecraft.block.material.Material.water) && (task == null || p.getAir() < 100);
-        p.setJumping((jump && reflex == null) || under);
+        boolean under = alive() && p.isInsideOfMaterial(net.minecraft.block.material.Material.water) && (task == null || p.getAir() < 100) && !(reflex != null && reflex.drives);
+        p.setJumping((jump && held) || under);
         double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
         // The living update: gravity, the move itself (and the hunger it costs), breath, food, the item in use, sleep,
         // the items walked over.
@@ -269,6 +285,10 @@ final class Agent {
         for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, net.minecraft.util.AxisAlignedBB.getBoundingBox(Math.min(eye.xCoord, x0) - 1D, Math.min(eye.yCoord, y0) - 2D, Math.min(eye.zCoord, z0) - 1D, Math.max(eye.xCoord, x1) + 1D, Math.max(eye.yCoord, y1) + 1D, Math.max(eye.zCoord, z1) + 1D))) {
             Entity e = (Entity) o;
             if (e == self || e.isDead || !e.canBeCollidedWith()) continue;
+            // (Another agent before a thing with a body of its own, a table, a chest, a furnace: reached past, as
+            // people at one bench reach past each other. A click on such a block is the block's whoever stands by.)
+            if (wide == 0D && e instanceof net.minecraft.entity.player.EntityPlayerMP && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler != null
+                && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler.netManager instanceof AgentConnection) continue;
             if (e.boundingBox.expand(0.15D, 0.15D, 0.15D).isVecInside(eye) || eye.xCoord > e.boundingBox.minX - 0.15D && eye.xCoord < e.boundingBox.maxX + 0.15D && eye.zCoord > e.boundingBox.minZ - 0.15D && eye.zCoord < e.boundingBox.maxZ + 0.15D && eye.yCoord >= e.boundingBox.minY && eye.yCoord <= e.boundingBox.maxY + 0.3D) continue;
             if (bodies == null) bodies = new ArrayList<>();
             bodies.add(e);

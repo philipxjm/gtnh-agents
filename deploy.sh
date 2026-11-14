@@ -13,6 +13,10 @@ JAR=$(ls -t build/libs/gtnhagents-*.jar | grep -v -- "-dev.jar\|-sources.jar" | 
 [ -n "$JAR" ] || { echo "no jar built"; exit 1; }
 rm -f $SERVER/mods/gtnhagents-*.jar
 cp "$JAR" $SERVER/mods/
-(cd $SERVER && ./stop.sh >/dev/null 2>&1 || true; sleep 3; ./start.sh >/dev/null)
+# (The old server gone before the new is started: a big world takes its time to save, and start.sh will not start
+# beside a server still running.)
+(cd $SERVER && OLD=$(cat server.pid 2>/dev/null || true); ./stop.sh >/dev/null 2>&1 || true
+  for i in $(seq 1 120); do [ -n "$OLD" ] && kill -0 "$OLD" 2>/dev/null || break; sleep 1; done
+  rm -f server.pid; ./start.sh >/dev/null)
 timeout 580 bash -c "until grep -q 'control API on' <(tail -n 3 $SERVER/logs/gtnhagents.log 2>/dev/null) && grep -q 'Done (' $SERVER/logs/console.log 2>/dev/null && curl -s -m 2 localhost:$PORT/agents >/dev/null; do sleep 3; done"
 echo "deployed $(basename "$JAR"); $(curl -s -m 5 localhost:$PORT/agents | cut -c1-80)"

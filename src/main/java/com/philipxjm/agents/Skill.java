@@ -346,8 +346,22 @@ abstract class Skill extends Routine {
 
     private Map<String, Object> put(int x, int y, int z, Spec what, int side, int[] from) {
         World w = w();
-        if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " already");
         if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
+        // A flower, a sapling, a mushroom in the cell: what a player sweeps away with a hand before building there
+        // (nothing of somebody's garden, and nothing that holds anything).
+        if (!gives(w, x, y, z) && w.getBlock(x, y, z)
+            .getCollisionBoundingBoxFromPool(w, x, y, z) == null
+            && !w.getBlock(x, y, z)
+                .getMaterial()
+                .isLiquid()
+            && w.getTileEntity(x, y, z) == null
+            && spared(x, y, z) == null) {
+            Map<String, Object> r = reach(x, y, z, 600, 6000);
+            if (ok(r)) r = dig(x, y, z, false, 0);
+            if (!ok(r)) return r;
+            pause(2);
+        }
+        if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " already");
         MovingObjectPosition hit = side < 0 && from == null && settled() && !inCell(x, y, z) ? faceFor(w, a.eye(), x, y, z, a.reach() - 0.2D) : null;
         if (from != null) {
             int[] c = cell();
@@ -417,12 +431,14 @@ abstract class Skill extends Routine {
      */
     protected final int meals(Spec what, int upTo, String[] ended) {
         int meals = 0;
+        // (What would not go down is passed over for the next thing: a berry this pack only plants, with squash beside it.)
+        java.util.Set<String> refused = new java.util.HashSet<>();
         while (p().getFoodStats().getFoodLevel() < upTo) {
             int slot = -1, best = 0;
             ItemStack[] inv = p().inventory.mainInventory;
             for (int i = 0; i < inv.length && i < 36; i++) {
                 ItemStack st = inv[i];
-                if (st == null || !(st.getItem() instanceof net.minecraft.item.ItemFood) || what != null && !what.matches(st)) continue;
+                if (st == null || !(st.getItem() instanceof net.minecraft.item.ItemFood) || what != null && !what.matches(st) || refused.contains(Spec.key(st))) continue;
                 int heal = Math.max(1, ((net.minecraft.item.ItemFood) st.getItem()).func_150905_g(st));
                 if (heal > best) {
                     best = heal;
@@ -430,7 +446,8 @@ abstract class Skill extends Routine {
                 }
             }
             if (slot < 0) {
-                ended[0] = meals == 0 ? "nothing to eat is carried" + (what == null ? "" : " (of " + what + ")") : "no more to eat is carried";
+                if (ended[0] == null || meals > 0)
+                    ended[0] = meals == 0 ? "nothing to eat is carried" + (what == null ? "" : " (of " + what + ")") : "no more to eat is carried";
                 break;
             }
             shut();
@@ -444,8 +461,10 @@ abstract class Skill extends Routine {
             say(was);
             ItemStack now = p().inventory.getCurrentItem();
             if ((now == null ? 0 : now.stackSize) >= n && p().getFoodStats().getFoodLevel() <= food) {
-                ended[0] = "it would not go down (hunger " + food + " of 20)";
-                break;
+                ended[0] = (now == null ? "it" : now.getDisplayName()) + " would not go down (hunger " + food + " of 20)";
+                if (now == null) break;
+                refused.add(Spec.key(now));
+                continue;
             }
             meals++;
         }

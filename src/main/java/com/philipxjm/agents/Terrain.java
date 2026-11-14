@@ -35,6 +35,24 @@ final class Terrain {
     /** Blocks no agent walks into or stands on, beyond the plain ones (lava, fire, cactus, web): from the config. */
     static final Set<Block> AVOID = new HashSet<>();
 
+    private static final java.util.Map<Block, Boolean> HURTS = new java.util.IdentityHashMap<>();
+
+    /**
+     * What later versions of the game brought that hurts or holds a body walking into or onto it, and mods bring back
+     * to this one: a sweet berry bush (it slows and pricks, and the healing of the pricks eats a body hungry), a
+     * magma block.
+     */
+    private static boolean hurts(Block b) {
+        Boolean known = HURTS.get(b);
+        if (known == null) {
+            String name = String.valueOf(Block.blockRegistry.getNameForObject(b))
+                .toLowerCase(java.util.Locale.ROOT);
+            known = name.endsWith("berry_bush") || name.endsWith(":magma") || name.endsWith("magma_block");
+            HURTS.put(b, known);
+        }
+        return known;
+    }
+
     static final class Cell {
 
         int flags;
@@ -94,7 +112,7 @@ final class Terrain {
         Material m = b.getMaterial();
         if (m == Material.water) c.flags |= WATER;
         else if (m.isLiquid()) c.flags |= HAZARD; // lava, and whatever else a mod pours
-        if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b)) c.flags |= HAZARD;
+        if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b) || hurts(b)) c.flags |= HAZARD;
         if (b == Blocks.soul_sand) c.flags |= SLOW;
         if (b instanceof BlockFarmland) c.flags |= TENDER;
         try {

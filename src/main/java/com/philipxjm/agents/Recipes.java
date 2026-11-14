@@ -315,7 +315,7 @@ final class Recipes {
         for (ItemStack st : have) if (st != null && !want.matches(st)) stock.add(st);
         have = stock;
         Solver s = new Solver(grid, copy(have));
-        int least = Integer.MAX_VALUE;
+        int least = Integer.MAX_VALUE, nearest = -1;
         // First what can be made of what is carried as it is; then through things made on the way.
         for (int depth = 0; depth <= DEPTH; depth += DEPTH) for (Entry e : ways) {
             s.sim = copy(have);
@@ -328,12 +328,52 @@ final class Recipes {
                 plan.ok = true;
                 return plan;
             }
-            int total = 0;
+            // What is missing is told of the way nearest to hand: the one most of whose makings are carried (gravel
+            // short for flint, not the arrows another recipe would break up for it), then the one short of least.
+            int cells = 0, held = 0;
+            for (Object o : e.in) if (o != null) {
+                cells++;
+                for (ItemStack st : have) if (takes(o, st)) {
+                    held++;
+                    break;
+                }
+            }
+            int near = cells == 0 ? 0 : held * 100 / cells, total = 0;
             for (int v : miss.values()) total += v;
-            if (total < least) {
+            if (near > nearest || near == nearest && total < least) {
+                nearest = near;
                 least = total;
                 plan.missing.clear();
                 plan.missing.putAll(miss);
+            }
+        }
+        // No one recipe makes them all: each in turn as far as it goes (planks of two sorts of log, each by its own).
+        if (ways.size() > 1 && n > 1) {
+            s.sim = copy(have);
+            s.steps.clear();
+            int left = n;
+            Map<String, Integer> scratch = new HashMap<>();
+            for (int depth = 0; depth <= DEPTH && left > 0; depth += DEPTH) for (Entry e : ways) {
+                if (left <= 0 || s.budget < 0) break;
+                if (tool(e.out)) continue;
+                Set<String> path = new HashSet<>();
+                path.add(kind(e.out));
+                int lo = 0, hi = (left + e.out.stackSize - 1) / e.out.stackSize;
+                while (lo < hi && s.budget >= 0) {
+                    int mid = (lo + hi + 1) / 2, mark = s.steps.size();
+                    List<ItemStack> save = copy(s.sim);
+                    if (s.attempt(e, mid, depth, path, scratch)) {
+                        lo = mid;
+                        s.sim = save;
+                        while (s.steps.size() > mark) s.steps.remove(s.steps.size() - 1);
+                    } else hi = mid - 1;
+                }
+                if (lo > 0 && s.attempt(e, lo, depth, path, scratch)) left -= lo * e.out.stackSize;
+            }
+            if (left <= 0) {
+                plan.steps.addAll(s.steps);
+                plan.missing.clear();
+                plan.ok = true;
             }
         }
         return plan;
