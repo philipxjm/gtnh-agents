@@ -605,7 +605,9 @@ final class Skills {
                 }
                 for (Iterator<Scan.Hit> it = hits.iterator(); it.hasNext();) {
                     Scan.Hit h = it.next();
-                    if (skip.contains(Burrow.key(h.x, h.y, h.z)) || !block.matches(w, h.x, h.y, h.z, w.getBlock(h.x, h.y, h.z), w.getBlockMetadata(h.x, h.y, h.z))) it.remove();
+                    // (What lies in a chunk not loaded is taken on trust till it is come to: no chunk is loaded to look.)
+                    if (skip.contains(Burrow.key(h.x, h.y, h.z))
+                        || w.blockExists(h.x, h.y, h.z) && !block.matches(w, h.x, h.y, h.z, w.getBlock(h.x, h.y, h.z), w.getBlockMetadata(h.x, h.y, h.z))) it.remove();
                 }
                 if (hits.isEmpty()) {
                     if (fresh) {

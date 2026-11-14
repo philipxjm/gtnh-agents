@@ -211,8 +211,10 @@ final class Smelt extends Skill {
                         if (u != null && free(u, kind) && (u.getStackInSlot(0) == null || u.getStackInSlot(0).stackSize < 64)) freeLeft++;
                     }
                     int room = 64 - (in == null ? 0 : in.stackSize), share = Math.min(room, (toLoad - loaded + freeLeft - 1) / freeLeft);
-                    // (A furnace is not lit for an item or two when the rest fit one.)
+                    // (A furnace is not lit for an item or two when the rest fit one; nor for less than a piece of
+                    // coal smelts, with many furnaces free: twenty things over twenty furnaces is twenty coal.)
                     if (toLoad - loaded <= room && toLoad - loaded <= 16) share = toLoad - loaded;
+                    else share = Math.max(share, Math.min(room, Math.min(toLoad - loaded, 8)));
                     // No more than there is fire for.
                     int fire = (burn(t) + t.furnaceCookTime) / 200 - (in == null ? 0 : in.stackSize);
                     if (fire < share) {

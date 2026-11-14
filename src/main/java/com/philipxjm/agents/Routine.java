@@ -65,7 +65,9 @@ abstract class Routine extends Task {
         if (thread == null) {
             // (The name is the server thread's: Forge tells a side by the thread's name, and what runs here runs for
             // the server, which stands waiting on it.)
-            thread = new Thread(this::body, "Server thread");
+            // (With a deep stack: a block read in a chunk not loaded loads it, and a chunk's tile entities coming into
+            // the world read blocks in the next one, chunk after chunk; the default megabyte ran out in that.)
+            thread = new Thread(null, this::body, "Server thread", 64L << 20);
             thread.setDaemon(true);
             thread.start();
         }

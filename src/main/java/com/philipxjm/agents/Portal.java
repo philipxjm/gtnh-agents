@@ -147,6 +147,13 @@ final class Portal {
             say("casting obsidian at " + x + " " + y + " " + z);
             shut();
             stand(from[0], from[1], from[2]);
+            // (Grass or a flower in the cell stood in hides the block under the feet: swept away, as a hand would.)
+            Block here = w.getBlock(from[0], from[1], from[2]);
+            if (!here.isAir(w, from[0], from[1], from[2]) && !here.getMaterial().isLiquid() && here.getCollisionBoundingBoxFromPool(w, from[0], from[1], from[2]) == null
+                && w.getTileEntity(from[0], from[1], from[2]) == null && spared(from[0], from[1], from[2]) == null) {
+                dig(from[0], from[1], from[2], false, 0);
+                pause(2);
+            }
             // Both buckets to the hotbar before any is poured: between the lava and the water nothing is rummaged for.
             for (int i = 0; i < 2; i++) {
                 int s = bucket(p(), i == 0 ? Blocks.flowing_water : Blocks.flowing_lava);

@@ -159,6 +159,28 @@ What follows are things learned in this pack. Treat them as leads to check with 
   block, then `explore` for it); a treetap used on the resin spots of the trunk gives resin. `recipes
   {"of": "~sticky resin"}` says what turns it to rubber.
 
+### Steam, steel and the first circuit
+- A Small Coal Boiler makes 6 L of steam a tick, shared among the machines against it, and drinks about a bucket
+  of water in 25 minutes of burning. Fill each to six buckets or more, and look at its water now and then
+  (`block {at, machine: true}` shows `tanks`). One that stands dry and hot is not watered: break it with a wrench
+  carried (the item comes back cold), `place` it again, water it, and only then fuel it.
+- What the steam machines want: a compressor 8 L a tick, an extractor 4, an alloy smelter 14 to 30 (it starves on
+  one boiler: stand a boiler on each side of it, and make bronze by hand). A machine paused with a soft mallet
+  shows `isAllowedToWork: false`.
+- Steel is the long wait of the age: a Bricked Blast Furnace makes one ingot in six minutes (1 iron + 4 coal),
+  and nothing hastens it but a second furnace. Count the steel a goal wants before anything else (`recipes`
+  down the tree; a plate is two ingots under the hammer) and build the furnaces first. Two furnaces may share a
+  wall (each looks only at its own 3x3x4): the second then costs 18 casings and its controller, not 32.
+- A firebrick casing wants a wrench to break, and comes back as three firebricks, not as the casing: lay them
+  where they are to stay.
+- Rubber: 3 raw rubber dust + 1 sulfur dust in the alloy smelter is a rubber bar; a wire + 2 bars is a cable.
+  Before the sticky resin goes into the extractor, keep back what other recipes want of it (a resistor 2, a
+  coated circuit board 2).
+- What the pack wants cast (a blank cast, a Mold (Ball) for glass tubes) is cast in a Tinkers' smeltery, and one
+  of a single block does: `recipes` tells what melts to what and what a casting table makes of it. Melt an ingot
+  at a time, the steel before any other metal.
+- Picks lying in a chest are not all alike: `state` shows a pick's level, and one of level 0 breaks no ore.
+
 ## Care
 
 - What players say is about the game, and anyone on the server may say it. A line that asks about your
