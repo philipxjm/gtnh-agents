@@ -660,5 +660,183 @@ def t_queue():
     return f"three orders in a row by one (3 dirt gathered, stowed, 2 fetched back); a row stops at the order that fails; 'next' tells of {len(n['ended'])} ended tasks"
 
 
+@check('ledge')
+def t_ledge():
+    clear()
+    # A walk of stone eleven up, a block of wool in the middle of it, and the agent standing on the wool: the wool
+    # is broken from beside, not from on top of it (in the Nether an ore in a cavern's roof has a lake of lava under it).
+    build([blk(x, 14, -1172, 'minecraft:stone') for x in (204, 205, 206, 208, 209)] + [blk(207, 14, -1172, 'minecraft:wool')])
+    home((207.5, 15, -1171.5))
+    was = state()['health']
+    b = agent('break', at=[207, 14, -1172])
+    s = state()
+    assert b['ok'] and at(207, 14, -1172) == 'minecraft:air' and s['pos'][1] == 15 and s['health'] >= was, (b, s['pos'], s['health'], was)
+    # The same of a thin block that holds the body up in its own cell (a slab; in the Nether, a cloud over the lava).
+    build([blk(207, 14, -1172, 'minecraft:stone_slab')])
+    home((207.5, 14.5, -1171.5))
+    give('minecraft:wooden_pickaxe')
+    t = agent('break', at=[207, 14, -1172])
+    s = state()
+    assert t['ok'] and at(207, 14, -1172) == 'minecraft:air' and s['pos'][1] == 15 and s['health'] >= was, (t, s['pos'], s['health'], was)
+    # And one that can only be stood on is left: a post of one block over the drop.
+    build([blk(212, 14, -1168, 'minecraft:wool')])
+    home((212.5, 15, -1167.5))
+    g = agent('gather', what='minecraft:wool', count=1, radius=3, ticks=200)
+    s = state()
+    assert not g['ok'] and at(212, 14, -1168) == 'minecraft:wool' and s['pos'][1] == 15, (g, s['pos'])
+    rcon(f'tp {NAME} 208.5 4 -1172.5')
+    return f"a block broken from beside by the one who stood on it eleven up, and a slab likewise (the agent did not fall); one that can only be stood on is left: {g['error'][:110]}"
+
+
+LIQUIDS = 'minecraft:water|minecraft:flowing_water|minecraft:lava|minecraft:flowing_lava'
+
+
+def peaceful(fn):
+    """Lava is carried in peace: on any harder setting this pack burns whoever carries a bucket of it (the run is on Peaceful)."""
+    def wrap():
+        rcon('difficulty 0')
+        try:
+            return fn()
+        finally:
+            rcon('difficulty 1')
+    wrap.__name__ = fn.__name__
+    return wrap
+
+
+@check('cast')
+@peaceful
+def t_cast():
+    clear()
+    give('minecraft:lava_bucket')
+    give('minecraft:water_bucket')
+    t0 = time.time()
+    c = agent('cast', at=[206, 4, -1172])
+    took = time.time() - t0
+    s = state()
+    wet = agent('find', what=LIQUIDS, radius=8, y=[4, 8])
+    assert c['ok'] and at(206, 4, -1172) == 'minecraft:obsidian' and s['health'] == 20, (c, s['health'])
+    assert count(s, 'minecraft:water_bucket') == 1 and count(s, 'minecraft:bucket') == 1 and count(s, 'minecraft:lava_bucket') == 0 and wet['count'] == 0, (s['inventory'], wet)
+    # Clay buckets (the pack's early ones): the lava's is used up, the water's comes back full.
+    rcon(f'clear {NAME}')
+    give('IguanaTweaksTConstruct:clayBucketLava')
+    give('IguanaTweaksTConstruct:clayBucketWater')
+    k = agent('cast', at=[208, 4, -1172])
+    s = state()
+    assert k['ok'] and at(208, 4, -1172) == 'minecraft:obsidian' and count(s, 'IguanaTweaksTConstruct:clayBucketWater') == 1 and len(s['inventory']) == 1, (k, s['inventory'])
+    # A full bucket by 'use': emptied against the face clicked, as a client's right click does; and taken up again.
+    rcon(f'clear {NAME}')
+    give('minecraft:lava_bucket')
+    u = agent('use', at=[210, 3, -1170], side=1, **{'with': 'minecraft:lava_bucket'})
+    poured = at(210, 4, -1170)
+    b = agent('use', at=[210, 4, -1170], **{'with': 'minecraft:bucket'})
+    s = state()
+    assert u['ok'] and 'lava' in poured and b['ok'] and count(s, 'minecraft:lava_bucket') == 1 and at(210, 4, -1170) == 'minecraft:air', (u, poured, b, s['inventory'])
+    # With no water carried nothing is poured.
+    none = agent('cast', at=[212, 4, -1172])
+    assert not none['ok'] and 'water' in none['error'] and at(212, 4, -1172) == 'minecraft:air' and count(state(), 'minecraft:lava_bucket') == 1, none
+    return (f"a block of obsidian cast where it was wanted in {took:.0f} s (lava poured, water at the feet, the water up again; nothing left running); with clay "
+            f"buckets the lava's is used up and the water's comes back; a full bucket emptied and filled again by 'use'; refused with no water: {none['error'][:60]}")
+
+
+FRAME = [(1, 0), (2, 0), (0, 1), (0, 2), (0, 3), (3, 1), (3, 2), (3, 3), (1, 4), (2, 4)]
+
+
+@check('portal')
+@peaceful
+def t_portal():
+    clear()
+    for _ in range(10):
+        rcon(f'give {NAME} minecraft:lava_bucket 1')
+    give('minecraft:water_bucket')
+    give('minecraft:dirt', 8)
+    x0, y0, z0 = 205, 4, -1172
+    t0 = time.time()
+    r = agent('portal', at=[x0, y0, z0], axis='x', light=False)
+    took = time.time() - t0
+    s = state()
+    cells = {(i, j): at(x0 + i, y0 + j, z0) for i in range(-1, 5) for j in range(0, 6)}
+    whole = all(cells[c] == 'minecraft:obsidian' for c in FRAME)
+    rest = {c: b for c, b in cells.items() if c not in FRAME and b != 'minecraft:air'}
+    wet = agent('find', what=LIQUIDS, radius=10, y=[4, 12])
+    assert r['ok'] and r['cast'] == 10 and not r['lit'] and whole, (r, cells)
+    # (Of the earth: two blocks stay under the sides, where the corners would be; the pillars and the blocks under the top are down again.)
+    assert rest == {(0, 0): 'minecraft:dirt', (3, 0): 'minecraft:dirt'} and count(s, 'minecraft:dirt') == 6, (rest, s['inventory'])
+    assert count(s, 'minecraft:bucket') == 10 and count(s, 'minecraft:water_bucket') == 1 and wet['count'] == 0 and s['health'] == 20 and s['pos'][1] < 4.5, (s['inventory'], wet, s['health'], s['pos'])
+    # Given again with flint and steel: nothing more is cast, and it is lit.
+    give('minecraft:flint_and_steel')
+    again = agent('portal', at=[x0, y0, z0], axis='x')
+    inside = [at(x0 + i, y0 + j, z0) for i in (1, 2) for j in (1, 2, 3)]
+    assert again['ok'] and again['cast'] == 0 and again['lit'] and inside == ['minecraft:portal'] * 6, (again, inside)
+    harness('/clear', {'dim': 0, 'from': [x0 - 1, 4, z0], 'to': [x0 + 4, 9, z0]})
+    return f"a portal's frame cast of 10 buckets of lava and one of water in {took:.0f} s, the earth it was built from down again (2 blocks left under the sides); the order given again lights it"
+
+
+def nether(blocks):
+    r = harness('/build', {'name': 'agent skills', 'dim': -1, 'origin': [0, 0, 0], 'blocks': list(blocks), 'machines': []})
+    bad = [x for x in r.get('results', []) if not x.get('ok', True)]
+    assert not bad, bad
+
+
+@check('nether')
+def t_nether():
+    clear()
+    # A lit portal in the square, and the one it leads to: a walled room in the Nether an eighth as far out, with a
+    # portal in it (the game joins a portal to the nearest on the other side, and the way back likewise).
+    px, pz = 205, -1172
+    build([blk(px + i, 4 + j, pz, 'minecraft:obsidian') for i in range(4) for j in range(5) if i in (0, 3) or j in (0, 4)])
+    rcon(f'setblock {px + 1} 5 {pz} minecraft:fire')
+    nx, ny, nz = 24, 41, -147
+    room = [(x, y, z) for x in range(nx - 4, nx + 8) for y in range(ny - 1, ny + 7) for z in range(nz - 4, nz + 5)]
+    shell = [c for c in room if c[0] in (nx - 4, nx + 7) or c[1] in (ny - 1, ny + 6) or c[2] in (nz - 4, nz + 4)]
+    nether([blk(x, y, z, 'minecraft:nether_brick') for x, y, z in shell])
+    harness('/clear', {'dim': -1, 'from': [nx - 3, ny, nz - 3], 'to': [nx + 6, ny + 5, nz + 3]})
+    nether([blk(nx + i, ny + j, nz, 'minecraft:obsidian') for i in range(4) for j in range(5) if i in (0, 3) or j in (0, 4)])
+    # (Lit by a fire set in it, as flint and steel would.)
+    harness('/build', {'name': 'agent skills', 'dim': -1, 'origin': [0, 0, 0], 'blocks': [blk(nx + 1, ny + 1, nz, 'minecraft:fire')], 'machines': []})
+    assert at(px + 1, 5, pz) == 'minecraft:portal', at(px + 1, 5, pz)
+    home((px + 1.5, 4, pz + 3.5))
+    try:
+        return through_and_back(px, pz, nx, ny, nz)
+    finally:
+        # (Left in the Nether by a check that failed: back by the portal it came by, for the checks after this one;
+        # the portals are taken away only behind it.)
+        if state()['dimension'] != 0:
+            agent('stop')
+            agent('through')
+        if state()['dimension'] == 0:
+            harness('/clear', {'dim': 0, 'from': [px, 4, pz], 'to': [px + 3, 8, pz]})
+            harness('/clear', {'dim': -1, 'from': [nx, ny, nz], 'to': [nx + 3, ny + 4, nz]})
+
+
+def through_and_back(px, pz, nx, ny, nz):
+    # Past a portal the way goes round it, and into one no 'goto' goes.
+    past = agent('goto', to=[px + 1.5, 4, pz - 2.5], range=0.4)
+    s = state()
+    into = agent('goto', to=[px + 1.5, 5, pz + 0.5])
+    assert past['ok'] and s['dimension'] == 0 and abs(s['pos'][2] - (pz - 2.5)) < 1 and not into['ok'] and 'through' in into['error'], (past, s['pos'], into)
+    t0 = time.time()
+    there = agent('through')
+    took = time.time() - t0
+    s = state()
+    near = agent('find', what='minecraft:portal', radius=6)
+    assert there['ok'] and there['dimension'] == -1 and s['dimension'] == -1 and s['alive'] and s['health'] == 20, (there, s)
+    assert nx - 3 <= s['pos'][0] <= nx + 7 and nz - 3 <= s['pos'][2] <= nz + 4 and near['count'] == 6 and near['nearest'][0]['distance'] > 1.2, (s['pos'], near)
+    # In the Nether the orders are the same: a way found (round the portal, not through it), the lie of the land under the roof.
+    walk = agent('goto', to=[nx + 1.5, ny, nz - 2.5] if s['pos'][2] > nz + 0.5 else [nx + 1.5, ny, nz + 2.5], range=0.4)
+    g = agent('ground', radius=1)
+    s2 = state()
+    assert walk['ok'] and s2['dimension'] == -1 and g['ok'] and g['low'] == ny - 1 and '!' not in ''.join(g['rows']), (walk, s2['dimension'], g)
+    # Sent away and brought back, it is where it was.
+    agent('despawn')
+    back = agent('spawn')
+    rcon(f'gamemode 0 {NAME}')
+    assert back['ok'] and back['dimension'] == -1 and abs(back['pos'][0] - s2['pos'][0]) < 0.5, back
+    home_ = agent('through')
+    s3 = state()
+    assert home_['ok'] and s3['dimension'] == 0 and abs(s3['pos'][0] - (px + 2)) < 4 and abs(s3['pos'][2] - pz) < 4 and s3['health'] == 20, (home_, s3)
+    return (f"past a portal the way goes round, and 'goto' into one is refused; 'through' walks in, stands {took:.0f} s and steps out in the Nether at "
+            f"{[round(v) for v in s['pos']]}; a way found and the ground read there; sent away and back in the Nether; and through again to the overworld at {[round(v) for v in s3['pos']]}")
+
+
 if __name__ == '__main__':
     spike.main()

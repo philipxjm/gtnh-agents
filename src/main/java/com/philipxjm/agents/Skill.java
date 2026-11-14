@@ -113,11 +113,11 @@ abstract class Skill extends Routine {
                     // Far off, and no way on from here (a wall of rock, a pit all round): a way is broken to the
                     // ground some way on towards the place, and the walk taken up again from there.
                     int wx = Terrain.floor(p().posX + dx * 20D / far), wz = Terrain.floor(p().posZ + dz * 20D / far);
-                    int top = Scan.top(w(), wx, wz);
+                    int top = Scan.top(w(), wx, wz, c[1]);
                     t = tunnel(Burrow.cell(wx, top > 0 ? top + 1 : Terrain.floor(p().posY), wz), "a way on towards " + words, end - age);
                     if (ok(t)) did.add("broke a way on to " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
                 } else {
-                    int ty = gy == null ? Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz)) + 1 : Terrain.floor(gy);
+                    int ty = gy == null ? Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz), c[1]) + 1 : Terrain.floor(gy);
                     t = tunnel(Burrow.cell(Terrain.floor(gx), ty, Terrain.floor(gz)), words, end - age);
                     if (ok(t)) {
                         Map<String, Object> m = Agent.yes();
@@ -136,10 +136,50 @@ abstract class Skill extends Routine {
         return r;
     }
 
+    /**
+     * Whether a body is caught when a block is taken from under it: something firm, or water, within so many blocks
+     * below, and nothing that burns on the way down. (An ore in the roof of a cavern has thirty blocks of air and a
+     * lake of lava under it: broken by one standing on it, it was that one's end.)
+     */
+    static boolean caught(World w, int x, int y, int z, int within) {
+        for (int k = 1; k <= within; k++) {
+            if (y - k < 0) return false;
+            Block b = w.getBlock(x, y - k, z);
+            net.minecraft.block.material.Material m = b.getMaterial();
+            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return false;
+            if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the body stands on a block and on nothing else: its feet on the top of what the block is to a body (a
+     * whole block under the feet, or a thin one in the feet's own cell: a cloud of the Nether holds a body up on a
+     * sixteenth of itself), and no other block under any part of it.
+     */
+    protected final boolean on(int x, int y, int z) {
+        World w = w();
+        AxisAlignedBB b = p().boundingBox;
+        boolean held = false;
+        for (int cx = Terrain.floor(b.minX + 1e-3D); cx <= Terrain.floor(b.maxX - 1e-3D); cx++) for (int cz = Terrain.floor(b.minZ + 1e-3D); cz <= Terrain.floor(b.maxZ - 1e-3D); cz++)
+            for (int cy = Terrain.floor(b.minY - 0.5D); cy <= Terrain.floor(b.minY + 0.01D); cy++) {
+                AxisAlignedBB box = w.getBlock(cx, cy, cz).getCollisionBoundingBoxFromPool(w, cx, cy, cz);
+                if (box == null || !(b.maxX > box.minX && b.minX < box.maxX && b.maxZ > box.minZ && b.minZ < box.maxZ) || Math.abs(b.minY - box.maxY) >= 0.05D) continue;
+                if (cx == x && cy == y && cz == z) held = true;
+                else return false;
+            }
+        return held;
+    }
+
     /** Come to where a block can be touched, if it cannot be from here. */
     protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes) {
-        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
-        Map<String, Object> r = go(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
+        return reach(x, y, z, ticks, nodes, false);
+    }
+
+    /** The same; with 'beside', not to on top of it. */
+    protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes, boolean beside) {
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled() && !(beside && on(x, y, z))) return Agent.yes();
+        Map<String, Object> r = go(Pathfinder.reach(p(), x, y, z, beside), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
         if (ok(r) && Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) == null) {
             // The place was chosen for the sight from its middle: a body come to rest off the middle may not see.
             int[] c = cell();
@@ -191,7 +231,8 @@ abstract class Skill extends Routine {
     /**
      * Break a block within reach with the best of what is carried. With 'drops' asked for, a block that would break
      * into nothing (stone by a hand) is not broken. Sand and gravel that fall into the place are broken too, up to
-     * 'falls' of them.
+     * 'falls' of them. A block with lava against it is left standing: broken, it lets the lava out on whoever broke
+     * it (and in the Nether, where an ore as often as not has lava behind it, the lava runs fast).
      */
     protected final Map<String, Object> dig(int x, int y, int z, boolean drops, int falls) {
         World w = w();
@@ -201,6 +242,9 @@ abstract class Skill extends Routine {
             if (b.isAir(w, x, y, z) || b.getMaterial()
                 .isLiquid()) break;
             if (i > 0 && !(b instanceof BlockFalling)) break;
+            // (Nor the block stood on, with nothing under it to land on.)
+            if (on(x, y, z) && !caught(w, x, y, z, 9)) return r != null ? r : Agent.no("the agent stands on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " over a drop with no bottom near (or lava): it is not broken from on top of it");
+            if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
             if (drops && !tool.harvests) throw new Failed(
                 "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
@@ -509,19 +553,41 @@ abstract class Skill extends Routine {
      * it (and that failing, as near as could be come).
      */
     protected final Map<String, Object> approach(int x, int y, int z, int ticks) {
-        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
+        return approach(x, y, z, ticks, false);
+    }
+
+    /**
+     * The same for a block that is to be broken: not to on top of it, unless what is under it would catch the one
+     * who stood there when it is gone.
+     */
+    protected final Map<String, Object> approach(int x, int y, int z, int ticks, boolean breaking) {
+        boolean beside = breaking && !caught(w(), x, y, z, 3);
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled() && !(beside && on(x, y, z))) return Agent.yes();
         int end = age + ticks;
-        Navigate n = new Navigate(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, 3D, false, ticks);
+        Navigate n = new Navigate(Pathfinder.reach(p(), x, y, z, beside), "within reach of the block at " + x + " " + y + " " + z, 3D, false, ticks);
         n.nodes = 6000;
         n.nearer = true;
         Map<String, Object> r = sub(n);
         if (ok(r)) return r;
         land();
-        r = tunnel(Burrow.touch(w(), x, y, z), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
+        r = tunnel(Burrow.touch(w(), x, y, z, beside), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
         if (!ok(r)) return r;
         land();
-        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null) return Agent.yes();
-        return reach(x, y, z, 200, 2000);
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && !(beside && on(x, y, z))) return Agent.yes();
+        return reach(x, y, z, 200, 2000, beside);
+    }
+
+    /** When this tick's share of a long reckoning began. */
+    private long reckoning;
+
+    /**
+     * A breath in a long reckoning: after a few milliseconds of it the server is let go on a tick (the body stands
+     * meanwhile), so that a way looked for through tens of thousands of cells stops nobody else.
+     */
+    private void breathe() {
+        if (System.nanoTime() - reckoning < 4_000_000L) return;
+        pause();
+        reckoning = System.nanoTime();
     }
 
     /** Go to a goal by a way that may be broken through what stands in it. */
@@ -532,11 +598,12 @@ abstract class Skill extends Routine {
             foot();
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
-            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising);
+            reckoning = System.nanoTime();
+            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
             int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
             if (!plan.found && deep > 3) {
-                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising);
+                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
                 if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
             }
             if (plan.steps.isEmpty()) {

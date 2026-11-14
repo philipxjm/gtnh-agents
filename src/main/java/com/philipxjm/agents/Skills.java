@@ -43,7 +43,7 @@ final class Skills {
             if (built) grant = new int[] { x, y, z };
             Map<String, Integer> before = Inv.totals(p());
             say("going to " + id);
-            Map<String, Object> r = approach(x, y, z, ticks);
+            Map<String, Object> r = approach(x, y, z, ticks, true);
             if (!ok(r)) return r;
             say("breaking " + id);
             r = dig(x, y, z, !anyhow, 0);
@@ -77,6 +77,9 @@ final class Skills {
 
         @Override
         Map<String, Object> run() {
+            // (Into a portal no way is reckoned, and none is to be broken to it.)
+            if (y != null && w().getBlock(Terrain.floor(x), Terrain.floor(y), Terrain.floor(z)).getMaterial() == net.minecraft.block.material.Material.portal)
+                throw new Failed(words + " is inside a portal: 'through' walks into one and out on the far side; no other order goes into it");
             say("going to " + words);
             return travel(goal, x, y, z, words, ticks);
         }
@@ -471,6 +474,11 @@ final class Skills {
         /** With 'on': the top of the block is clicked where it is in sight (seed goes on the top of tilled earth). */
         private boolean top;
 
+        /** A stack as it stands: what it is, how many, how worn. */
+        private static String stamp(ItemStack st) {
+            return st == null ? "-" : Spec.key(st) + "x" + st.stackSize + (st.hasTagCompound() ? st.getTagCompound().toString() : "") + " ";
+        }
+
         private static String look(World w, int x, int y, int z) {
             return Agent.blockName(w.getBlock(x, y, z)) + "@" + w.getBlockMetadata(x, y, z) + (w.getTileEntity(x, y, z) == null ? " " : "+ ");
         }
@@ -505,7 +513,15 @@ final class Skills {
                     .isLiquid()) {
                     if (held == null) throw new Failed("nothing in hand to use on " + id);
                     Packets.useItem(a.handler, held);
-                } else Packets.place(a.handler, x, y, z, hit.sideHit, held, (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+                } else {
+                    int nx = x + FX[hit.sideHit], ny = y + FY[hit.sideHit], nz = z + FZ[hit.sideHit];
+                    String was = stamp(held) + look(w, x, y, z) + look(w, nx, ny, nz) + p().openContainer.windowId + p().isPlayerSleeping();
+                    Packets.place(a.handler, x, y, z, hit.sideHit, held, (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+                    // (A client's right click goes on, where the block and the thing in hand made nothing of each
+                    // other, to use the thing as on nothing: so a full bucket is emptied against the face looked at.)
+                    ItemStack now = p().inventory.getCurrentItem();
+                    if (now != null && was.equals(stamp(now) + look(w, x, y, z) + look(w, nx, ny, nz) + p().openContainer.windowId + p().isPlayerSleeping())) Packets.useItem(a.handler, now);
+                }
                 Packets.swing(a.handler);
                 pause(4);
                 done++;
@@ -622,7 +638,8 @@ final class Skills {
                     // (What lies under much ground is dearer than what is as far off in the open: the ground has to be
                     // dug through, as far as the agent is not already down there with it.)
                     double dx = c.x + 0.5D - p.posX, dy = c.y - p.posY, dz = c.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dy * dy * 2D + dz * dz);
-                    double cover = Math.max(0, w.getHeightValue(c.x, c.z) - 1 - c.y);
+                    // (Under a roof, the Nether, all lies under ground by that count: there what shows a side is in the open.)
+                    double cover = w.provider.hasNoSky ? (Scan.exposed(w, c.x, c.y, c.z) ? 0 : 3) : Math.max(0, w.getHeightValue(c.x, c.z) - 1 - c.y);
                     d += 3D * Math.min(cover, d);
                     if (d < best) {
                         best = d;
@@ -638,6 +655,12 @@ final class Skills {
                         + h.block.getHarvestLevel(w.getBlockMetadata(h.x, h.y, h.z)) + ")";
                     continue;
                 }
+                // (Nor what has lava against it: broken, it would let the lava out on the one who broke it.)
+                if (Burrow.lavaBy(w, h.x, h.y, h.z)) {
+                    skip.add(Burrow.key(h.x, h.y, h.z));
+                    lastWhy = "lava lies against the " + id + " at " + h.x + " " + h.y + " " + h.z + " (left standing: broken, it would let the lava out)";
+                    continue;
+                }
                 Inv.Tool tool = Inv.best(p, h.x, h.y, h.z);
                 if (tool.slot >= 0 && spare > 0 && Inv.left(p.inventory.mainInventory[tool.slot]) <= spare) {
                     ItemStack worn = p.inventory.mainInventory[tool.slot];
@@ -646,7 +669,7 @@ final class Skills {
                 }
                 say("going to " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                 grant = built ? new int[] { h.x, h.y, h.z } : null;
-                Map<String, Object> r = approach(h.x, h.y, h.z, 1600);
+                Map<String, Object> r = approach(h.x, h.y, h.z, 1600, true);
                 if (ok(r)) {
                     say("breaking " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                     try {

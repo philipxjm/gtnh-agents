@@ -34,6 +34,8 @@ final class Navigate extends Task {
     int nodes = NODES;
     /** With no way there: go as near as a body gets, and then say there is no way. */
     boolean nearer;
+    /** The way may lead into a portal (the goal is in one): otherwise none does. */
+    boolean portals;
     private String shortOf;
 
     private Pathfinder search;
@@ -65,7 +67,7 @@ final class Navigate extends Task {
             if (search == null) {
                 if (!p.onGround && !p.isInWater() && !p.isOnLadder()) return null; // in the air: wait to land
                 if (searches >= 40) return over(a, false, "the way to " + words + " keeps changing under the agent");
-                search = new Pathfinder(p, goal, maxFall, nodes);
+                search = new Pathfinder(p, goal, maxFall, nodes, portals);
                 searches++;
                 if (search.start == null) return over(a, false, "the agent is nowhere a body can stand (inside a block, or over nothing)");
             }

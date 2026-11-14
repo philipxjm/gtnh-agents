@@ -171,8 +171,14 @@ final class Tasks {
         Map<String, Object> tick(Agent a) {
             EntityPlayerMP p = a.player;
             World w = p.worldObj;
+            // (Only while the head is in it: a body pushed out of what it was set down in, a portal's post, lets the post be.)
+            int[] in = cell(p);
+            if (cell != null && (in == null || in[0] != cell[0] || in[1] != cell[1] || in[2] != cell[2])) {
+                if (begun) Packets.dig(a.handler, Packets.DIG_ABORT, cell[0], cell[1], cell[2], 0);
+                cell = null;
+            }
             if (cell == null) {
-                cell = cell(p);
+                cell = in;
                 if (cell == null) return Agent.yes();
                 block = w.getBlock(cell[0], cell[1], cell[2]);
                 progress = 0F;

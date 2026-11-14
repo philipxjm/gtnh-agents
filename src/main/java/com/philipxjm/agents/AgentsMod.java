@@ -58,6 +58,8 @@ public class AgentsMod {
         if (cfg.hasChanged()) cfg.save();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Built.INSTANCE);
+        // (Agents hears the server's ticks on one bus and what hurts an agent on the other.)
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Agents.INSTANCE);
         FMLCommonHandler.instance()
             .bus()
             .register(Agents.INSTANCE);

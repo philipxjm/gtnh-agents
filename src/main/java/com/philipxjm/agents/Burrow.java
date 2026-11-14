@@ -38,6 +38,11 @@ final class Burrow {
 
     /** Where a block can be touched from: beside it at the height of the feet or the head, on it, or under it. */
     static Goal touch(final World w, final int tx, final int ty, final int tz) {
+        return touch(w, tx, ty, tz, false);
+    }
+
+    /** The same; with 'beside', not from on top of it (it is to be broken, and nothing under it would catch who stood on it). */
+    static Goal touch(final World w, final int tx, final int ty, final int tz, final boolean beside) {
         return new Goal() {
 
             @Override
@@ -45,7 +50,8 @@ final class Burrow {
                 int dy = ty - y, man = Math.abs(tx - x) + Math.abs(tz - z);
                 if (man == 1) return dy == 0 || dy == 1;
                 if (man != 0) return false;
-                if (dy == -1 || dy == 2) return true;
+                if (dy == -1) return !beside;
+                if (dy == 2) return true;
                 if (dy < 2 || dy > 5) return false;
                 // Higher over the head: with nothing between.
                 for (int yy = y + 2; yy < ty; yy++) {
@@ -72,6 +78,8 @@ final class Burrow {
 
             @Override
             public boolean met(int x, int y, int z) {
+                // (A world under a roof, the Nether, has no open to come out into: its caverns are all the open there is.)
+                if (w.provider.hasNoSky) return true;
                 if (!w.canBlockSeeTheSky(x, y + 1, z)) return false;
                 int level = 0;
                 for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if ((dx != 0 || dz != 0) && Scan.top(w, x + dx, z + dz) <= y) level++;
@@ -80,7 +88,7 @@ final class Burrow {
 
             @Override
             public double left(int x, int y, int z) {
-                return Math.max(0, w.getHeightValue(x, z) - 1 - y);
+                return w.provider.hasNoSky ? 0 : Math.max(0, w.getHeightValue(x, z) - 1 - y);
             }
         };
     }
@@ -183,6 +191,12 @@ final class Burrow {
     private int fall = 3;
     /** Whether a pillar may be raised where somebody has built (a scaffold, taken down again by who raised it). */
     private boolean raise;
+    /**
+     * Called now and then in a long search, by one who can let the server go on meanwhile (a routine, which waits a
+     * tick when it has reckoned its share of this one): a search of many thousand cells is seconds long, and the
+     * server stands still for whoever does not.
+     */
+    private Runnable breath;
     /** The blocks in the way that were left standing for being part of what somebody built. */
     private final List<int[]> sparedAt = new ArrayList<>();
 
@@ -207,7 +221,8 @@ final class Burrow {
             Block b = w.getBlock(x, y, z);
             Material m = b.getMaterial();
             if (b.isAir(w, x, y, z)) v = OPEN;
-            else if (m == Material.lava || m == Material.fire) v = LAVA;
+            // (A portal with them: no way leads through one, and its frame is not broken from about it.)
+            else if (m == Material.lava || m == Material.fire || m == Material.portal) v = LAVA;
             else if (m.isLiquid()) v = WATER;
             else if (b.getCollisionBoundingBoxFromPool(w, x, y, z) == null && m != Material.web) v = OPEN;
             else {
@@ -383,12 +398,17 @@ final class Burrow {
 
     /** The same; with 'raise', a pillar may be built up where somebody has built too (a scaffold to be taken down again). */
     static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise) {
+        return plan(p, sx, sy, sz, goal, spare, limit, fall, raise, null);
+    }
+
+    /** The same, with a breath taken now and then (see {@link #breath}). */
+    static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, int fall, boolean raise, Runnable breath) {
         // A way not found within the cells that may be looked at is looked for again more straight at the goal (a
         // way out from deep under, or round a lode that cannot be broken, is else a ball of every way as long).
         Plan best = null;
         int looked = 0;
         for (float keen = 1F; keen <= 9F; keen *= 3F) {
-            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise);
+            Plan plan = plan(p, sx, sy, sz, goal, spare, limit, keen, fall, raise, breath);
             looked += plan.looked;
             if (best == null || plan.found || plan.left < best.left) best = plan;
             if (plan.found) break;
@@ -397,10 +417,11 @@ final class Burrow {
         return best;
     }
 
-    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise) {
+    private static Plan plan(EntityPlayerMP p, int sx, int sy, int sz, Goal goal, int spare, int limit, float keen, int fall, boolean raise, Runnable breath) {
         Burrow s = new Burrow(p, goal, spare);
         s.fall = fall;
         s.raise = raise;
+        s.breath = breath;
         Plan plan = new Plan();
         Node start = s.node(sx, sy, sz);
         // What a cell on the way costs, by the look of the straight line: so that a long tunnel is not searched as
@@ -430,6 +451,7 @@ final class Burrow {
             if (n.closed) continue;
             n.closed = true;
             plan.looked++;
+            if (breath != null && (plan.looked & 63) == 0) breath.run();
             double l = goal.left(n.x, n.y, n.z);
             if (goal.met(n.x, n.y, n.z)) {
                 best = n;
