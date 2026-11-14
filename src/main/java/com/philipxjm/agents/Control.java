@@ -106,7 +106,7 @@ final class Control {
         route("/ground", q -> now(() -> {
             Agent a = living(q);
             int[] at = q.has("at") ? ints(q, "at", 2) : new int[] { Terrain.floor(a.player.posX), Terrain.floor(a.player.posZ) };
-            return Scan.ground(a.player.worldObj, at[0], at[1], Math.max(1, Math.min(40, num(q, "radius", 16).intValue())));
+            return Scan.ground(a.player.worldObj, at[0], at[1], Math.max(1, Math.min(40, num(q, "radius", 16).intValue())), num(q, "y", Terrain.floor(a.player.posY + 0.2D)).intValue());
         }));
         route("/store", q -> {
             int radius = Math.max(1, Math.min(64, num(q, "radius", 16).intValue()));
@@ -403,6 +403,19 @@ final class Control {
             if (q.has("from")) pl.from = ints(q, "from", 3);
             return skill(q, pl, 2400);
         });
+        route("/cast", q -> {
+            int[] at = ints(q, "at", 3);
+            Portal.Cast c = new Portal.Cast(at[0], at[1], at[2]);
+            if (q.has("from")) c.from = ints(q, "from", 3);
+            return skill(q, c, 1200);
+        });
+        route("/portal", q -> {
+            int[] at = ints(q, "at", 3);
+            String axis = q.has("axis") ? str(q, "axis") : "x";
+            if (!axis.equals("x") && !axis.equals("z")) throw new IllegalArgumentException("axis: \"x\" or \"z\" (the way the frame's four blocks run from 'at')");
+            return skill(q, new Portal.Frame(at[0], at[1], at[2], axis.equals("x"), !q.has("light") || flag(q, "light")), 6000);
+        });
+        route("/through", q -> skill(q, new Portal.Through(q.has("at") ? ints(q, "at", 3) : null, Math.max(2, Math.min(96, num(q, "radius", 32).intValue())), span(q, 2400)), 2400));
         route("/gather", q -> {
             Spec what = new Spec(str(q, "what"));
             int[] y = q.has("y") ? ints(q, "y", 2) : new int[] { 0, 255 };

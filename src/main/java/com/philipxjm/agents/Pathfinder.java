@@ -157,7 +157,13 @@ final class Pathfinder {
     int expanded;
 
     Pathfinder(EntityPlayerMP p, Goal goal, double maxFall, int limit) {
-        this.t = new Terrain(p);
+        this(p, goal, maxFall, limit, false);
+    }
+
+    /** With 'portals', a portal is a place like another (for one who means to go through it); else it is kept out of. */
+    Pathfinder(EntityPlayerMP p, Goal goal, double maxFall, int limit, boolean portals) {
+        // (A body that stands in a portal, come out of it this moment, has to walk out of it: no cooldown runs while it stands there.)
+        this.t = new Terrain(p, portals || Terrain.inPortal(p));
         this.goal = goal;
         this.maxFall = maxFall;
         this.limit = limit;

@@ -150,6 +150,17 @@ public final class Agents {
         if (a != null && a.player != event.player && a.handler.playerEntity != event.player) leave(a, "an account took the name");
     }
 
+    /** What hurts an agent is kept for whoever asks after it (and a death is told with its cause). */
+    @SubscribeEvent
+    public void onHurt(net.minecraftforge.event.entity.living.LivingHurtEvent event) {
+        if (!(event.entityLiving instanceof EntityPlayerMP) || event.source == null) return;
+        Agent a = agents.get(key(event.entityLiving.getCommandSenderName()));
+        if (a == null || a.player != event.entityLiving && a.handler.playerEntity != event.entityLiving) return;
+        a.hurtBy = event.source.damageType;
+        a.hurtAmount = event.ammount;
+        a.hurtAt = event.entityLiving.worldObj.getTotalWorldTime();
+    }
+
     private static String key(String name) {
         return name.toLowerCase(java.util.Locale.ROOT);
     }

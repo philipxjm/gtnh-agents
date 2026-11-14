@@ -156,13 +156,38 @@ final class Scan {
         if (hits.size() > limit) hits.subList(limit, hits.size()).clear();
     }
 
+    /** Whether a block is ground: something a body stands on (not a tree, a plant or a liquid). */
+    private static boolean ground(World w, int x, int y, int z) {
+        Block b = w.getBlock(x, y, z);
+        if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) return false;
+        net.minecraft.block.material.Material m = b.getMaterial();
+        return !m.isLiquid() && m.blocksMovement() && m != net.minecraft.block.material.Material.plants && m != net.minecraft.block.material.Material.vine;
+    }
+
     /**
-     * The lie of the land about a place, as one sees it looking over it: for each column the height of the ground
-     * (the topmost block that is not air, leaves, a trunk or a plant), drawn as a map of rows from north to south, each
-     * a string from west to east of how far the ground stands above the lowest ('0'-'9', then 'a'-'z'); '~' where
-     * water lies on top, '^' where something made stands (a block with a tile entity), '#' where the ground is part of
-     * what somebody built, '?' where the world is not loaded.
+     * The ground's top block in a column for one who stands at a height. Under the sky that is the top of the column.
+     * Under a roof (the Nether) the top of the column is the roof, and the ground is the floor of the room the height
+     * is in: the first ground under it, or, with the height inside the rock, the floor of the nearest room over or
+     * under it (the height itself where there is none within a few blocks).
      */
+    static int top(World w, int x, int z, int near) {
+        if (!w.provider.hasNoSky) return top(w, x, z);
+        if (!w.blockExists(x, 64, z)) return 0;
+        near = Math.max(1, Math.min(254, near));
+        if (!ground(w, x, near, z)) {
+            for (int y = near - 1; y > 0; y--) if (ground(w, x, y, z)) return y;
+            return 0;
+        }
+        for (int d = 1; d <= 24; d++) {
+            if (near + d < 255 && !ground(w, x, near + d, z)) return near + d - 1;
+            if (near - d > 1 && !ground(w, x, near - d, z)) {
+                for (int y = near - d - 1; y > 0; y--) if (ground(w, x, y, z)) return y;
+                return 0;
+            }
+        }
+        return near;
+    }
+
     /** The height of the ground's top block in a column: trees, plants and water looked past (0 where none is known). */
     static int top(World w, int x, int z) {
         if (!w.blockExists(x, 64, z)) return 0;
@@ -176,7 +201,16 @@ final class Scan {
         return 0;
     }
 
-    static Map<String, Object> ground(World w, int cx, int cz, int r) {
+    /**
+     * The lie of the land about a place, as one sees it looking over it: for each column the height of the ground
+     * (the topmost block that is not air, leaves, a trunk or a plant), drawn as a map of rows from north to south, each
+     * a string from west to east of how far the ground stands above the lowest ('0'-'9', then 'a'-'z'); '~' where
+     * water lies on top, '!' where lava does, '^' where something made stands (a block with a tile entity), '#' where
+     * the ground is part of what somebody built, '?' where the world is not loaded. Under a roof (the Nether) the
+     * ground is what lies under a height ('near': the floor of the cavern one stands in), not the roof's top.
+     */
+    static Map<String, Object> ground(World w, int cx, int cz, int r, int near) {
+        boolean roof = w.provider.hasNoSky;
         int n = 2 * r + 1;
         int[][] h = new int[n][n];
         char[][] mark = new char[n][n];
@@ -185,12 +219,19 @@ final class Scan {
             int x = cx - r + dx, z = cz - r + dz;
             h[dz][dx] = -1;
             if (!w.blockExists(x, 64, z)) continue;
-            for (int y = Math.min(255, w.getHeightValue(x, z) + 1); y > 0; y--) {
+            int from = Math.min(255, w.getHeightValue(x, z) + 1);
+            if (roof) {
+                // (Looked down on from the height asked about; where that is in the rock, from the room next over it,
+                // and where there is none within a couple of dozen blocks the rock itself stands there as a wall.)
+                from = Math.max(1, Math.min(254, near + 1));
+                while (from < 254 && from < near + 24 && ground(w, x, from, z)) from++;
+            }
+            for (int y = from; y > 0; y--) {
                 Block b = w.getBlock(x, y, z);
                 if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) continue;
                 net.minecraft.block.material.Material m = b.getMaterial();
                 if (m.isLiquid()) {
-                    mark[dz][dx] = '~';
+                    mark[dz][dx] = m == net.minecraft.block.material.Material.lava ? '!' : '~';
                     h[dz][dx] = y;
                     break;
                 }
@@ -200,7 +241,7 @@ final class Scan {
                 h[dz][dx] = y;
                 break;
             }
-            if (h[dz][dx] >= 0 && mark[dz][dx] != '~') {
+            if (h[dz][dx] >= 0 && mark[dz][dx] != '~' && mark[dz][dx] != '!') {
                 low = Math.min(low, h[dz][dx]);
                 high = Math.max(high, h[dz][dx]);
             }
@@ -222,7 +263,8 @@ final class Scan {
         m.put("low", low);
         m.put("high", high);
         m.put("rows", rows);
-        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ^ a chest or machine, # ground that is part of what somebody built (not to be dug or built on unasked)");
+        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ! lava, ^ a chest or machine, # ground that is part of what somebody built (not to be dug or built on unasked)"
+            + (roof ? "; under a roof: the floor under the height " + near + " in each column (the rock itself where it stands higher)" : ""));
         return m;
     }
 }

@@ -113,11 +113,11 @@ abstract class Skill extends Routine {
                     // Far off, and no way on from here (a wall of rock, a pit all round): a way is broken to the
                     // ground some way on towards the place, and the walk taken up again from there.
                     int wx = Terrain.floor(p().posX + dx * 20D / far), wz = Terrain.floor(p().posZ + dz * 20D / far);
-                    int top = Scan.top(w(), wx, wz);
+                    int top = Scan.top(w(), wx, wz, c[1]);
                     t = tunnel(Burrow.cell(wx, top > 0 ? top + 1 : Terrain.floor(p().posY), wz), "a way on towards " + words, end - age);
                     if (ok(t)) did.add("broke a way on to " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
                 } else {
-                    int ty = gy == null ? Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz)) + 1 : Terrain.floor(gy);
+                    int ty = gy == null ? Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz), c[1]) + 1 : Terrain.floor(gy);
                     t = tunnel(Burrow.cell(Terrain.floor(gx), ty, Terrain.floor(gz)), words, end - age);
                     if (ok(t)) {
                         Map<String, Object> m = Agent.yes();
@@ -191,7 +191,8 @@ abstract class Skill extends Routine {
     /**
      * Break a block within reach with the best of what is carried. With 'drops' asked for, a block that would break
      * into nothing (stone by a hand) is not broken. Sand and gravel that fall into the place are broken too, up to
-     * 'falls' of them.
+     * 'falls' of them. A block with lava against it is left standing: broken, it lets the lava out on whoever broke
+     * it (and in the Nether, where an ore as often as not has lava behind it, the lava runs fast).
      */
     protected final Map<String, Object> dig(int x, int y, int z, boolean drops, int falls) {
         World w = w();
@@ -201,6 +202,7 @@ abstract class Skill extends Routine {
             if (b.isAir(w, x, y, z) || b.getMaterial()
                 .isLiquid()) break;
             if (i > 0 && !(b instanceof BlockFalling)) break;
+            if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
             if (drops && !tool.harvests) throw new Failed(
                 "nothing carried gets the drops of " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " (it wants a " + b.getHarvestTool(w.getBlockMetadata(x, y, z)) + " of level "
@@ -505,6 +507,19 @@ abstract class Skill extends Routine {
         return reach(x, y, z, 200, 2000);
     }
 
+    /** When this tick's share of a long reckoning began. */
+    private long reckoning;
+
+    /**
+     * A breath in a long reckoning: after a few milliseconds of it the server is let go on a tick (the body stands
+     * meanwhile), so that a way looked for through tens of thousands of cells stops nobody else.
+     */
+    private void breathe() {
+        if (System.nanoTime() - reckoning < 4_000_000L) return;
+        pause();
+        reckoning = System.nanoTime();
+    }
+
     /** Go to a goal by a way that may be broken through what stands in it. */
     protected final Map<String, Object> tunnel(Burrow.Goal goal, String words, int ticks) {
         int end = age + ticks;
@@ -513,11 +528,12 @@ abstract class Skill extends Routine {
             foot();
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
-            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising);
+            reckoning = System.nanoTime();
+            Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
             int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
             if (!plan.found && deep > 3) {
-                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising);
+                Burrow.Plan hard = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, deep, raising, this::breathe);
                 if (hard.found || plan.steps.isEmpty() && !hard.steps.isEmpty()) plan = hard;
             }
             if (plan.steps.isEmpty()) {

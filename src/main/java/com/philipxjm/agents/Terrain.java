@@ -66,10 +66,29 @@ final class Terrain {
     int doorX, doorY, doorZ;
     /** Set when anything asked about lay in a chunk that is not loaded. */
     boolean sawUnloaded;
+    /**
+     * Whether a portal is a place to walk into. It is not, to one who only means to get by: a body that stands a few
+     * seconds in one is in another world. To one who means to go through, or has just come out of one, it is.
+     */
+    private final boolean portals;
 
     Terrain(EntityPlayerMP body) {
+        this(body, false);
+    }
+
+    Terrain(EntityPlayerMP body, boolean portals) {
         this.world = body.worldObj;
         this.body = body;
+        this.portals = portals;
+    }
+
+    /** Whether any part of a body is in a portal. */
+    static boolean inPortal(EntityPlayerMP p) {
+        World w = p.worldObj;
+        AxisAlignedBB b = p.boundingBox;
+        for (int x = floor(b.minX + EPS); x <= floor(b.maxX - EPS); x++) for (int y = floor(b.minY + EPS); y <= floor(b.maxY - EPS); y++) for (int z = floor(b.minZ + EPS); z <= floor(b.maxZ - EPS); z++)
+            if (w.blockExists(x, y, z) && w.getBlock(x, y, z).getMaterial() == Material.portal) return true;
+        return false;
     }
 
     static long key(int x, int y, int z) {
@@ -95,6 +114,7 @@ final class Terrain {
         if (m == Material.water) c.flags |= WATER;
         else if (m.isLiquid()) c.flags |= HAZARD; // lava, and whatever else a mod pours
         if (m == Material.fire || m == Material.web || b instanceof BlockCactus || AVOID.contains(b)) c.flags |= HAZARD;
+        if (m == Material.portal && !portals) c.flags |= HAZARD;
         if (b == Blocks.soul_sand) c.flags |= SLOW;
         if (b instanceof BlockFarmland) c.flags |= TENDER;
         try {

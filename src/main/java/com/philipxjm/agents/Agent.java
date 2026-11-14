@@ -58,6 +58,10 @@ final class Agent {
     /** Ticks with nothing to do. */
     private int idle;
     int deaths;
+    /** What last hurt it (the game's name for the cause: lava, inFire, fall, inWall, starve, a mod's own), how much, and when (the world's ticks). */
+    String hurtBy;
+    float hurtAmount;
+    long hurtAt;
     private short action;
     private boolean wasAlive = true;
 
@@ -76,7 +80,7 @@ final class Agent {
         boolean alive = alive();
         if (wasAlive && !alive) {
             deaths++;
-            AgentLog.info(name + " died at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ));
+            AgentLog.info(name + " died at " + r(player.posX) + " " + r(player.posY) + " " + r(player.posZ) + " in dimension " + player.dimension + (hurtBy == null ? "" : " (" + hurtBy + ")"));
             fail("died");
         }
         wasAlive = alive;
@@ -160,15 +164,61 @@ final class Agent {
         boolean under = alive() && p.isInsideOfMaterial(net.minecraft.block.material.Material.water) && (task == null || p.getAir() < 100);
         p.setJumping((jump && reflex == null) || under);
         double x0 = p.posX, y0 = p.posY, z0 = p.posZ;
+        // A client pushes its body out of a block it finds a corner of itself in (the far side of a portal sets one
+        // down against the portal's post, and whoever stays there smothers).
+        double half = p.width * 0.35D;
+        for (int i = 0; i < 4 && alive(); i++) pushOut(p, p.posX + ((i & 1) == 0 ? -half : half), p.boundingBox.minY + 0.5D, p.posZ + ((i & 2) == 0 ? -half : half));
         // The living update: gravity, the move itself (and the hunger it costs), breath, food, the item in use, sleep,
         // the items walked over.
         p.onUpdateEntity();
         p = handler.playerEntity;
         // A fall's damage: the server takes a client's word for how far it fell, and so counts it here.
         p.handleFalling(p.posY - y0, p.onGround);
-        if (p.posX != x0 || p.posZ != z0) MinecraftServer.getServer()
+        // Where it is, told each tick as a client's every movement packet tells it: the chunks about it are loaded
+        // for where it is told to be, and a body set down elsewhere (by a command, by its own respawn) and standing
+        // still was never told of. (Nothing is done by it till the body is eight blocks from where it was last told.)
+        MinecraftServer.getServer()
             .getConfigurationManager()
             .updatePlayerPertinentChunks(p);
+        // (The world itself ticks a player only with all loaded for two chunks round it; one it leaves out stands
+        // outside time, which mods that count a player's ticks take badly: said once, for whoever wonders.)
+        if (p.ticksExisted != lived) {
+            lived = p.ticksExisted;
+            stale = 0;
+        } else if (++stale == 100) AgentLog.info(name + " is not ticked by the world at " + r(p.posX) + " " + r(p.posY) + " " + r(p.posZ) + " in dimension " + p.dimension + " (not all is loaded about it?)");
+    }
+
+    /** The body's count of the ticks it has lived, as the world keeps it, and for how many ticks it has stood still. */
+    private int lived = -1, stale;
+
+    /** The client's own: a point of the body in a whole block is given a push to the nearest side of it that is free. */
+    private static void pushOut(EntityPlayerMP p, double x, double y, double z) {
+        World w = p.worldObj;
+        int i = Terrain.floor(x), j = Terrain.floor(y), k = Terrain.floor(z);
+        if (!cube(w, i, j, k) && !cube(w, i, j + 1, k)) return;
+        double dx = x - i, dz = z - k, least = 9999D;
+        int way = -1;
+        if (!cube(w, i - 1, j, k) && !cube(w, i - 1, j + 1, k) && dx < least) {
+            least = dx;
+            way = 0;
+        }
+        if (!cube(w, i + 1, j, k) && !cube(w, i + 1, j + 1, k) && 1D - dx < least) {
+            least = 1D - dx;
+            way = 1;
+        }
+        if (!cube(w, i, j, k - 1) && !cube(w, i, j + 1, k - 1) && dz < least) {
+            least = dz;
+            way = 2;
+        }
+        if (!cube(w, i, j, k + 1) && !cube(w, i, j + 1, k + 1) && 1D - dz < least) way = 3;
+        if (way == 0) p.motionX = -0.1D;
+        if (way == 1) p.motionX = 0.1D;
+        if (way == 2) p.motionZ = -0.1D;
+        if (way == 3) p.motionZ = 0.1D;
+    }
+
+    private static boolean cube(World w, int x, int y, int z) {
+        return w.blockExists(x, y, z) && w.getBlock(x, y, z).isNormalCube();
     }
 
     boolean alive() {
@@ -359,6 +409,14 @@ final class Agent {
         m.put("sleeping", p.isPlayerSleeping());
         m.put("alive", alive());
         m.put("deaths", deaths);
+        // (What hurt it last, while that is news: within the last minute.)
+        if (hurtBy != null && p.worldObj.getTotalWorldTime() - hurtAt < 1200L && p.worldObj.getTotalWorldTime() >= hurtAt) {
+            Map<String, Object> h = new LinkedHashMap<>();
+            h.put("by", hurtBy);
+            h.put("amount", r(hurtAmount));
+            h.put("ticksAgo", p.worldObj.getTotalWorldTime() - hurtAt);
+            m.put("hurt", h);
+        }
         m.put("gameMode", p.theItemInWorldManager.getGameType().getName());
         m.put("task", task == null ? null : task.what);
         if (task != null && task.doing() != null) m.put("doing", task.doing());

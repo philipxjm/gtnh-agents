@@ -102,14 +102,16 @@ final class Tools {
             "at:pos:[x, y, z] to join at, for a first join");
         tool("despawn", "Take an agent out of the world (its inventory and place are kept for the next spawn).", NAME);
         tool("state", "An agent's place (pos: its feet), dimension, health and food (20 is full), what is in hand, its inventory, the window open before it (a chest, a "
-            + "machine: its slots), the time of day, and what it has heard in chat.", NAME);
+            + "machine: its slots), the time of day, what it has heard in chat, and what last hurt it if anything did in the last minute ('hurt': the cause by "
+            + "the game's name for it, as lava, inFire, fall, inWall, starve, or a mod's own).", NAME);
         tool("block", "The block at a place: its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]",
             "machine:boolean:also what a machine there shows of itself: the plain numbers it keeps (progress, heat, whether it is at work), the liquids in its "
                 + "tanks, and of a GregTech machine whether it is whole (mMachine) and running");
         tool("ground", "The lie of the land about a place, as one sees it looking over it: a map of the height of the ground in each column (trees and plants "
-            + "looked past), with water (~), chests and machines (^) and the ground of what somebody has built (#) marked. For choosing where to build, and "
-            + "where is level and nobody's.", NAME,
-            "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)");
+            + "looked past), with water (~), lava (!), chests and machines (^) and the ground of what somebody has built (#) marked. For choosing where to build, and "
+            + "where is level and nobody's. Under a roof (the Nether) it is the floor of the cavern at a height: the agent's own, or 'y'.", NAME,
+            "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)",
+            "y:integer:under a roof: the height whose floor is meant (where the agent stands unless given)");
         tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
             "range:number:blocks, 64 at most (16 unless given)");
         tool("inbox", "What players have asked of the agents in the game's chat: a line beginning with an agent's name (\"Ada, get some iron\") or with \"agents\" "
@@ -149,7 +151,7 @@ final class Tools {
             "exposed:boolean:only what has a side open to air or water", "y:array:[lowest, highest] height to look between",
             "ticks:integer:give up after this many ticks (12000 unless given, 72000 at most)", WAIT);
         tool("goto", "Travel: a way is found and walked, round walls, up by jumps and ladders, down by drops that do not hurt, through water and wooden doors, never "
-            + "through lava or fire. To a point ('to') a way is broken where none goes: out of a hole into the open first, and through what stands before a place that is "
+            + "through lava or fire, and never into a portal (that is 'through'). To a point ('to') a way is broken where none goes: out of a hole into the open first, and through what stands before a place that is "
             + "near (\"walk\": true for never breaking anything; and never through what somebody has built: a house is entered by its door, which is shut "
             + "again behind). Give 'to' (a point: [x, y, z], or [x, z] for any height) or 'block' (to come to where that "
             + "block can be touched: before 'dig' or 'use' on it). When there is no way the answer says the nearest place a body gets to.", NAME,
@@ -184,6 +186,26 @@ final class Tools {
             NAME, "at:xyz!:[x, y, z] of the cell the block is to be in", "what:string!:the kind of block, as for 'find'",
             "side:integer:the neighbour's face to click (as for 'use'); the first in sight unless given",
             "from:xyz:[x, y, z] of a cell to stand in for it: what turns to face the one who puts it down (a GregTech machine, a furnace) then faces that way", WAIT);
+        tool("cast", "Cast one block of obsidian in a cell (obsidian cannot be mined early in this pack; it is made where it is wanted): the agent stands in the "
+            + "cell beside it at its height, pours a bucket of lava into the cell (against the block under it or beside it), pours a bucket of water at its own "
+            + "feet, which turns the lava to obsidian at once, and takes the water up again. Carried: a bucket of lava (it comes back empty; a clay one is used "
+            + "up) and one bucket of water (it comes back full). Not in the Nether, where water boils off. The cell must be empty, with a block under it or beside "
+            + "it, and a cell beside it at its height must have a block under it to stand on ('place' one first where there is none).",
+            NAME, "at:xyz!:[x, y, z] of the cell the obsidian is to be in", "from:xyz:[x, y, z] of the cell to stand in, beside it at its height (the nearest that can be stood in unless given)", WAIT);
+        tool("portal", "Build a Nether portal and light it: a frame four wide and five high, its corners left out, of ten blocks of obsidian each cast in its "
+            + "place (see 'cast'), on level ground. 'at' is the frame's corner cell on the ground (the first cell over the ground; the frame runs three more cells "
+            + "from it along 'axis' and four up), and the ground must be level and clear for six blocks along (one beyond each end) and six up, with standing room "
+            + "along one side of it. Carried: 10 buckets of lava (fewer if part of the frame stands: what is obsidian already is kept, so an order cut short can be "
+            + "given again), 1 bucket of water, 8 blocks of dirt or cobblestone (two stay under the frame's sides, the rest come back) and, to light it, flint "
+            + "and steel. Answers with the frame's box and 'portal', a cell inside it. Takes a couple of minutes.",
+            NAME, "at:xyz!:[x, y, z] of the frame's corner cell on the ground", "axis:string:\"x\" (the frame runs east from 'at'; unless given) or \"z\" (south)",
+            "light:boolean:false to build the frame and not light it", WAIT);
+        tool("through", "Go through a Nether portal to the other world: the agent goes to it, walks in, stands in it till the world changes (four seconds), and "
+            + "steps out of it on the far side. Answers with the dimension it is now in (-1 the Nether, 0 the overworld), where it stands, and the portal it "
+            + "came out of ('portal': give that as 'at' to come back the same way). No other order walks into a portal: 'goto' and the rest keep out of them. "
+            + "In the Nether a block is an eighth of the overworld's: the game joins a portal to the nearest one on the other side, and makes one there if none is near.",
+            NAME, "at:xyz:[x, y, z] of a block of the portal (the nearest within 'radius' unless given)", "radius:integer:how far to look for a portal (32 unless given, 96 at most)",
+            "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
         tool("gather", "Get a number of something out of the world: again and again the nearest block of the kind is found, gone to (through what is in the way, if "
             + "need be), broken with the best tool carried, and its drops picked up, till there is enough or no more to be had. Counted in blocks broken, or with "
             + "'want' in how many more of an item are carried than at the start (the dust an ore drops, the flint of gravel). Answers with what was gained; ok false "
@@ -254,7 +276,8 @@ final class Tools {
             "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "
                 + "on that side (unless given, the first face in sight)",
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
-                + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled)",
+                + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled); a full bucket is "
+                + "emptied against the face clicked (lava or water put into the cell on that side of the block)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
                 + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, never the "
