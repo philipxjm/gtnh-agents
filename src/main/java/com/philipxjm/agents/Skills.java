@@ -43,7 +43,7 @@ final class Skills {
             if (built) grant = new int[] { x, y, z };
             Map<String, Integer> before = Inv.totals(p());
             say("going to " + id);
-            Map<String, Object> r = approach(x, y, z, ticks);
+            Map<String, Object> r = approach(x, y, z, ticks, true);
             if (!ok(r)) return r;
             say("breaking " + id);
             r = dig(x, y, z, !anyhow, 0);
@@ -669,7 +669,7 @@ final class Skills {
                 }
                 say("going to " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                 grant = built ? new int[] { h.x, h.y, h.z } : null;
-                Map<String, Object> r = approach(h.x, h.y, h.z, 1600);
+                Map<String, Object> r = approach(h.x, h.y, h.z, 1600, true);
                 if (ok(r)) {
                     say("breaking " + id + " at " + h.x + " " + h.y + " " + h.z + " (" + got + " of " + n + ")");
                     try {

@@ -135,6 +135,12 @@ final class Portal {
             if (!gives(w, x, y, z)) throw new Failed("there is " + Agent.blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + ": the cell to cast in must be empty");
             if (bucket(p(), Blocks.flowing_lava) < 0) throw new Failed("no bucket of lava is carried");
             if (bucket(p(), Blocks.flowing_water) < 0) throw new Failed("no bucket of water is carried (one is poured beside the lava and taken up again)");
+            // (Nor onto anybody: lava is poured into a cell nobody stands in.)
+            for (Object o : w.playerEntities) {
+                EntityPlayerMP q = (EntityPlayerMP) o;
+                if (q != p() && !q.isDead && q.boundingBox.intersectsWith(net.minecraft.util.AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1)))
+                    throw new Failed(q.getCommandSenderName() + " stands at " + x + " " + y + " " + z + ": no lava is poured there");
+            }
             if (from == null) from = beside(x, y, z);
             if (from[1] != y || Math.abs(from[0] - x) + Math.abs(from[2] - z) != 1) throw new Failed("the cell to stand in must be beside the cell cast in, at its height");
             say("casting obsidian at " + x + " " + y + " " + z);
@@ -320,12 +326,12 @@ final class Portal {
                 collect(c[0] + 0.5D, c[1] + 0.5D, c[2] + 0.5D, 4D, fill(), 100);
             }
             for (int[] c : CELLS) if (!obsidian(c[0], c[1])) throw new Failed("the frame is not whole: no obsidian at " + at(c[0], c[1])[0] + " " + at(c[0], c[1])[1] + " " + at(c[0], c[1])[2]);
-            // ---- lit
+            // ---- lit, from before it (and before it the agent is left in any case: the earth it took out fell inside the frame)
             boolean lit = lit();
+            int[] b = at(1, 0);
+            stand(b[0] + fx, b[1], b[2] + fz);
             if (light && !lit) {
                 say("lighting the portal");
-                int[] b = at(1, 0);
-                stand(b[0] + fx, b[1], b[2] + fz);
                 // (Flint and steel strikes a fire here about one time in three, and wears at every stroke: struck till
                 // the portal stands, or a fire burns in the frame and makes none of it.)
                 int[] in = at(1, 1);
@@ -453,6 +459,11 @@ final class Portal {
                 public boolean met(Pathfinder.Node n) {
                     if (n.kind != Pathfinder.STAND) return false;
                     World w = w();
+                    // (Nor where another stands: several come through one portal, and each steps out to a place of its own.)
+                    for (Object o : w.playerEntities) {
+                        EntityPlayerMP q = (EntityPlayerMP) o;
+                        if (q != p() && Terrain.floor(q.posX) == n.x && Terrain.floor(q.posZ) == n.z && Math.abs(q.posY - n.feet) < 2D) return false;
+                    }
                     for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) if (w.getBlock(n.x + dx, n.y + dy, n.z + dz).getMaterial() == Material.portal) return false;
                     return true;
                 }

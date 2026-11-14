@@ -134,6 +134,26 @@ What follows are things learned in this pack. Treat them as leads to check with 
   where a child may come up. Weeds spread from it: break them at once. Look a crop over with
   `block {at, machine: true}` (its growth and what it is).
 
+### The Nether
+- Sulfur and the other Nether ores are only there. A portal is built, not found: obsidian cannot be mined early
+  (it wants a far better pick), so it is cast in place. `portal {at, axis}` does the whole frame and lights it:
+  the agent carries 10 buckets of lava, 1 bucket of water, 8 dirt or cobblestone and flint and steel, and wants
+  level ground six blocks long with room beside it. `cast {at}` makes one block of obsidian (a lava bucket and a
+  water bucket carried).
+- Clay buckets do: a clay bucket of lava is used up when poured, a clay bucket of water comes back.
+- `through` goes through a portal (the nearest, or `at`) and answers with the portal on the far side; give that
+  as `at` to come back. No other order walks into a portal. An agent that dies in the Nether comes back at the
+  overworld's spawn.
+- In the Nether name the ore exactly: `gather {what: "gregtech:gt.blockores2@17022"}` is small sulfur ore
+  ("~sulfur" also means the sulfur clouds that float in the air there). It wants a pickaxe of
+  level 1. `find`, `gather`, `explore`, `goto` work as above ground; `ground` shows the floor of the cavern the
+  agent stands in, with lava as `!`. Ways are long there (round lava lakes): give `goto` and `through` plenty of
+  `ticks` (6000), and a point with a height ([x, y, z]) rather than a column.
+- Blocks with lava against them are left standing (the answer says so): look for the next ore.
+- Stay on Peaceful with lava buckets carried: on any other difficulty they burn the carrier to death in seconds,
+  and breaking ores in the Nether angers the pigmen.
+- With every agent in the Nether nothing is loaded in the overworld: furnaces and machines there stand still.
+
 ### Rubber
 - Sticky resin comes from rubber trees (IndustrialCraft: look up `items {"like": "rubber"}` for the wood's
   block, then `explore` for it); a treetap used on the resin spots of the trunk gives resin. `recipes

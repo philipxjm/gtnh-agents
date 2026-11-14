@@ -660,6 +660,34 @@ def t_queue():
     return f"three orders in a row by one (3 dirt gathered, stowed, 2 fetched back); a row stops at the order that fails; 'next' tells of {len(n['ended'])} ended tasks"
 
 
+@check('ledge')
+def t_ledge():
+    clear()
+    # A walk of stone eleven up, a block of wool in the middle of it, and the agent standing on the wool: the wool
+    # is broken from beside, not from on top of it (in the Nether an ore in a cavern's roof has a lake of lava under it).
+    build([blk(x, 14, -1172, 'minecraft:stone') for x in (204, 205, 206, 208, 209)] + [blk(207, 14, -1172, 'minecraft:wool')])
+    home((207.5, 15, -1171.5))
+    was = state()['health']
+    b = agent('break', at=[207, 14, -1172])
+    s = state()
+    assert b['ok'] and at(207, 14, -1172) == 'minecraft:air' and s['pos'][1] == 15 and s['health'] >= was, (b, s['pos'], s['health'], was)
+    # The same of a thin block that holds the body up in its own cell (a slab; in the Nether, a cloud over the lava).
+    build([blk(207, 14, -1172, 'minecraft:stone_slab')])
+    home((207.5, 14.5, -1171.5))
+    give('minecraft:wooden_pickaxe')
+    t = agent('break', at=[207, 14, -1172])
+    s = state()
+    assert t['ok'] and at(207, 14, -1172) == 'minecraft:air' and s['pos'][1] == 15 and s['health'] >= was, (t, s['pos'], s['health'], was)
+    # And one that can only be stood on is left: a post of one block over the drop.
+    build([blk(212, 14, -1168, 'minecraft:wool')])
+    home((212.5, 15, -1167.5))
+    g = agent('gather', what='minecraft:wool', count=1, radius=3, ticks=200)
+    s = state()
+    assert not g['ok'] and at(212, 14, -1168) == 'minecraft:wool' and s['pos'][1] == 15, (g, s['pos'])
+    rcon(f'tp {NAME} 208.5 4 -1172.5')
+    return f"a block broken from beside by the one who stood on it eleven up, and a slab likewise (the agent did not fall); one that can only be stood on is left: {g['error'][:110]}"
+
+
 LIQUIDS = 'minecraft:water|minecraft:flowing_water|minecraft:lava|minecraft:flowing_lava'
 
 

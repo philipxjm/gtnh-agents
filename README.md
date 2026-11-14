@@ -112,8 +112,9 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/block {at}`, `/entities {range}` | the world round it |
 | `/hold {forward, strafe, jump, sneak, sprint, ticks}` | keys held for a time |
 | `/walk {to:[x,z], range, sprint, ticks}` | a straight line, stopped at rest on the mark |
-| `/goto {to:[x,y,z] or [x,z], range, maxFall, sprint, ticks}` | a way found and walked: round walls, up by jumps and ladders, down by drops that do not hurt (`maxFall`, 3 unless said), through water, through wooden doors and gates, never through lava, fire or cactus |
+| `/goto {to:[x,y,z] or [x,z], range, maxFall, sprint, ticks}` | a way found and walked: round walls, up by jumps and ladders, down by drops that do not hurt (`maxFall`, 3 unless said), through water, through wooden doors and gates, never through lava, fire or cactus, nor into a portal |
 | `/goto {block:[x,y,z]}` | to where the block can be touched |
+| `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
 | `/use {at, side?}` | right click a block (place, open, sleep) |
@@ -141,6 +142,8 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/gather {what, count, want?, near?, spare?}` | the nearest blocks of a kind gone to (through what is in the way), broken with the best tool carried, the drops picked up, till there is enough |
 | `/break {at}`, `/collect {range, what?}` | one block broken and its drop picked up; items lying about picked up |
 | `/place {what, at, from?, side?}` | a carried block put into a cell; where no face is in sight from the ground a scaffold is built of the dirt or cobblestone carried, and taken down again |
+| `/cast {at, from?}` | one block of obsidian made where it is wanted: a bucket of lava poured into the cell, a bucket of water at the feet, the water taken up again |
+| `/portal {at, axis?, light?}` | a Nether portal built on level ground of ten such casts (10 buckets of lava, 1 of water, 8 dirt) and lit with flint and steel |
 | `/equip {what}`, `/eat {what?}` | a carried thing brought to hand; eating till fed |
 | `/recipes {what}` or `{of}` | what makes a thing (crafting, furnace, GregTech's machines), or what a thing is good for |
 | `/craft {what, count, using?}` | made from what is carried: the way worked out through the things between, laid out by hand in the grid or at a crafting table |
@@ -179,6 +182,35 @@ carried. It never breaks what holds something (a chest, a machine), nor what wan
 (an ore, a casing: broken so, it would be lost), nor glass, nor a block with lava against it, nor anything of
 what somebody has built (see "In a player's base").
 
+## The Nether
+
+Obsidian cannot be mined early in this pack, so a portal is cast where it stands (`Portal.java`), and the agents go
+through it as players do.
+
+- **`/portal`** builds the frame (four wide, five high, no corners) on level ground: the bottom two blocks cast on
+  the ground from before them, each side from a pillar of earth raised beside it (up a block, a cast, three
+  times), the top two over two blocks of earth put between the sides' tops, from on top of the frame; the earth
+  comes down again but for two blocks under the sides. About half a minute. Carried: 10 buckets of lava (iron or
+  clay; a clay one is used up by the pouring), one bucket of water, 8 dirt or cobblestone, flint and steel. What
+  is obsidian already is kept, so an order cut short can be given again; given for a frame that stands, it only
+  lights it. Flint and steel lights about one time in three in this pack: it is struck till the portal stands.
+- **`/cast`** is the one block: lava poured into the cell from the cell beside it at its height, water poured at
+  the agent's own feet (the lava is obsidian that moment), the water taken up again before it has run anywhere.
+  Lava begins to run a second and a half after it is poured; the water is down within a quarter of one.
+- **`/through`** is the only order that walks into a portal: every way found keeps out of them (a body that stands
+  four seconds in one is in the other world, and one this pack shields after a death or a crossing is taken at
+  the first touch), and `goto` into one is refused. It answers with the portal it came out of.
+- The far side sets a body down against the portal's post as often as in it. A client pushes its player out of a
+  block; the mod does the same for an agent (one smothered there before it did).
+- Under a roof there is no sky to dig out to: the caverns are the open, the ground is the floor at the agent's own
+  height (`/ground` maps that, lava marked `!`), and a way is broken on towards a far place only where none goes
+  on foot. A long reckoning of such a way no longer stops the server: it waits a tick after a few milliseconds.
+- `gather` and `break` leave a block with lava against it standing, as a way broken has always left it.
+- What this pack does to whoever carries lava: on any difficulty but Peaceful a bucket of lava burns its carrier
+  (GT New Horizons' hazardous items: a point and a half as often as four times a second, by how many players are
+  on); breaking GregTech ores in the Nether angers the pigmen within 16 blocks. `state` tells what last hurt an
+  agent (`hurt`), and the log tells what it died of.
+
 ## Building and testing
 
     ./deploy.sh              # build, install on ~/fun/gtnh-testserver29 (a flat world), restart it
@@ -187,7 +219,8 @@ what somebody has built (see "In a player's base").
     tests/path.py            # the way: walls, a one-wide lane, steps, slabs, drops, water, a ladder, doors, lava
     tests/terrain.py         # the way over real ground: round the compass and home (needs ./deploy.sh terrain)
     tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold,
-                             # and a player's building left whole (built, yard, camp, bystander, follow)
+                             # a player's building left whole (built, yard, camp, bystander, follow), and the
+                             # Nether (cast, portal, nether: through a portal and back)
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain

@@ -38,6 +38,11 @@ final class Burrow {
 
     /** Where a block can be touched from: beside it at the height of the feet or the head, on it, or under it. */
     static Goal touch(final World w, final int tx, final int ty, final int tz) {
+        return touch(w, tx, ty, tz, false);
+    }
+
+    /** The same; with 'beside', not from on top of it (it is to be broken, and nothing under it would catch who stood on it). */
+    static Goal touch(final World w, final int tx, final int ty, final int tz, final boolean beside) {
         return new Goal() {
 
             @Override
@@ -45,7 +50,8 @@ final class Burrow {
                 int dy = ty - y, man = Math.abs(tx - x) + Math.abs(tz - z);
                 if (man == 1) return dy == 0 || dy == 1;
                 if (man != 0) return false;
-                if (dy == -1 || dy == 2) return true;
+                if (dy == -1) return !beside;
+                if (dy == 2) return true;
                 if (dy < 2 || dy > 5) return false;
                 // Higher over the head: with nothing between.
                 for (int yy = y + 2; yy < ty; yy++) {

@@ -136,10 +136,50 @@ abstract class Skill extends Routine {
         return r;
     }
 
+    /**
+     * Whether a body is caught when a block is taken from under it: something firm, or water, within so many blocks
+     * below, and nothing that burns on the way down. (An ore in the roof of a cavern has thirty blocks of air and a
+     * lake of lava under it: broken by one standing on it, it was that one's end.)
+     */
+    static boolean caught(World w, int x, int y, int z, int within) {
+        for (int k = 1; k <= within; k++) {
+            if (y - k < 0) return false;
+            Block b = w.getBlock(x, y - k, z);
+            net.minecraft.block.material.Material m = b.getMaterial();
+            if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return false;
+            if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Whether the body stands on a block and on nothing else: its feet on the top of what the block is to a body (a
+     * whole block under the feet, or a thin one in the feet's own cell: a cloud of the Nether holds a body up on a
+     * sixteenth of itself), and no other block under any part of it.
+     */
+    protected final boolean on(int x, int y, int z) {
+        World w = w();
+        AxisAlignedBB b = p().boundingBox;
+        boolean held = false;
+        for (int cx = Terrain.floor(b.minX + 1e-3D); cx <= Terrain.floor(b.maxX - 1e-3D); cx++) for (int cz = Terrain.floor(b.minZ + 1e-3D); cz <= Terrain.floor(b.maxZ - 1e-3D); cz++)
+            for (int cy = Terrain.floor(b.minY - 0.5D); cy <= Terrain.floor(b.minY + 0.01D); cy++) {
+                AxisAlignedBB box = w.getBlock(cx, cy, cz).getCollisionBoundingBoxFromPool(w, cx, cy, cz);
+                if (box == null || !(b.maxX > box.minX && b.minX < box.maxX && b.maxZ > box.minZ && b.minZ < box.maxZ) || Math.abs(b.minY - box.maxY) >= 0.05D) continue;
+                if (cx == x && cy == y && cz == z) held = true;
+                else return false;
+            }
+        return held;
+    }
+
     /** Come to where a block can be touched, if it cannot be from here. */
     protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes) {
-        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
-        Map<String, Object> r = go(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
+        return reach(x, y, z, ticks, nodes, false);
+    }
+
+    /** The same; with 'beside', not to on top of it. */
+    protected final Map<String, Object> reach(int x, int y, int z, int ticks, int nodes, boolean beside) {
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled() && !(beside && on(x, y, z))) return Agent.yes();
+        Map<String, Object> r = go(Pathfinder.reach(p(), x, y, z, beside), "within reach of the block at " + x + " " + y + " " + z, ticks, nodes, false);
         if (ok(r) && Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) == null) {
             // The place was chosen for the sight from its middle: a body come to rest off the middle may not see.
             int[] c = cell();
@@ -202,6 +242,8 @@ abstract class Skill extends Routine {
             if (b.isAir(w, x, y, z) || b.getMaterial()
                 .isLiquid()) break;
             if (i > 0 && !(b instanceof BlockFalling)) break;
+            // (Nor the block stood on, with nothing under it to land on.)
+            if (on(x, y, z) && !caught(w, x, y, z, 9)) return r != null ? r : Agent.no("the agent stands on the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + " over a drop with no bottom near (or lava): it is not broken from on top of it");
             if (Burrow.lavaBy(w, x, y, z)) return r != null ? r : Agent.no("lava lies against the " + Agent.blockName(b) + " at " + x + " " + y + " " + z + ": it is left standing (broken, it would let the lava out)");
             Inv.Tool tool = Inv.best(p(), x, y, z);
             if (drops && !tool.harvests) throw new Failed(
@@ -492,19 +534,28 @@ abstract class Skill extends Routine {
      * it (and that failing, as near as could be come).
      */
     protected final Map<String, Object> approach(int x, int y, int z, int ticks) {
-        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled()) return Agent.yes();
+        return approach(x, y, z, ticks, false);
+    }
+
+    /**
+     * The same for a block that is to be broken: not to on top of it, unless what is under it would catch the one
+     * who stood there when it is gone.
+     */
+    protected final Map<String, Object> approach(int x, int y, int z, int ticks, boolean breaking) {
+        boolean beside = breaking && !caught(w(), x, y, z, 3);
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && settled() && !(beside && on(x, y, z))) return Agent.yes();
         int end = age + ticks;
-        Navigate n = new Navigate(Pathfinder.reach(p(), x, y, z), "within reach of the block at " + x + " " + y + " " + z, 3D, false, ticks);
+        Navigate n = new Navigate(Pathfinder.reach(p(), x, y, z, beside), "within reach of the block at " + x + " " + y + " " + z, 3D, false, ticks);
         n.nodes = 6000;
         n.nearer = true;
         Map<String, Object> r = sub(n);
         if (ok(r)) return r;
         land();
-        r = tunnel(Burrow.touch(w(), x, y, z), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
+        r = tunnel(Burrow.touch(w(), x, y, z, beside), "the block at " + x + " " + y + " " + z, Math.max(200, end - age));
         if (!ok(r)) return r;
         land();
-        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null) return Agent.yes();
-        return reach(x, y, z, 200, 2000);
+        if (Agent.sight(w(), a.eye(), x, y, z, a.reach(), -1, null) != null && !(beside && on(x, y, z))) return Agent.yes();
+        return reach(x, y, z, 200, 2000, beside);
     }
 
     /** When this tick's share of a long reckoning began. */

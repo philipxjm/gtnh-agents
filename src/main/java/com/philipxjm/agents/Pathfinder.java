@@ -86,6 +86,11 @@ final class Pathfinder {
 
     /** Where a block can be touched: within the arm of the eye, and in its sight. */
     static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz) {
+        return reach(p, bx, by, bz, false);
+    }
+
+    /** The same; with 'beside', never from on top of the block (it is to be broken, and nothing under it would catch who stood on it). */
+    static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz, final boolean beside) {
         return new Goal() {
 
             private double far(Node n) {
@@ -98,6 +103,7 @@ final class Pathfinder {
             public boolean met(Node n) {
                 if (far(n) > 3.8D) return false;
                 if (n.x == bx && n.z == bz && (n.y == by || n.y + 1 == by)) return false; // in it, not at it
+                if (beside && n.x == bx && n.z == bz && n.y == by + 1) return false;
                 // (Nor where another stands: two bodies do not come to rest in one place.)
                 for (Object o : p.worldObj.playerEntities) {
                     net.minecraft.entity.player.EntityPlayer q = (net.minecraft.entity.player.EntityPlayer) o;
