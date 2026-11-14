@@ -847,5 +847,75 @@ def through_and_back(px, pz, nx, ny, nz):
             f"{[round(v) for v in s['pos']]}; a way found and the ground read there; sent away and back in the Nether; and through again to the overworld at {[round(v) for v in s3['pos']]}")
 
 
+@check('sweep')
+@peaceful
+def t_sweep():
+    clear()
+    # What grows in a cell is no block in the way: a flower where a block is to go is swept off first, and grass in
+    # the cell stood in to cast (it hid the block the water is poured on) likewise.
+    build([blk(x, 4, -1170, 'minecraft:grass') for x in (209, 210)] + [blk(210, 5, -1170, 'minecraft:red_flower')]
+          + [blk(x, 4, -1174, 'minecraft:grass') for x in (206, 207)] + [blk(207, 5, -1174, 'minecraft:tallgrass', 1)])
+    was = (at(210, 5, -1170), at(207, 5, -1174))
+    give('minecraft:dirt', 2)
+    give('minecraft:lava_bucket')
+    give('minecraft:water_bucket')
+    a = agent('place', at=[210, 5, -1170], what='minecraft:dirt')
+    c = agent('cast', at=[206, 5, -1174], **{'from': [207, 5, -1174]})
+    s = state()
+    assert was == ('minecraft:red_flower', 'minecraft:tallgrass'), was
+    assert a['ok'] and at(210, 5, -1170) == 'minecraft:dirt', a
+    assert c['ok'] and at(206, 5, -1174) == 'minecraft:obsidian' and count(s, 'minecraft:water_bucket') == 1 and s['health'] == 20, (c, s['inventory'])
+    return "a block put where a flower grew, and obsidian cast from a cell of tall grass: both swept off first"
+
+
+@check('double')
+def t_double():
+    clear()
+    # The two halves of a double chest are one chest: what it holds is counted once.
+    build([blk(210, 4, -1166, 'minecraft:chest'), blk(211, 4, -1166, 'minecraft:chest')])
+    give('minecraft:stick', 10)
+    a = agent('stow', what=['minecraft:stick'])
+    told = agent('store')
+    f = agent('fetch', what='minecraft:stick', count=10)
+    assert a['ok'] and told['holds'].get('minecraft:stick@0') == 10 and told['chests'] == 1, (a, told)
+    assert f['ok'] and count(state(), 'minecraft:stick') == 10, f
+    return f"10 sticks in a double chest are 10 in 'store' (one chest of {told['chests']}), and all 10 come back"
+
+
+@check('sorts')
+def t_sorts():
+    clear()
+    # No one recipe makes them all: each way makes what it can of what is carried (planks of two sorts of log).
+    give('minecraft:log', 1, 0)
+    give('minecraft:log', 1, 1)
+    one = agent('recipes', what='minecraft:planks@0')
+    c = agent('craft', what='minecraft:planks', count=4)
+    s = state()
+    assert c['ok'] and c['made'] == 4 and count(s, 'minecraft:planks') == 4 and count(s, 'minecraft:log') == 0, (c, s['inventory'], one)
+    return f"4 planks of an oak log and a spruce log in one order: {c['steps']}"
+
+
+@check('surface')
+def t_surface():
+    clear()
+    # Left under water with nothing to do, an agent comes up for air of itself before it has taken any harm.
+    x, z = 212, -1172
+    shell = [blk(x + dx, y, z + dz, 'minecraft:glass') for y in range(4, 10) for dx in (-1, 0, 1) for dz in (-1, 0, 1) if dx or dz]
+    build(shell + [blk(x, y, z, 'minecraft:water') for y in range(4, 10)])
+    rcon(f'tp {NAME} {x + 0.5} 4 {z + 0.5}')
+    wait(40)
+    under = state()
+    low, top, s = 300, 0.0, under
+    for _ in range(80):
+        wait(10)
+        s = state()
+        low = min(low, s['air'])
+        if low < 80 and s['air'] == 300: top = max(top, s['pos'][1])
+        if top > 7.5: break
+    assert under['pos'][1] < 6 and under['air'] < 300, under['pos']
+    assert s['alive'] and s['health'] == 20 and top > 7.5 and low < 80, (s['pos'], s['air'], s['health'], low, top)
+    return f"six blocks under water with no order: up to air at y {top:.1f} when its breath was down to {low} of 300, unhurt"
+
+
 if __name__ == '__main__':
     spike.main()
