@@ -1,0 +1,187 @@
+# Setting up and running GTNH Agents
+
+This file is for whoever sets the mod up or works with it, and is written so that an AI coding session (Claude Code
+or another) can follow it start to finish. `README.md` says what the mod is and lists every order;
+`brain/PLAYBOOK.md` is what a planner should know before it gives the agents work.
+
+If a person asked you to "set this up", do steps 1 to 5 in order and run each check before going on. Ask the
+person only for what step 1 lists.
+
+## What gets set up
+
+| Part | Where it runs | What it is |
+|---|---|---|
+| The mod | the GT New Horizons server's `mods/` | one jar; server side only, clients install nothing |
+| The planner | wherever Claude Code runs | Claude Code with the mod's MCP server added: the agents' orders are its tools |
+| `brain/agentd.py` (optional) | beside the planner | hands what players type in chat to headless Claude Code sessions |
+
+The mod serves its control API on `127.0.0.1:25620` of the server's machine. Everything else talks to that port.
+
+## 1. What to find out first
+
+- **The server's directory** (the one holding `mods/`, `config/`, `server.properties`) and **how it is started and
+  stopped**. The mod is loaded only at a start, so installing it means one restart.
+- **Whether people are playing on it now.** Do not restart a server somebody is on without the owner's word.
+- **Whether Claude Code runs on the server's machine.** If not, see "The server on another machine" below.
+
+What it was made and tried on: GT New Horizons 2.9.0 (Minecraft 1.7.10, Forge 10.13.4.1614), a dedicated server
+under Java 21 on Linux. The mod compiles against Forge alone and finds GregTech, Tinkers' Construct and the quest
+book as they stand on the server, so nearby versions of the pack are likely to work but have not been tried.
+Single player (the client's built-in server) has not been tried either.
+
+## 2. Install the mod
+
+1. Get the jar: `gtnhagents-<version>.jar` from <https://github.com/philipxjm/gtnh-agents/releases/latest>
+
+       gh release download --repo philipxjm/gtnh-agents --pattern 'gtnhagents-*.jar' --dir <server>/mods/
+
+   or build it ("Working on the code" below).
+2. It goes in `<server>/mods/`. Take out any older `gtnhagents-*.jar` there.
+3. Restart the server.
+
+## 3. Check that it is up
+
+    tail -n 3 <server>/logs/gtnhagents.log
+    curl -s http://127.0.0.1:25620/agents
+
+The log's last line reads `control API on 127.0.0.1:25620 (MCP at /mcp)`, and the answer is
+`{"ok":true,"agents":[]}`. The first start also writes `<server>/config/gtnhagents.cfg` ("The config" below).
+
+If not:
+
+- **No `logs/gtnhagents.log`**: the mod was not loaded. Is the jar in `mods/` of the server that was started? Look
+  for `gtnhagents` in `logs/fml-server-latest.log`.
+- **`control API failed to start`** in the log: the port is taken. Set another `I:port` in
+  `config/gtnhagents.cfg` and restart; use that port everywhere below.
+- **The log is fine but curl gets nothing**: curl is running on another machine than the server (see below).
+
+## 4. Connect Claude Code
+
+    claude mcp add --transport http gtnh-agents http://127.0.0.1:25620/mcp
+
+Add `--scope user` to have it in every directory, and `--header "Authorization: Bearer <token>"` when a token is
+set. `claude mcp list` should show `gtnh-agents` connected; a session started after that has the orders as tools
+(`spawn`, `state`, `goto`, `gather`, `craft`, … 52 of them; each tool's description says what it takes).
+
+A planner without MCP can use the same orders over plain HTTP: POST JSON to `http://127.0.0.1:25620/<order>`.
+
+    curl -s http://127.0.0.1:25620/spawn -d '{"name":"Ada"}'
+    curl -s http://127.0.0.1:25620/find -d '{"name":"Ada","what":"ore:logWood","radius":32}'
+    curl -s http://127.0.0.1:25620/gather -d '{"name":"Ada","what":"ore:logWood","count":8,"wait":120}'
+    curl -s http://127.0.0.1:25620/despawn -d '{"name":"Ada"}'
+
+## 5. A first errand
+
+In a Claude Code session with the MCP server connected (in a clone of this repository, so the playbook can be
+read):
+
+> Read brain/PLAYBOOK.md. Then spawn an agent called Ada, tell me where it is and what it carries, and have it
+> gather 8 logs from the nearest trees and craft a crafting table.
+
+What to expect: a new agent joins at the world's spawn in the server's game mode, like a new player, and is in the
+player list; it walks to the trees (nothing is teleported), breaks logs at the speed of a bare hand, and crafts.
+Players on the server see it do so. An agent keeps its inventory and place between sessions under its name.
+
+## Tasks from the game's chat (optional)
+
+    git clone https://github.com/philipxjm/gtnh-agents && cd gtnh-agents
+    brain/agentd.py                              # the server on 127.0.0.1:25620
+    brain/agentd.py --port 25621 --model sonnet --budget 2
+
+Needs `python3` (no packages) and a recent `claude` command, logged in. Then, in the game: `Ada, go get some iron`.
+The README's "Asking in chat" says what can be asked and how the sessions are kept.
+
+`agentd.py` starts each planner with only the agents' tools and one notes file
+(`brain/worlds/<host>-<port>/NOTES.md`): no shell, no web, none of the user's own settings, hooks or MCP servers.
+What players type reaches that planner, so do not widen what it may touch. On a server with other people on it, set
+`masters` in the config to the names that may ask; every ask spends the Claude account's tokens (`--budget` caps
+one ask, in dollars).
+
+## The config
+
+`<server>/config/gtnhagents.cfg`, read at a start (written here as category.key):
+
+| Key | Default | |
+|---|---|---|
+| `control.enabled` | `true` | serve the control API |
+| `control.host` | `127.0.0.1` | the address it listens on; keep it local |
+| `control.port` | `25620` | |
+| `control.token` | empty | a secret every request must carry (`Authorization: Bearer <token>`) |
+| `agents.max` | `8` | agents in the world at once |
+| `agents.rejoin` | `true` | agents in the world at a stop come back at the next start |
+| `agents.masters` | empty | who may ask in chat, comma separated (operators always may); empty: anyone |
+| `agents.protect` | `true` | agents do not break what players have built |
+
+## Keeping it safe
+
+- Whoever reaches the control port commands the agents and may add players past the whitelist and the player
+  limit. Leave `host` on the loopback. If anything but the planner can reach the port, set a `token`.
+- Agents are players: they can die, be kicked or banned, count for sleeping and load chunks. They take nothing
+  they were not told to and, with `protect` on, break nothing somebody built (the README's "In a player's base").
+- There is no skill for fighting yet. On Peaceful the agents are safe; elsewhere they are hunted like any player
+  and a planner has only `attack` and running. All the long runs in the README were on Peaceful.
+
+### The server on another machine
+
+Leave the port on the server's loopback and bring it over with a tunnel from the planner's machine:
+
+    ssh -N -L 25620:127.0.0.1:25620 <user>@<server>
+
+Then everything above works unchanged against `127.0.0.1:25620`. Set a `token` if other accounts share either
+machine.
+
+## Giving the agents work
+
+- Read `brain/PLAYBOOK.md` first: how a task goes, how to work in a player's base, and what was learned of this
+  pack (what tools the first ores want, how the steam machines are fed, where sulfur is). It is the system prompt
+  `agentd.py` gives its planners.
+- Order whole errands (`gather`, `craft`, `smelt`, `fetch`, `stow`, `queue`) and let the mod find the way; the
+  single keys and clicks (`hold`, `click`, `dig`) are for what no skill covers.
+- A long order answers `running` after its `wait` (45 seconds over MCP unless given). Go on with `wait` (one
+  agent) or `next` (any of several), not by asking `state` over and over.
+- `ok: false` comes with an `error` in words that is true of the world: change the plan rather than send the same
+  order again.
+- A kind of thing is written `minecraft:log`, `minecraft:log@1`, `ore:logWood`, `~copper ore` (by what it is
+  called), `any:food`, `any:fuel`, or several with `|` between. `items {like}` finds the id of a thing by name;
+  `recipes {what}` says what makes it, GregTech's machines included; `quests` reads the quest book.
+- A dead agent stays dead until `respawn`.
+
+## Known limits
+
+- No defence against monsters (see above).
+- An agent can hang walking in a strong water current; `stop` ends the order.
+- An agent whose only pickaxe is broken will not dig its way home: mend the tool (`mend`) or bring it another.
+- `give` in a crowd may be picked up by whoever stands nearest.
+- The single `dig` order checks neither for lava behind the block nor for a drop under it; `gather` and `break` do.
+- A pillar built to climb out of a shaft is left standing.
+- An ask to "agents" at large is planned by one session for all free agents.
+
+## Working on the code
+
+    ./gradlew build          # JDK 21; the jar is build/libs/gtnhagents-<version>.jar (not -dev, not -sources)
+
+The version comes from the git tag (`git describe`). The build is the GT New Horizons mod template's
+(RetroFuturaGradle); the first one downloads and decompiles Minecraft and takes some minutes.
+
+Where things are (`src/main/java/com/philipxjm/agents/`):
+
+| | |
+|---|---|
+| `AgentsMod`, `Agents`, `Agent`, `AgentConnection`, `Packets` | the mod, the roster, one agent's body, its connection to nowhere, its acts as a client's packets |
+| `Control`, `Mcp`, `Tools` | the HTTP control API, the same as an MCP server, and the orders as a planner is told of them |
+| `Terrain`, `Pathfinder`, `Navigate`, `Burrow` | the world as a body meets it, A* on foot, walking a way, a way dug or built where none goes |
+| `Task`, `Tasks`, `Routine`, `Sequence` | things done over ticks: the simple ones, tasks written as straight-line code on their own thread, queues |
+| `Skill`, `Skills`, `Scan`, `Spec`, `Inv` | the hands every skill is made of, the skills by name, finding blocks, kinds as written, the inventory |
+| `Recipes`, `Craft`, `Machines`, `Smelt`, `Tend`, `Store`, `Mend` | the server's recipes and a solver, crafting by clicks, GregTech's recipe maps, furnaces, one visit to a window, chests as a store, Tinkers tools mended |
+| `Built` | what players have built, read off the world, and kept from the agents |
+| `Portal` | obsidian cast in place, the portal built, the way through |
+| `Inbox`, `Quests`, `AgentLog` | chat asks kept for the planner, the quest book read, `logs/gtnhagents.log` |
+
+The mod writes its own log, `logs/gtnhagents.log`: look there first when an order did something odd.
+
+The tests (`tests/*.py`) drive a live server and are tied to the author's two test servers: they expect the server
+directory at `~/fun/gtnh-testserver29` (flat world, control port 25620) or `~/fun/gtnh-minetest` (generated world,
+25621), an `rcon.py` in it, and the factory harness mod (it builds the tests' props; its source is
+`factory/harness` in <https://github.com/philipxjm/gtnh-blueprint>). `deploy.sh` builds, installs and restarts
+those servers. `tests/player.js` and `tests/seen.js` use a Mineflayer client that is not published. To try a
+change without all that: build, put the jar on a server of your own, and drive it with curl as in step 4.

@@ -7,8 +7,28 @@ feeds it, hurts it and checks what it does; mods see a player. A planner (Claude
 Status: the body works and finds its way; the skills (find, explore, gather, break, place, craft by the server's
 recipes, tend, smelt, store, give, mend, eat) make whole errands of one order; a planner (Claude Code) says what is
 wanted and the mod sees to how. A player can ask for things in the game's chat ("Ada, go get some iron") and have
-them done (see "Asking in chat"). With the mod eight agents went from bare hands to a running Bricked Blast
-Furnace in a generated survival world (see "The Bricked Blast Furnace run").
+them done (see "Asking in chat"). With the mod ten agents went from bare hands to a Basic Steam Turbine full of EU
+in a generated survival world in four hours (see "The LV run").
+
+## Quick start
+
+For a GT New Horizons 2.9.0 server you run yourself, with Claude Code on the same machine. Clients install
+nothing.
+
+1. Put `gtnhagents-<version>.jar` from the [releases](https://github.com/philipxjm/gtnh-agents/releases/latest) in
+   the server's `mods/` and restart the server.
+2. Check it: `curl -s http://127.0.0.1:25620/agents` answers `{"ok":true,"agents":[]}`.
+3. Give Claude Code the agents' orders as tools:
+
+       claude mcp add --transport http gtnh-agents http://127.0.0.1:25620/mcp
+
+4. Ask, in Claude Code: "Spawn an agent called Ada, have it gather 8 logs from the nearest trees and craft a
+   crafting table." A planner does better having read `brain/PLAYBOOK.md` first.
+5. To ask in the game's chat instead ("Ada, go get some iron"): clone this repository and run `brain/agentd.py`.
+
+[AGENTS.md](AGENTS.md) is the whole of this with its checks, the config, a server on another machine, what to keep
+safe and what does not work yet. It is written to be followed by an AI session: clone the repository and tell
+Claude Code "follow AGENTS.md and set this up on my server at <path>".
 
 ## How it works
 
@@ -217,6 +237,11 @@ through it as players do.
 
 ## Building and testing
 
+    ./gradlew build          # JDK 21; the jar is build/libs/gtnhagents-<version>.jar
+
+The tests drive a live server and are tied to the author's two test servers (see "Working on the code" in
+[AGENTS.md](AGENTS.md) for what they expect):
+
     ./deploy.sh              # build, install on ~/fun/gtnh-testserver29 (a flat world), restart it
     ./deploy.sh terrain      # the same on ~/fun/gtnh-minetest (a generated world; control port 25621)
     tests/spike.py           # the body: walk, dig, place, chest, craft, a GT machine, fall, eat, fight, sleep, die
@@ -230,12 +255,13 @@ through it as players do.
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
 
-The tests need the factory harness mod on the test server (it builds their props) and, for `seen.js`, the Mineflayer
-bot of `~/fun/gtnh-mineflayer`.
+The tests need the factory harness mod on the test server (it builds their props; `factory/harness` in
+[gtnh-blueprint](https://github.com/philipxjm/gtnh-blueprint)) and, for `player.js` and `seen.js`, a Mineflayer
+client that is not published.
 
 ## The Bricked Blast Furnace run
 
-The mod's proof: the Stone Age speedrun of `~/fun/gtnh-mineflayer` (`SPEEDRUN=bbf`: from nothing to a Bricked Blast
+The mod's proof: the Stone Age speedrun of the author's earlier Mineflayer bots (from nothing to a Bricked Blast
 Furnace) done again with this mod, Claude Code planning over the control port and eight agents (Ada to Hal) doing.
 On `~/fun/gtnh-minetest` (a generated world), 2026-11-12:
 
@@ -282,3 +308,7 @@ berry bushes and magma kept off; a solver that says what is really missing and t
 swept out of a cell built in; double chests counted once; furnaces' long tails spread; sight past another agent's
 body; the Tinkers' smeltery in `recipes`; and, rehearsed by a second session on the flat server meanwhile, the
 Nether (`cast`, `portal`, `through`). The planner's notes on the age are in `brain/PLAYBOOK.md`.
+
+## License
+
+MIT (see [LICENSE](LICENSE)). The build is the GT New Horizons mod template's.
