@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """A block clicked crouching ('use' with "sneak"): it is a player's sneak click, and reach and sight hold as for any.
+And what the game says in chat to a click ("told"), and nothing else that is said.
 
     tests/sneak.py [server directory] [port]
 
@@ -43,7 +44,10 @@ def cell(at):
 
 me("spawn")
 time.sleep(3)
-X, _, Z = (int(v // 1) for v in me("state")["pos"])
+if not me("state")["alive"]:
+    me("respawn")
+    time.sleep(3)
+X, GROUND, Z = (int(v // 1) for v in me("state")["pos"])
 Y = 200
 
 
@@ -84,9 +88,24 @@ try:
     for what, at in (("behind a wall", hidden), ("out of reach", far)):
         plain, r = me("use", at=at), me("use", at=at, sneak=True)
         check("a chest %s is refused to a sneak click as to a plain one" % what, not plain["ok"] and not r["ok"] and r["error"] == plain["error"], [plain, r])
+    # A bed by day answers a click in chat: that nobody sleeps now, or (with Hodgepodge) that the agent will come back
+    # to life there, which it says only when that is new.
+    bed = [X, Y + 1, Z - 2]
+    console("time set 1000", "setblock %d %d %d minecraft:bed 0" % (X, Y + 1, Z - 3), "setblock %d %d %d minecraft:bed 8" % tuple(bed))
+    for how in ({}, {"with": "hand"}):
+        console("spawnpoint %s %d %d %d" % (NAME, X, GROUND, Z))
+        r = me("use", at=bed, **how)
+        check("what the bed says to a click is told%s" % (" (gone to)" if how else ""), r["ok"] and len(r.get("told", [])) == 1 and any(w in r["told"][0].lower() for w in ("sleep", "respawn")), r)
+    console("say something else", wait=0.5)
+    r = me("use", at=chest, side=1)
+    me("close")
+    check("a click that nothing is said to tells nothing, whatever else was said", r["ok"] and r["opened"] and "told" not in r, r)
+
     r = me("use", sneak=True)
     check("sneak without a block is refused", not r["ok"] and "sneak" in r["error"], r)
 finally:
+    # (Set down where it came in: it comes back where it left, and there will be no floor up here.)
+    console("tp %s %d %d %d" % (NAME, X, GROUND, Z))
     me("despawn")
     console(*fill(Y, Y + 3, "minecraft:air"))
 print("%d failed" % len(failed) if failed else "all passed")
