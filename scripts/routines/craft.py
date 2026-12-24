@@ -26,7 +26,7 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
             if put := [*dict.fromkeys([*(k for k in fetched if k in now), *more, *tools])]:
                 await body.stow(store, put)
 
-    made, e, benched, lent = {}, None, {}, body.memory("tables")
+    made, e, benched, crafting = {}, None, {}, body.memory("crafting")  # {who is at it now: since when}
     try:
         if store:
             await body.come_to(store)
@@ -42,7 +42,9 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
             await body.reach(table)
         for tries in range(8):
             body.say(f"making {count} {what}")
+            crafting[body.name] = time.time()
             a = await body.attempt("craft", what=what, count=count, using=using)
+            crafting.pop(body.name, None)
             if a.get("ok"):
                 made = a["gained"]
                 body.got(made=a["made"])
@@ -54,9 +56,8 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
                 # One out of the store, carried and brought back; those who craft beside us may have it for the moment.
                 for _ in range(10):
                     if benched := await fetch({TABLE: 1}):
-                        lent[body.name] = time.time()
                         break
-                    if not any(time.time() - t < 60 for who, t in lent.items() if who != body.name):
+                    if not any(time.time() - t < 60 for t in crafting.values()):
                         break
                     await body.sleep(2, "a crafting table")
                 if benched:
@@ -81,4 +82,4 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
         body.say("putting back what is left")
         if not (body.run and body.run.ending):
             await back([] if keep else made)
-        lent.pop(body.name, None)
+        crafting.pop(body.name, None)
