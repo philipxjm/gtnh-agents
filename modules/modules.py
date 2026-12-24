@@ -128,6 +128,7 @@ class Module:
         self.check_clear()
         self.check_ports()
         self.check_steam()
+        self.check_power()
         self.check_overflow()
         self.check_setup()
         for t in self.raw.get("tests", []):
@@ -159,12 +160,77 @@ class Module:
     def check_pipe(self, at):
         for side in self.holds(at):
             to = step(at, side)
-            if self.role(to) in ("steam_machine", "boiler") and self.legend[self.cells[to]]["facing"] == OTHER[side]:
+            net, front = self.kind(at)["net"], self.legend[self.cells[to]].get("facing") == OTHER[side]
+            if self.role(to) in ("steam_machine", "boiler", "turbine") and net == "steam" and front:
                 self.bad("the pipe at %s holds to the front of the machine at %s, which neither gives nor takes steam" % (list(at), list(to)))
+            if self.role(to) == "electric_machine" and front:
+                self.bad("the cable at %s holds to the front of the machine at %s, which takes no power" % (list(at), list(to)))
+            if self.kind(to).get("hatch") == "energy" and not front:
+                self.bad("the cable at %s holds to a side of the energy hatch at %s, which takes power only by its front" % (list(at), list(to)))
             if self.role(to) == "boiler" and side == "up":
                 self.bad("the pipe at %s is under a boiler, which gives no steam downward" % list(at))
             if self.kind(to).get("hand_only") and self.kind(at)["net"] == "item":
                 self.bad("the item pipe at %s holds to what takes things only by hand" % list(at))
+
+    def check_electric_machine(self, at):
+        if not self.fed(at):
+            self.bad("no power comes to the machine at %s" % list(at))
+
+    def check_turbine(self, at):
+        front = self.legend[self.cells[at]]["facing"]
+        if not any(self.role(step(at, s)) == "pipe" and self.kind(step(at, s))["net"] == "steam" and OTHER[s] in self.holds(step(at, s)) for s in SIDES if s != front):
+            self.bad("no steam comes to the turbine at %s" % list(at))
+        if not self.gives(at):
+            self.bad("the turbine at %s gives its power by its front, and nothing there takes it" % list(at))
+
+    def check_buffer(self, at):
+        if not self.gives(at):
+            self.bad("the battery buffer at %s gives its power by its front, and nothing there takes it" % list(at))
+        if not self.fed(at):
+            self.bad("no power comes to the battery buffer at %s" % list(at))
+        if not any(tuple(s["at"]) == at and "put" in s for s in self.raw.get("setup", [])):
+            self.bad("the battery buffer at %s has no battery in setup, and gives nothing without one" % list(at))
+
+    def check_hatch(self, at):
+        """A hatch works by its front, so that must be free, or be where its power comes from."""
+        k, e = self.kind(at), self.legend[self.cells[at]]
+        front = step(at, e["facing"])
+        if k["hatch"] == "energy":
+            if not self.fed(at):
+                self.bad("no power comes to the front of the energy hatch at %s" % list(at))
+        elif front in self.cells:
+            self.bad("the hatch at %s is shut by what stands at %s" % (list(at), list(front)))
+        elif front not in self.clear():
+            self.bad("keep_clear leaves out %s, in front of the hatch at %s" % (list(front), list(at)))
+        if not any(self.role(step(at, s)) in ("casing", "controller") for s in SIDES):
+            self.bad("the hatch at %s is part of no multiblock" % list(at))
+
+    def takes_power(self, at, side):
+        """Whether what stands here takes power by that side."""
+        role, front = self.role(at), self.cells.get(at) and self.legend[self.cells[at]].get("facing")
+        if role == "hatch":
+            return self.kind(at)["hatch"] == "energy" and side == front
+        return role in ("electric_machine", "buffer") and side != front
+
+    def gives(self, at):
+        """A turbine's or a buffer's front meets a cable that holds to it, or what takes power there."""
+        side = self.legend[self.cells[at]]["facing"]
+        to = step(at, side)
+        if self.role(to) == "pipe":
+            return self.kind(to)["net"] == "power" and OTHER[side] in self.holds(to)
+        return self.takes_power(to, OTHER[side])
+
+    def fed(self, at):
+        """A cable holds to a side that takes power, or a turbine or a buffer has its front there."""
+        for s in SIDES:
+            to = step(at, s)
+            if not self.takes_power(at, s) or to not in self.cells:
+                continue
+            if self.role(to) == "pipe" and self.kind(to)["net"] == "power" and OTHER[s] in self.holds(to):
+                return True
+            if self.role(to) in ("turbine", "buffer") and self.legend[self.cells[to]]["facing"] == OTHER[s]:
+                return True
+        return False
 
     def check_hopper(self, at):
         way = self.legend[self.cells[at]]["to"]
@@ -201,15 +267,20 @@ class Module:
         cy, cz, cx = next((y, z, x) for y, l in enumerate(pattern) for z, r in enumerate(l) for x, c in enumerate(r) if c == "C")
         # (Rows go from the front back, columns either way: the pattern is the same from both sides.)
         back = SIDES[OTHER[front]]
-        side = (-back[2], 0, back[0])
+        side, found = (-back[2], 0, back[0]), []
         for y, layer in enumerate(pattern):
             for z, row in enumerate(layer):
                 for x, c in enumerate(row):
                     p = tuple(at[i] + back[i] * (z - cz) + side[i] * (x - cx) + (y - cy if i == 1 else 0) for i in range(3))
                     is_ = self.legend[self.cells[p]]["is"] if p in self.cells else None
-                    want = {"F": "firebricks", "C": self.legend[self.cells[at]]["is"], ".": None, "o": None}[c]
-                    if is_ != want:
-                        self.bad("the furnace at %s wants %s at %s and finds %s" % (list(at), want or "nothing", list(p), is_ or "nothing"))
+                    want = {"C": [self.legend[self.cells[at]]["is"]]}.get(c) or k.get("walls", {}).get(c) or [None]
+                    if is_ not in want:
+                        self.bad("the %s at %s wants %s at %s and finds %s" % (k.get("called", "furnace"), list(at), " or ".join(w or "nothing" for w in want), list(p), is_ or "nothing"))
+                    elif is_ and KINDS[is_]["role"] == "hatch":
+                        found.append(KINDS[is_]["hatch"])
+        for h in k.get("hatches", []):
+            if h not in found:
+                self.bad("the %s at %s has no hatch for %s" % (k["called"], list(at), h))
 
     def inside(self, at):
         return all(0 <= a < s for a, s in zip(at, self.size))
@@ -269,8 +340,20 @@ class Module:
 
     def steam(self):
         """Steam made and used, in L a tick, with what runs now and then left out."""
-        made = sum(KINDS[self.legend[c]["is"]]["steam"] for a, c in self.cells.items() if self.role(a) == "boiler")
-        return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw["runs"]) if "runs" in self.raw else 0
+        made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
+        return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw.get("runs", []) if on_steam(r["recipe"]))
+
+    def power(self):
+        """Power made and used, in EU a tick, the same way."""
+        runs = [(RECIPES[r["recipe"]], r["duty"]) for r in self.raw.get("runs", [])]
+        return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts"))
+
+    def check_rates(self, what, made, used):
+        for p in self.raw["ports"]:
+            if p["type"] == what:
+                want = made - used if p["way"] == "out" else used - made
+                if abs(p["rate"] - want) > 0.01:
+                    self.bad("port %s says %g a tick, and the blocks come to %g" % (p["name"], p["rate"], want))
 
     def check_steam(self):
         for r in self.raw.get("runs", []):
@@ -289,10 +372,54 @@ class Module:
             users -= reached
         if users:
             self.bad("no steam pipe holds to %s" % sorted(map(list, users)))
-        for p in ports:
-            want = made - used if p["way"] == "out" else used - made
-            if abs(p["rate"] - want) > 0.01:
-                self.bad("port %s says %g L a tick, and the blocks come to %g" % (p["name"], p["rate"], want))
+        if not ports and used > made:
+            self.bad("%g L of steam are used a tick and %g made" % (used, made))
+        self.check_rates("steam", made, used)
+
+    def check_power(self):
+        self.check_rates("power", *self.power())
+        ins = {tuple(p["at"]) for p in self.raw["ports"] if p["type"] == "power" and p["way"] == "in"}
+        for net in self.nets("power"):
+            if not net & ins and not any(self.sends(step(a, s), OTHER[s]) for a in net for s in self.holds(a)):
+                self.bad("the cable at %s is fed by nothing" % list(min(net)))
+        for at, v in self.volts().items():
+            self.check_volts(at, v)
+
+    def check_volts(self, at, v, where=""):
+        """A machine takes so many amps, and by its recipe needs so much: too long a cable leaves it short."""
+        for r in self.raw.get("runs", []):
+            rec = RECIPES[r["recipe"]]
+            if tuple(r["at"]) == at and self.role(at) == "electric_machine" and v * (rec["eu"] * 2 // 32 + 1) < rec["eu"]:
+                self.bad("%s%s at %s gets %d volts, too few for its %d EU a tick" % (where, r["recipe"], list(at), v, rec["eu"]))
+
+    def sends(self, at, side):
+        return self.role(at) in ("turbine", "buffer") and self.legend[self.cells[at]]["facing"] == side
+
+    def volts(self, comes=32):
+        """What a volt of the 32 is left of at each thing on a cable: every block of cable takes its loss."""
+        out, todo = {}, deque()
+        for p in self.raw["ports"]:
+            if p["type"] == "power" and p["way"] == "in":
+                todo.append((tuple(p["at"]), comes))
+        for a in self.cells:
+            to = step(a, self.legend[self.cells[a]].get("facing", "up"))
+            if self.role(a) in ("turbine", "buffer") and self.role(to) == "pipe":
+                todo.append((to, 32))
+        best = {}
+        while todo:
+            at, v = todo.popleft()
+            v -= self.kind(at)["loss"]
+            if best.get(at, -99) >= v:
+                continue
+            best[at] = v
+            for s in self.holds(at):
+                to = step(at, s)
+                if self.role(to) == "pipe":
+                    todo.append((to, v))
+                elif self.takes_power(to, OTHER[s]):
+                    out[to] = max(v, out.get(to, -99))
+        self.cable = best
+        return out
 
     def check_overflow(self):
         if "overflow" not in self.raw:
@@ -325,8 +452,11 @@ class Module:
                 at = tuple(s["at"])
                 if self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
                     self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))
-            elif self.role(s["at"]) not in ("drawers", "store"):
+            elif self.role(s["at"]) not in ("drawers", "store", "buffer"):
                 self.bad("setup: nothing at %s holds things" % s["at"])
+        for s in self.raw.get("finish", []):
+            if self.role(s["at"]) != "hatch" or self.legend[self.cells[tuple(s["at"])]]["facing"] != s["side"]:
+                self.bad("finish: %s is to be used on the front of a hatch, and %s of %s is none" % (s["use"], s["side"], s["at"]))
         if "overflow" in self.raw:
             seeds = {tuple(s["at"]): s["put"] for s in self.raw.get("setup", []) if "put" in s}
             for a in self.cells:
@@ -379,11 +509,11 @@ class Module:
                 b["meta"] = META[way(e["facing"])]
             elif "facing" in e:
                 b["facing"] = way(e["facing"])
-                if "vent" in e:
-                    b["output"] = way(e["vent"])
+                if "vent" in e or "gives" in e:
+                    b["output"] = way(e.get("vent") or e["gives"])
             out.append((self.spot(at, about), b))
         # A controller looks at its walls when it is placed, so it comes after them.
-        return sorted(out, key=lambda o: (o[1]["place"] == KINDS["bricked_blast_furnace"]["id"], o[0][1], o[0][2], o[0][0]))
+        return sorted(out, key=lambda o: (o[1]["place"] in CONTROLLERS, o[0][1], o[0][2], o[0][0]))
 
     def spot(self, at, about=False):
         x, y, z = at
@@ -393,9 +523,14 @@ class Module:
         """What to build and what to put in, in the plot's cells."""
         put = lambda at: [a + b for a, b in zip(self.spot(at, about), off)]
         do = [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in self.blocks(about)]
+        planned = [b for b in do if CONTROLLERS.get(b["place"], {}).get("layout")]
+        if planned:
+            # (The mod's own plan sets the walls, and what it does not know of goes in their place after.)
+            walls = {KINDS[e["is"]]["id"] for e in self.legend.values() if KINDS[e["is"]]["role"] == "casing"}
+            do = planned + [{"layout": 1, "at": b["at"]} for b in planned] + [b for b in do if b not in planned and b["place"] not in walls]
         way = turned if about else lambda s: s
         for s in self.raw.get("setup", []):
-            do += [{"put": i, "count": 1, "at": put(s["at"])} for i in s.get("put", [])]
+            do += [dict({"put": i, "count": 1, "at": put(s["at"])}, **({"slot": n} if self.role(s["at"]) == "buffer" else {})) for n, i in enumerate(s.get("put", []))]
             if "use" in s:
                 do.append({"use": s["use"], "side": way(s["side"]), "sneak": s.get("sneak", False), "at": put(s["at"])})
         return do
@@ -404,8 +539,24 @@ class Module:
         return Counter(b["place"] for _, b in self.blocks())
 
 
+    def drawn(self):
+        """The walls a plan has set, one by one as the map has them, for the lab to hold against what stands."""
+        if not any(self.kind(a).get("layout") for a in self.cells):
+            return []
+        return [{"block": self.kind(a)["id"], "at": list(a)} for a in self.cells if self.role(a) == "casing"]
+
+
+CONTROLLERS = {k["id"]: k for k in KINDS.values() if k["role"] == "controller"}
+
+
+def on_steam(recipe):
+    return KINDS[RECIPES[recipe]["at"]]["role"] in ("steam_machine", "turbine")
+
+
 def use(r):
     """A recipe at a bronze machine: L a tick, ticks, L in all."""
+    if "steam" in r:
+        return r["steam"], 1, r["steam"]
     ticks = r["ticks"] * (1 if r.get("fixed") else MACHINE["slow"])
     return r["eu"] * 2, ticks, r["eu"] * 2 * ticks
 
@@ -416,9 +567,9 @@ def ready(recipe, comes):
     return max(MACHINE["start"], math.ceil((a_tick - comes) * ticks))
 
 
-def boiler(coal, ticks):
-    """A small coal boiler from cold, tick by tick as MTEBoiler.onPostTick has it: (first steam, steam made)."""
-    k, heat, fire, loss, first, made = KINDS["small_coal_boiler"], 20, 0, 0, None, 0
+def boiler(coal, ticks, kind="small_coal_boiler"):
+    """A coal boiler from cold, tick by tick as MTEBoiler.onPostTick has it: (first steam, steam made)."""
+    k, heat, fire, loss, first, made = KINDS[kind], 20, 0, 0, None, 0
     for t in range(21, ticks):
         if heat <= 20:
             heat, loss = 20, 0
@@ -432,7 +583,7 @@ def boiler(coal, ticks):
         if fire <= 0 and coal:
             coal, fire = coal - 1, FACTS["fuel"]["coal"]["heat"]
         if heat < k["max_heat"] and fire > 0 and t % k["heat_every"] == 0:
-            fire, heat = fire - 1, heat + 1
+            fire, heat = fire - k.get("fuel_a_degree", 1), heat + 1
     return first, made
 
 
@@ -479,11 +630,37 @@ class Base:
             made = sum(p["rate"] for _, p, _ in ports if p["way"] == "out")
             used = sum(p["rate"] for _, p, _ in ports if p["way"] == "in")
             # (A few hundredths short is made up by what the machines hold: hours of it.)
+            if j["type"] == "power":
+                self.check_line(ports, set(cells), KINDS[j["pipe"]]["loss"])
             if used > made * 1.02:
                 self.wrong.append("a line for %s gives %g and is asked for %g" % (j["type"], made, used))
             self.ends = getattr(self, "ends", {})
             self.ends.update(ends)
         return out
+
+    def check_line(self, ports, cells, loss):
+        """What is left of 32 volts at each module on the line, and whether its machines can work on it."""
+        self.left = {}
+        for lot, p, at in ports:
+            if p["way"] != "out":
+                continue
+            m = self.lots[lot]
+            m.volts()
+            far, todo = {}, deque([(step(at, "south" if at[2] < CORRIDOR[0] else "north"), m.cable[tuple(p["at"])] - loss)])
+            while todo:
+                c, v = todo.popleft()
+                if c in cells and far.get(c, -99) < v:
+                    far[c] = v
+                    todo.extend((step(c, s), v - loss) for s in SIDES)
+            for to, q, end in ports:
+                if q["way"] == "in":
+                    v = far[step(end, "south" if end[2] < CORRIDOR[0] else "north")]
+                    n = self.lots[to]
+                    self.left[to] = v
+                    was = len(n.wrong)
+                    for cell, got in n.volts(v).items():
+                        n.check_volts(cell, got, "in the base ")
+                    self.wrong += ["%s: %s" % (to, w) for w in n.wrong[was:]]
 
     def check(self):
         taken = set()
@@ -506,6 +683,9 @@ class Base:
         lot, *cell = at
         return [a + o for a, o in zip(self.lots[lot].spot(cell, self.about(lot)), self.off(lot))]
 
+    def materials(self):
+        return sum((m.materials() for m in self.lots.values()), Counter()) + Counter(b["place"] for b in self.lines().values())
+
     def orders(self, off):
         do = []
         for lot, m in self.lots.items():
@@ -517,7 +697,8 @@ class Base:
                 if b["at"] == spot and "place" in b:
                     b["connect"] = b["connect"] + [side]
         # (All blocks first: a pipe takes hold only of what already stands.)
-        do = [b for b in do if "place" in b] + [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in sorted(lines.items())] + [b for b in do if "place" not in b]
+        first = lambda b: "place" in b or "layout" in b
+        do = [b for b in do if first(b)] + [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in sorted(lines.items())] + [b for b in do if not first(b)]
         return do
 
 
@@ -527,33 +708,39 @@ def compiled(m):
     off = [(PLOT - size[0]) // 2, 0, (PLOT - size[2]) // 2]
     spot = m.spot if isinstance(m, Base) else (lambda at: list(at))
 
+    def about(o):
+        return isinstance(m, Base) and m.about(o["at"][0])
+
     def cells(o):
-        o = dict(o)
+        o = dict(o, side=turned(o["side"])) if "side" in o and about(o) else dict(o)
         for k in ("at", "to"):
             if k in o:
                 o[k] = [a + b for a, b in zip(spot(o[k]), off)]
         return o
     tests = [dict({"name": t["name"], "about": t["about"], "ticks": t["ticks"], "steps": [cells(s) for s in flat(t["steps"])], "expect": [cells(e) for e in t["expect"]]}, **({"loss": True} if t.get("loss") else {})) for t in m.raw["tests"]]
-    return {"name": m.name, "about": m.raw["about"], "status": m.raw["status"], "corner": off, "do": m.orders(off), "tests": tests}
+    if isinstance(m, Module) and m.drawn():
+        tests.insert(0, {"name": "as_drawn", "about": "The mod's own plan sets each wall where the map has it.", "ticks": 20, "steps": [], "expect": [cells(e) for e in m.drawn()]})
+    return {"name": m.name, "about": m.raw["about"], "status": m.raw["status"], "corner": off, "do": m.orders(off), **({"finish": [cells(s) for s in m.raw["finish"]]} if "finish" in m.raw else {}), "tests": tests}
 
 
 def everything():
-    names = sorted(p.stem for p in HERE.glob("*.yaml") if p.stem not in ("facts", "base"))
-    return [Module(n) for n in names] + [Base()]
+    names = sorted(p.stem for p in HERE.glob("*.yaml") if p.stem != "facts")
+    return [Module(n) for n in names if not n.startswith("base")] + [Base(n) for n in names if n.startswith("base")]
 
 
 def text(c):
     """JSON with an order to a line, so that a change shows as the line it is."""
     row = lambda o: json.dumps(o)
     tests = ",\n".join('  {"name": %s, "about": %s, "ticks": %d,%s\n   "steps": [\n    %s],\n   "expect": [\n    %s]}' % (row(t["name"]), row(t["about"]), t["ticks"], ' "loss": true,' if t.get("loss") else "", ",\n    ".join(map(row, t["steps"])), ",\n    ".join(map(row, t["expect"]))) for t in c["tests"])
-    return '{"name": %s, "status": %s, "corner": %s,\n "about": %s,\n "do": [\n  %s],\n "tests": [\n%s]}\n' % (row(c["name"]), row(c["status"]), row(c["corner"]), row(c["about"]), ",\n  ".join(map(row, c["do"])), tests)
+    finish = ' "finish": [\n  %s],\n' % ",\n  ".join(map(row, c["finish"])) if "finish" in c else ""
+    return '{"name": %s, "status": %s, "corner": %s,\n "about": %s,\n "do": [\n  %s],\n%s "tests": [\n%s]}\n' % (row(c["name"]), row(c["status"]), row(c["corner"]), row(c["about"]), ",\n  ".join(map(row, c["do"])), finish, tests)
 
 
 def main(args):
     if args[:1] == ["show"]:
-        m = Base() if args[1] == "base" else Module(args[1])
+        m = Base(args[1]) if args[1].startswith("base") else Module(args[1])
         print(text(compiled(m)))
-        print("\n".join("%4d %s" % (n, i) for i, n in Counter(b["place"] for b in compiled(m)["do"] if "place" in b).most_common()))
+        print("\n".join("%4d %s" % (n, i) for i, n in m.materials().most_common()))
         return 0
     bad = 0
     for m in everything():
@@ -564,7 +751,9 @@ def main(args):
             print("        " + w)
         if isinstance(m, Module) and not wrong:
             made, used = m.steam()
-            print("        %s, %d blocks, steam made %g and used %g L a tick" % (" by ".join(map(str, m.size)), len(m.cells), made, used))
+            print("        %s, %d blocks, steam made %g and used %g L a tick" % (" by ".join(map(str, m.size)), len(m.cells), made, used) + ("; power made %g and used %g EU" % m.power() if any(m.power()) else ""))
+        if getattr(m, "left", None):
+            print("        volts left at the ports: " + ", ".join("%s %d" % v for v in m.left.items()))
     if args[:1] == ["write"] and not bad:
         (HERE / "lab").mkdir(exist_ok=True)
         for m in everything():
