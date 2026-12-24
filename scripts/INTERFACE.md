@@ -105,7 +105,7 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `bring_home` | `store`, `keep`?: [kinds] | `put` |
 | `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`? | `found`: {kind: place}, `looked` |
 | `build` | `blocks`: [[x, y, z, kind], ...], or `box` + `kind` + `shape` (walls, floor, hollow, fill); `but`?: cells left open; `store`? | `placed`, `stood`, `left` |
-| `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`? | `got` |
+| `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`?, `built`? (true: a field somebody tilled, known to be ours to pick; else it is left and the run fails) | `got` |
 | `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
 
 `scout` keeps, for all bodies together, where was looked for which kind, so no ground is searched twice. `build` given

@@ -132,6 +132,8 @@ final class Line {
     }
 
     private static final int MOST_WATCHES = 64;
+    /** So many blocks are told of in one event at the most; the rest in the next. */
+    private static final int AT_ONCE = 32;
     /** (Touched on the server's thread, but for the shutting.) */
     private static final List<Watch> WATCHES = new CopyOnWriteArrayList<>();
     private static int lastWatch, turn, rest;
@@ -149,7 +151,11 @@ final class Line {
         }
         if (!a.alive()) return;
         List<Object> fresh = new ArrayList<>();
-        for (Scan.Hit h : Scan.find(a.player, w.what, w.radius, 0, 255, 32, false).hits) if (w.told.add(Burrow.key(h.x, h.y, h.z))) fresh.add(h.json(a.player.worldObj));
+        // (As many more as were told of already, or those farther off would stay unsaid behind them.)
+        for (Scan.Hit h : Scan.find(a.player, w.what, w.radius, 0, 255, w.told.size() + AT_ONCE, false).hits) {
+            if (fresh.size() >= AT_ONCE) break;
+            if (w.told.add(Burrow.key(h.x, h.y, h.z))) fresh.add(h.json(a.player.worldObj));
+        }
         if (w.told.size() > 20000) w.told.clear();
         if (!fresh.isEmpty()) tell("seen", "name", w.name, "watch", w.id, "what", w.what.words, "blocks", fresh);
     }
