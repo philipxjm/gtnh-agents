@@ -47,6 +47,8 @@ final class Scan {
             m.put("id", Agent.blockName(block));
             ItemStack st = Sight.fresh(w, x, y, z) ? Spec.stack(w, x, y, z, block) : Spec.stack(block, meta);
             m.put("meta", st != null ? st.getItemDamage() : meta);
+            // (The number the block itself has, where the thing in a hand has another: how far a crop has grown.)
+            if (st != null && st.getItemDamage() != meta) m.put("blockMeta", meta);
             if (st != null) m.put("label", Spec.label(st));
             m.put("distance", Agent.r(far));
             // (Part of what somebody built: not for the taking.)
