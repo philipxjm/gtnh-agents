@@ -47,6 +47,12 @@ public class AgentsMod {
 
     @cpw.mods.fml.common.SidedProxy(clientSide = "com.philipxjm.agents.client.PlayerGame", serverSide = "com.philipxjm.agents.GameSide")
     public static GameSide side;
+    /** The lab: a dimension of plots to try builds on ({@link Lab}). */
+    static boolean lab = true;
+    static int labDimension = 125, labPlots = 64;
+
+    @Mod.Instance(MODID)
+    public static AgentsMod instance;
 
     private Control http;
 
@@ -68,7 +74,21 @@ public class AgentsMod {
         Sight.range = cfg.getInt("range", "sight", 96, 16, 160, "How far an agent sees, in blocks (no farther than the chunks loaded about it).");
         Sight.hearing = cfg.getInt("hearing", "sight", 16, 0, 32, "How far an agent hears what lives, through walls, in blocks.");
         Sight.micros = cfg.getInt("micros", "sight", 700, 100, 5000, "How long each agent looks about in a tick, in microseconds: less, and what is far is seen later.");
+        lab = cfg.getBoolean("enabled", "lab", true, "Keep a dimension of plots in which builds are tried for nothing (the lab orders). It costs nothing while it is not used.");
+        labDimension = cfg.getInt("dimension", "lab", 125, 2, 10000, "The lab's dimension number; it must be one no other mod has.");
+        labPlots = cfg.getInt("plots", "lab", 64, 1, 1024, "How many plots there may be.");
         if (cfg.hasChanged()) cfg.save();
+        // (Chunks held for a test that a stop cut short are not asked for again.)
+        net.minecraftforge.common.ForgeChunkManager.setForcedChunkLoadingCallback(this, (tickets, world) -> {
+            for (net.minecraftforge.common.ForgeChunkManager.Ticket t : tickets) net.minecraftforge.common.ForgeChunkManager.releaseTicket(t);
+        });
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Lab.INSTANCE);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(Lab.INSTANCE);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new LabWorld.Client());
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Built.INSTANCE);
         // (Agents hears the server's ticks on one bus and what hurts an agent on the other.)
@@ -81,12 +101,28 @@ public class AgentsMod {
     }
 
     @Mod.EventHandler
+    public void serverAboutToStart(cpw.mods.fml.common.event.FMLServerAboutToStartEvent event) {
+        LabWorld.register();
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(cpw.mods.fml.common.event.FMLServerStartingEvent event) {
+        if (LabWorld.on) event.registerServerCommand(new LabOrders.Command());
+    }
+
+    @Mod.EventHandler
+    public void serverStopped(cpw.mods.fml.common.event.FMLServerStoppedEvent event) {
+        LabWorld.unregister();
+    }
+
+    @Mod.EventHandler
     public void serverStarted(FMLServerStartedEvent event) {
         AgentLog.open();
         Agents.INSTANCE.serverStarted();
         Built.load();
         Board.load();
         Party.load();
+        Lab.INSTANCE.load();
         for (net.minecraft.world.WorldServer w : net.minecraft.server.MinecraftServer.getServer().worldServers) Built.watch(w);
         if (!httpEnabled) return;
         try {
@@ -101,6 +137,7 @@ public class AgentsMod {
     public void serverStopping(FMLServerStoppingEvent event) {
         if (http != null) http.stop();
         http = null;
+        Lab.INSTANCE.stop();
         Agents.INSTANCE.serverStopping();
     }
 }
