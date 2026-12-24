@@ -1,0 +1,223 @@
+#!/usr/bin/env python3
+"""The scripts' line and the routines on a running server. Not on a world that matters: it builds a floor in the air and
+leaves it there.
+
+    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd]     (all parts unless some are named)
+
+The server's console is written to by its console.in (run-headless.sh). Each part has a floor of its own and may be run
+beside the others."""
+import asyncio
+import json
+import pathlib
+import random
+import sys
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "scripts")]
+from gtnh import Line  # noqa: E402
+from gtnh.runner import Runner  # noqa: E402
+
+PORT, SERVER = int(sys.argv[1]), pathlib.Path(sys.argv[2])
+PARTS = sys.argv[3:] or ["line", "jobs", "errands", "crowd"]
+failed = []
+Y = 200
+
+
+def check(what, ok, got=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else f"   got: {str(got)[:900]}"), flush=True)
+    if not ok:
+        failed.append(what)
+
+
+def console(*lines):
+    with open(SERVER / "console.in", "a", newline="\n") as f:
+        f.write("".join(s + "\n" for s in lines))
+
+
+async def floor(line, name, x, z, half=8):
+    """An agent on a floor of its own in the air, by the world's spawn (loaded always)."""
+    if not (await line.order("state", name=name)).get("ok"):
+        a = await line.order("spawn", name=name)
+        assert a.get("ok"), a
+    out = [f"setblock {x + i} {Y - 1} {z + j} minecraft:stone" for i in range(-half, half + 1) for j in range(-half, half + 1)]
+    out += [f"setblock {x + i} {Y + k} {z + j} minecraft:air" for k in range(4) for i in range(-half, half + 1) for j in range(-half, half + 1)]
+    console(*out, f"clear {name}", f"tp {name} {x + .5} {Y} {z + .5}")
+    for _ in range(100):
+        await asyncio.sleep(0.2)
+        s = await line.order("state", name=name)
+        if not s["alive"]:
+            await line.order("respawn", name=name)
+            console(f"tp {name} {x + .5} {Y} {z + .5}")
+        if abs(s["pos"][0] - x) < 2 and abs(s["pos"][2] - z) < 2 and abs(s["pos"][1] - Y) < 1:
+            break
+    else:
+        raise RuntimeError(f"{name} did not come to its floor: {s['pos']}")
+    await asyncio.sleep(0.5)
+
+
+async def until(fn, seconds=10):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if r := await fn():
+            return r
+        await asyncio.sleep(0.2)
+    return None
+
+
+
+
+async def part_line(line, x, z):
+    r, w = await asyncio.open_connection("127.0.0.1", PORT + 1000)
+    w.write(b"POST /spawn HTTP/1.1\r\nHost: x\r\n\r\n{}")
+    check("line: a browser's request is cut off", await r.read() == b"")
+    await floor(line, "Lena", x, z)
+    t = time.monotonic()
+    for _ in range(20):
+        await line.order("look", name="Lena", yaw=1)
+    one = (time.monotonic() - t) / 20
+    t = time.monotonic()
+    many = await asyncio.gather(*(line.order("look", name="Lena", yaw=i) for i in range(200)))
+    took = time.monotonic() - t
+    check(f"line: an order after an order, {one * 1000:.0f} ms each; 200 together, {took * 1000:.0f} ms", one < 0.09 and took < 0.5 and all(a["ok"] for a in many))
+    e = asyncio.create_task(line.event(lambda e: e["event"] == "ended" and e["name"] == "Lena", 10))
+    a = await line.order("hold", name="Lena", ticks=5)
+    e = await e
+    check("line: an order that takes time, and its event", a["ok"] and e["order"] == "hold", (a, e))
+    a = await line.order("nonsense", name="Lena")
+    check("line: an order there is not", a["ok"] is False and "no such order" in a["error"], a)
+    a = await line.order("pulse")
+    check("line: pulse", a["agents"]["Lena"]["alive"] and a["agents"]["Lena"]["free"] <= 36, a)
+    # A watch tells of what is seen, and of nothing buried.
+    # (A cube of stone with ore in its heart, a few blocks off.)
+    console(*[f"setblock {x + 4 + i} {Y + k} {z + j} minecraft:stone" for i in range(3) for k in range(3) for j in (-1, 0, 1)], f"setblock {x + 5} {Y + 1} {z} minecraft:diamond_ore")
+    a = await line.order("watch", name="Lena", what="minecraft:diamond_ore", radius=16)
+    try:
+        e = await line.event(lambda e: e["event"] == "seen" and e["name"] == "Lena" and [x + 5, Y + 1, z] in [b["at"] for b in e["blocks"]], 4)
+    except asyncio.TimeoutError:
+        e = None
+    check("line: a watch says nothing of buried ore", e is None, e)
+    e = asyncio.create_task(line.event(lambda e: e["event"] == "seen" and e["watch"] == a["watch"] and [x + 5, Y + 1, z] in [b["at"] for b in e["blocks"]], 10))
+    await asyncio.sleep(0.1)
+    console(f"setblock {x + 4} {Y + 1} {z} minecraft:air")
+    try:
+        await e
+        check("line: laid open, it is told of", True)
+    except asyncio.TimeoutError:
+        check("line: laid open, it is told of", False, await line.order("find", name="Lena", what="minecraft:diamond_ore"))
+    await line.order("unwatch", watch=a["watch"])
+    e = asyncio.create_task(line.event(lambda e: e["event"] == "ask", 5))
+    await asyncio.sleep(0.1)
+    await line.order("tell", to="Lena", text="come here", **{"from": "test"})
+    check("line: an ask is told", (await e)["ask"]["text"] == "come here")
+    hurt = asyncio.create_task(line.event(lambda e: e["event"] == "hurt" and e["name"] == "Lena", 20))
+    died = asyncio.create_task(line.event(lambda e: e["event"] == "died" and e["name"] == "Lena", 20))
+    await asyncio.sleep(0.1)
+    console(f"tp Lena {x + .5} {Y + 45} {z + .5}")
+    h, d = await asyncio.gather(hurt, died, return_exceptions=True)
+    check("line: hurt and died are told", isinstance(h, dict) and h["by"] == "fall" and isinstance(d, dict) and d["by"] == "fall", (h, d))
+    await line.order("respawn", name="Lena")
+
+
+async def part_jobs(line, x, z):
+    a = (await line.order("job", goal="a test's", routine="hold", args={"n": [1, {"a": 2}]}, team="testing", data={"tries": 1}))["job"]
+    j = next(j for j in (await line.order("jobs"))["jobs"] if j["id"] == a["id"])
+    check("jobs: routine, args, team and data are kept", j["args"] == {"n": [1, {"a": 2}]} and j["data"] == {"tries": 1} and j["team"] == "testing" and j["routine"] == "hold", j)
+    got = await asyncio.gather(*(line.order("job", id=a["id"], who=f"B{i}", expect="open", status="taken") for i in range(12)))
+    check("jobs: of twelve who go for one, one gets it", sum(g["ok"] for g in got) == 1 and all(g["ok"] or g["kind"] == "expect" for g in got), got)
+    b = await line.order("job", id=a["id"], status="dropped")
+    check("jobs: what is not named stays", b["job"]["data"] == {"tries": 1} and b["job"]["status"] == "dropped", b)
+    c = await line.order("job", goal="too much", data={"x": "y" * 2100})
+    check("jobs: too much data is refused", c["ok"] is False and "2000" in c["error"], c)
+
+
+async def part_errands(line, x, z, runner):
+    await floor(line, "Ella", x, z)
+    chest, table, oven = [x - 6, Y, z - 6], [x - 4, Y, z - 6], [x - 2, Y, z - 6]
+    logs = [(x + i, Y, z + 6) for i in range(-6, 7, 2)] + [(x + i, Y + 1, z + 6) for i in range(-6, 7, 2)]
+    console(f"setblock {x - 6} {Y} {z - 6} minecraft:chest", f"setblock {x - 4} {Y} {z - 6} minecraft:crafting_table", f"setblock {x - 2} {Y} {z - 6} minecraft:furnace 3",
+            *[f"setblock {a} {b} {c} minecraft:log" for a, b, c in logs], "give Ella minecraft:cobblestone 40", "give Ella minecraft:bread 5", "give Ella minecraft:stone_pickaxe 1")
+
+    async def go(routine, seconds=60, job=None, **args):
+        r = await runner.order("start", body="Ella", routine=routine, args=args, job=job)
+        if not r["ok"]:
+            return {"state": "refused", **r}
+        r = await runner.order("wait", run=r["run"], seconds=seconds)
+        print(f"      {routine}: {r['state']} in {r['seconds']} s", flush=True)
+        return r
+
+    async def bag():
+        return (await line.order("pulse"))["agents"]["Ella"]["carries"]
+
+    async def held():
+        return (await line.order("store", name="Ella", near=chest, radius=4)).get("holds", {})
+
+    await until(lambda: bag())
+    await asyncio.sleep(2)
+    j = (await line.order("job", goal="8 logs", routine="gather", args={"what": "minecraft:log", "count": 8, "radius": 16, "store": chest}))["job"]["id"]
+    r = await runner.order("start", body="Ella", job=j)
+    r = await runner.order("wait", run=r.get("run"), seconds=90)
+    job = next(k for k in (await line.order("jobs"))["jobs"] if k["id"] == j)
+    check(f"errands: a job on the board: 8 logs into the chest ({r.get('seconds')} s)", r["state"] == "done" and (await held()).get("minecraft:log@0") == 8 and job["status"] == "done" and job["who"] == "Ella", (r, job, await held()))
+    r = await go("craft", what="minecraft:chest", count=1, store=chest, table=table)
+    check("errands: a chest made of the logs in the store", r["state"] == "done" and (await held()).get("minecraft:chest@0") == 1, (r, await held()))
+    r = await go("ensure", items={"minecraft:wooden_shovel": 1, "minecraft:stick": 4}, store=chest, table=table)
+    b = await bag()
+    check("errands: ensure works its way to a shovel and sticks", r["state"] == "done" and b.get("minecraft:wooden_shovel@0") == 1 and b.get("minecraft:stick@0", 0) >= 4, (r, b))
+    r = await go("ensure", items={"minecraft:diamond_pickaxe": 1}, store=chest, table=table)
+    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and "minecraft:diamond" in str(r["lacks"]), r)
+    r = await go("build", box=[x + 2, Y, z - 3, x + 5, Y + 1, z], kind="minecraft:cobblestone", but=[[x + 3, Y, z], [x + 3, Y + 1, z]], seconds=90, store=chest)
+    check("errands: walls with a doorway", r["state"] == "done" and r["result"]["placed"] == 22, r)
+    r = await go("bring_home", store=chest, keep=["minecraft:bread"])
+    b = await bag()
+    check("errands: bring_home keeps the bread and the tools", r["state"] == "done" and b.get("minecraft:bread@0") == 5 and "minecraft:cobblestone@0" not in b and any("pickaxe" in k for k in b), (r, b))
+    r = await go("smelt", what="minecraft:cobblestone", count=3, store=chest, furnaces=oven, leave=True)
+    check("errands: lit and left", r["state"] == "done" and 20 <= r["result"]["ready_in"] <= 60, r)
+    r = await go("collect", what="minecraft:stone", count=3, store=chest, **{"from": oven})
+    check("errands: and collected, into the chest", r["state"] == "done" and (await held()).get("minecraft:stone@0") == 3, (r, await held()))
+    r = await go("gather", what="minecraft:log", count=50, radius=16)
+    check("errands: too many logs asked for: unseen, and how many it got", r["state"] == "failed" and r["kind"] == "unseen" and r["result"]["got"] == 6, r)
+
+
+async def part_crowd(line, x, z, runner):
+    names = [f"Crowd{i}" for i in range(6)]
+    for i, n in enumerate(names):
+        await floor(line, n, x + (i % 3) * 14, z + (i // 3) * 14, half=6)
+        cx, cz = x + (i % 3) * 14, z + (i // 3) * 14
+        console(*[f"setblock {cx + k} {Y} {cz + 4} minecraft:log" for k in range(-4, 5, 2)])
+    await asyncio.sleep(2)
+    t = time.monotonic()
+    starts = await asyncio.gather(*(runner.order("start", body=n, routine="gather", args={"what": "minecraft:log", "count": 5, "radius": 6}) for n in names))
+    runs = await asyncio.gather(*(runner.order("wait", run=s.get("run"), seconds=60) for s in starts))
+    check(f"crowd: six at once, {time.monotonic() - t:.0f} s for all, {sum(r.get('seconds', 0) for r in runs):.0f} s of work", all(r.get("state") == "done" for r in runs), runs)
+
+
+async def main():
+    line = await Line.open(PORT + 1000)
+    r = Runner(PORT)
+    whole = asyncio.create_task(r.serve())
+    await until(lambda: asyncio.sleep(0, r.line))
+    runner = await Line.open(PORT + 2000)
+    s = await line.order("spawn", name="Lena")
+    s = s if s.get("ok") else await line.order("state", name="Lena")
+    console("difficulty 0", "gamerule doMobSpawning false", "gamerule sendCommandFeedback false", "time set 1000")
+    # (By the world's spawn, a new place each time: what was seen before is remembered.)
+    sx, sz = SPAWN = (random.randrange(-40, 40), random.randrange(-40, 40))
+    print("at", SPAWN, flush=True)
+    parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 40, sz, runner),
+             "crowd": lambda: part_crowd(line, sx, sz + 40, runner)}
+    for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
+        if e is not None:
+            import traceback
+            traceback.print_exception(e)
+            check(f"{p}: went through", False, repr(e))
+    for n in list((await line.order("pulse"))["agents"]):
+        await line.order("despawn", name=n)
+    runner.close()
+    whole.cancel()
+    print("FAILED: " + "; ".join(failed) if failed else "all passed")
+    return bool(failed)
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
