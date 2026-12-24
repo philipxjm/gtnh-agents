@@ -178,7 +178,11 @@ final class Line {
 
     // ------------------------------------------------------------------------------------------------ orders of the line's own
 
+    private static final Set<String> OWN = new HashSet<>(java.util.Arrays.asList("watch", "unwatch", "pulse", "count"));
+
     private Object own(String order, JsonObject args) throws Exception {
+        // (These only look. Said each time: the thread may have been at an order before that does something, see Time.)
+        if (OWN.contains(order)) Time.ordered(order, true);
         switch (order) {
             case "watch":
                 return watch(args);
