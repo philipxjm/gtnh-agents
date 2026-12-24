@@ -1,0 +1,71 @@
+# Building modules
+
+A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
+piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
+
+**Nothing here has run in the game yet.** The figures are read from the source of GTNH 2.9.0's own mod versions
+(`facts.yaml` names the file for each). A module's `status` stays `untested` until its lamp is green on the full pack.
+
+| Module | Size (x, y, z) | What it does |
+|---|---|---|
+| `boiler_steam` | 4 x 2 x 5 | 3 small coal boilers, 18 L of steam a tick, with an alloy smelter, a forge hammer and an extractor |
+| `twin_blast_furnace` | 5 x 5 x 4 | 2 Bricked Blast Furnaces with a wall in common: 52 firebricks for 64, 20 steel an hour with coal, 30 with coke |
+| `storage` | 7 x 4 x 3 | 10 drawers for 20 kinds, filled by a pipe that sorts, and a chest for the rest |
+| `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180 |
+| `base` | one chunk | the four together, the boilers feeding the ore line |
+
+    modules/modules.py                    check everything against the rules (needs PyYAML)
+    modules/modules.py show ore_line      its orders and its materials
+    modules/modules.py write              write lab/*.json again after a change
+    tests/modules.py                      the checks, and that each kind of mistake is caught
+    tests/modules.py 25620 boiler_steam   build it in the lab of a running server and run its tests
+
+`lab/*.json` holds what the lab is sent, with exact ids and the plot's cells: `do` is a list for `lab_do`, and each of
+`tests` has the `ticks`, `steps` and `expect` of a `lab_test`.
+
+## What the source says that shapes them
+
+- **Boilers and blast furnaces are served by hand only.** The pack turns boiler automation off, and a Bricked Blast
+  Furnace takes and gives nothing by any side. No hopper or pipe helps, so a body has to call. Their ports say `by: hand`.
+- **A call is seldom needed.** A full boiler has water for almost 6 hours, and a stack of coal lasts it longer.
+- **Steam is scarcer than machines.** A small boiler makes 6 L a tick. An alloy smelter uses 30 while it works, a furnace
+  8, a macerator 4.
+- **A steam machine that runs short starts its recipe over**, and the steam it burnt is lost. It begins at 1000 L whether
+  or not that is enough. So steam first, then the load: `tend` says how much.
+- **A vent must stay free**, or the machine stops after one recipe.
+- **Hot and dry, then watered, a boiler explodes.**
+
+## The format
+
+`x` goes east, `y` up and `z` south, from the module's north-west corner on the floor.
+
+| Key | |
+|---|---|
+| `size` | the whole of it, with the room a body needs to stand and work |
+| `legend` | what each letter is: a kind from `facts.yaml` (`is`), its `facing`, a steam machine's `vent`, where a hopper points (`to`), what a pipe `joins` |
+| `layers` | maps seen from above, the floor first, north on top; `.` is air |
+| `ports` | `type` (steam, item, fluid, power), `way` (in, out, both), the cells (`at`, `to`), the `face`, who serves it (`by`: pipe, hopper, hand), `rate` in L a tick for steam |
+| `keep_clear` | cells where nothing may stand, and why |
+| `runs` | which recipe runs where and how much of the time: the steam rates are reckoned from it |
+| `setup` | what is put in once when it is built |
+| `overflow` | the store that is to be reached last |
+| `tend` | what whoever works it has to know |
+| `tests` | lab tests with the module's own cells; a fault is a test too |
+
+Pipes hold to their own kind and to what they `join`, and to nothing else. The orders say so for each pipe.
+
+## Lots
+
+A chunk is four lots of 8 by 7 and a corridor two wide between them (z 7 and 8). Lots north of it take a module as
+drawn. Lots south of it take the module turned half about. So a module's south side is always to the corridor and its
+north side to the way round the outside, where bodies walk.
+
+A line runs along the corridor at its type's own height, and a port for a pipe is on the south side at that height:
+steam 0, items 1, power 2, other fluids 3. Joining two ports is then a straight pipe from each to the corridor and one
+between them, which `base.yaml` asks for with one line under `joins`.
+
+## Adding one
+
+Write `modules/<name>.yaml`, run `modules/modules.py` until it has nothing to say, then `write`, then the lab. A block
+that no module has used yet goes into `facts.yaml` first, with where its figures were read. Give each module a test of what
+it is for and one of each fault that could cost a base something.
