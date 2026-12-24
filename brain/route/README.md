@@ -13,17 +13,18 @@ there say `"checked": false` in `lv.json` and are listed at the end. Minutes are
 
 ## What decides the time
 
-The longest chain is about 2 h 50 min to the turbine and 4 h 15 min to the bender. The first 100 minutes rest on
+The longest chain is about 3 h 5 min to the turbine and 4 h 30 min to the bender. The first 110 minutes rest on
 guesses at how long finding things takes; the steel waits after that are read from the recipes.
 
-pick levelled > 4 diamonds > macerators > stone dust > blast furnaces > steel > turbine
+smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces > steel > turbine
 
 1. **Diamonds are the hidden gate.** A firebrick casing wants concrete, concrete wants stone dust, and stone dust was
-   found only as a macerator's product. A steam macerator takes two diamonds. So the pick that breaks diamond ore is
-   as urgent as the clay. Send scouts for diamonds as soon as it is ready.
+   found only as a macerator's product. A steam macerator takes two diamonds. A flint or new
+   iron pick does not break diamond ore; by source a new bronze head breaks the small ore. So build the one-block
+   smeltery early and cast bronze heads in clay casts, which need no zinc.
 2. **Stone dust is slow.** One takes 40 seconds in a steam macerator, and the first furnace wants 36. Two macerators
    halve that. Feed them gravel before any ore.
-3. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
+3. **Coke makes steel in 4 minutes, coal in 6** (by source, untested), and takes 2 a steel in place of 4. Light the first coke oven within
    the first half hour. Three ovens keep four blast furnaces.
 4. **Light each blast furnace the moment it stands.** Use the first ingot for flint and steel, so that sulfur is
    fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
@@ -34,10 +35,11 @@ pick levelled > 4 diamonds > macerators > stone dust > blast furnaces > steel > 
 |---|---|---|---|
 | Start | Mortars, brick forms, 16 furnaces | 4 | everyone else digs clay and sand, fells trees |
 | Then, all at once | Dust and brick stock | up to 12 | needs no metal and no steam |
-| | Iron pickaxe head (quest Upgrade 2.0, 256 cobblestone), levelled; then 4 diamonds | 3 | |
+| | Look for zinc gravel on the surface, one block | scouts | |
 | | Iron hand tools, then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
-| Iron tools ready | 3 boilers and 3 compressors; firebricks | 5 | rubber trees; the one-block smeltery |
+| Iron tools ready | The one-block smeltery, three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
+| Bronze picks ready | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
 | Next | `boiler_steam`: 3 boilers, forge hammer, alloy smelter, extractor | 5 | raw rubber, which needs no sulfur |
 | Diamonds in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
 | 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | |
@@ -45,7 +47,7 @@ pick levelled > 4 diamonds > macerators > stone dust > blast furnaces > steel > 
 | Sulfur back | Cables, circuit, hull, turbine | 4 | stock for blast furnaces 3 and 4 |
 | Last | Wiremill, bender | 4 | |
 
-Names in `code` are the building modules. The compressors for firebricks are in none of them.
+Names in `code` are the building modules.
 
 ## How much
 
@@ -53,24 +55,25 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
-| Clay | 2,260 | 3,940 |
-| Raw Chalcopyrite Ore | 480 | 756 |
-| Raw Brown Limonite Ore | 546 | 751 |
+| Clay | 2,272 | 3,952 |
+| Raw Chalcopyrite Ore | 543 | 819 |
+| Raw Brown Limonite Ore | 612 | 817 |
 | Sand | 573 | 641 |
-| Cobblestone | 572 | 620 |
-| Gravel | 290 | 382 |
+| Gravel | 302 | 394 |
+| Cobblestone | 334 | 382 |
+| Raw Cassiterite Sand Ore | 191 | 245 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
-| Raw Cassiterite Sand Ore | 170 | 224 |
 | Raw Coal Ore | 50 | 196 |
-| Logs | 142 | 154 |
+| Logs | 160 | 172 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
 | Raw Redstone Ore | 10 | 39 |
 | Raw Diamond Ore | 4 | 4 |
+| Zinc Gravel Ore | 1 | 1 |
 | Steel Ingot | 24 | 93 |
 
-Also one zinc dust, two blank patterns and about 101 buckets of water (161 for all), not counting the 16 that fill
+Also two blank patterns and about 101 buckets of water (161 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
 
 The second column includes a second pair of blast furnaces.
@@ -97,12 +100,19 @@ bring fuel and water and carry off the steel. A boiler that ran dry while hot ex
 
 ## Quests that help
 
-None of these is taken off the amounts above.
+The route needs none of these, and nothing is taken off the amounts for them. Agents can not hand in, tick or claim
+a quest, so **a person has to do each one**. Rewards go to each player, not once to the party.
 
-- *Upgrade 2.0*: an iron pickaxe head for 256 cobblestone. The route relies on it.
-- *Options For Finding Zinc*: a tick box, one zinc dust. That is all the brass the blank cast needs. The route relies on it.
-- *Gypsum*, and *Lapis, Lazurite, Sodalite, Calcite*: 16 gypsum or 16 calcite dust each, by choice.
-- *Time to Get Some Steel*: 32 coke. *Lit Way to Get Charred*: 2 steel. *Obzinite*: 8 steel, by choice.
+| Quest | Gives | Without it |
+|---|---|---|
+| *Upgrade 2.0*, after *Your First Tool* and *Copper Sky, Iron Curtain* | an iron pickaxe head for 256 cobblestone, which it uses up | cast a bronze head: one bronze, a clay cast (4 clay) and the smeltery |
+| *Options For Finding Zinc*, after *Upgrade 2.0* | one zinc dust for a tick, all the zinc wanted | one zinc gravel ore from the surface, or small zinc ore at y 80-210 |
+| *Gypsum*; *Lapis, Lazurite, Sodalite, Calcite* | 16 gypsum or 16 calcite dust each | mine 16 more |
+| *Time to Get Some Steel*; *Lit Way to Get Charred*; *Obzinite* | 32 coke; 2 steel; 8 steel, by choice | make them |
+
+If a player is on, the first two are worth asking for at the start. In `lv.json` they are the `shortcut` of
+`better_pick` and `zinc`, marked `needs_person`. The iron head must be levelled by use before it breaks what a new
+bronze one does, but it can start as soon as it is given. It is one pick where the route casts three.
 
 ## To check in the running game
 
@@ -110,8 +120,9 @@ First the ones that could change the route:
 
 1. `recipes` for stone dust: is there any way without a macerator? Does cobblestone macerate to it, as the quest says?
 2. What pick level cassiterite sand, cassiterite, redstone, diamond and small diamond ore want. Source says 1, 3, 2, 4
-   and 3; the playbook says level 1 breaks tin veins. And what level the iron head from *Upgrade 2.0* reaches.
-3. Whether that quest and the zinc one pay each player or the party once.
+   and 3; the playbook says level 1 breaks tin veins. And what level a new bronze and a new iron
+   head have, and reach.
+3. A bronze pickaxe head from a clay cast: what it costs, and that zinc gravel smelts to zinc.
 4. A Bricked Blast Furnace with 1 iron and 2 coke: 4800 ticks?
 5. A second blast furnace on a shared wall: 20 new casings, and both form?
 6. How a casting table is made: it wants a block of seared stone, cast in a basin. How much seared stone does one stone
@@ -129,7 +140,8 @@ plates.
 - `gather`: what to break, the pick level, and how to look. Never where.
 - `milestones`: `needs`, `keep` (machines it leaves standing), `after` (the only order), `agents` (the most that
   help), `long` (waiting, not work), `stock` (what it makes is laid by for later milestones), `overhead` (guessed
-  minutes for finding, walking and building), `module` (the building module it places).
+  minutes for finding, walking and building), `module` (the building module it places), `shortcut` (a quest that
+  a person can do in its place).
 
     ./route.py                       # everything
     ./route.py --until steam_turbine

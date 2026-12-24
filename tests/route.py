@@ -83,12 +83,12 @@ for n, (a, b) in rows.items():
         got = (one[k], raw[k])
     check((a, b) == got, f'README.md: {n} is {got}, not {(a, b)}')
 for n, k in names.items():
-    check(n in rows or k in ('fluid:water', 'zinc_dust', 'blank_pattern'), f'README.md leaves out {n}')
+    check(n in rows or k in ('fluid:water', 'blank_pattern'), f'README.md leaves out {n}')
 
 if '--modules' in sys.argv:
     where = sys.argv[sys.argv.index('--modules') + 1]
     keys = {v['id']: k for k, v in items.items()}
-    for name in ('boiler_steam', 'ore_line', 'twin_blast_furnace'):
+    for name in ('boiler_steam', 'brickworks', 'ore_line', 'twin_blast_furnace'):
         blocks = json.dumps(json.load(open(os.path.join(where, name + '.json'))))
         want = collections.Counter()
         for m in data['milestones']:
