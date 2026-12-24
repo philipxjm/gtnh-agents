@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 
 MODULES = Path(__file__).resolve().parent.parent / "modules"
+LOOK = 200  # ticks between two looks at whether a test's "first" is so
 failed = []
 
 
@@ -71,10 +72,16 @@ def rules():
     broken("lv_machines", "a machine off the cable is found", "no power comes to the machine", lambda r: cell(r, 4, 0, 2, "."))
     broken("lv_machines", "a cable on a machine's front is found", "takes no power", lambda r: r["legend"]["B"].update(facing="south"))
     broken("electric_blast_furnace", "a furnace without its maintenance hatch is found", "no hatch for maintenance", lambda r: (cell(r, 1, 0, 2, "F"), r["legend"].pop("m"), r.pop("finish")))
+    broken("electric_blast_furnace", "a furnace that takes oxygen without a hatch for it is found", "no hatch for fluid in", lambda r: (cell(r, 3, 0, 2, "F"), r["legend"].pop("q")))
+    broken("electric_blast_furnace", "a furnace of which nobody says what it makes is found", "has no run", lambda r: r.pop("runs"))
     broken("electric_blast_furnace", "an energy hatch turned from its power is found", "front of the energy hatch", lambda r: r["legend"]["e"].update(facing="up"))
     broken("electric_blast_furnace", "a stopped smoke hatch is found", "is shut by", lambda r: cell(r, 2, 4, 2, "F"))
     broken("electric_blast_furnace_steam", "a turbine turned from its hatch is found", "no power comes to the front of the energy hatch", lambda r: r["legend"]["u"].update(facing="east"))
     broken("electric_blast_furnace_steam", "a turbine off the steam is found", "no steam comes to the turbine", lambda r: cell(r, 4, 0, 3, "."))
+    late = copy.deepcopy(m.read("base_lv"))
+    late["tests"][1]["steps"].append({"put": "minecraft:iron_ingot", "slot": 5, "at": ["NE", 3, 0, 1], "tick": 7000})
+    wrong = m.Base("base_lv", late).check()
+    check("a step after the end of a base's test is found", any("after the end" in w for w in wrong), wrong)
     far = m.Module("lv_machines")
     far.check()
     far.check_volts((0, 0, 1), 14)
@@ -95,6 +102,15 @@ def lab(port, names, keep):
             return json.load(urllib.request.urlopen(r, timeout=3700))
         except urllib.error.HTTPError as e:
             return json.load(e)
+
+    def first(plot, t):
+        """The steps done, and then looked at again and again until all that is expected is so, or its ticks are over."""
+        r = ask("lab_test", plot=plot, by="Modules", ticks=LOOK, steps=t["steps"], expect=t["expect"], **{"from": plot})
+        gone, steps = LOOK, r.get("steps", [])
+        while r.get("ok") and not r.get("passed") and gone < t["ticks"] and not r.get("lost") and not r.get("explosions"):
+            r = ask("lab_test", plot=plot, by="Modules", ticks=LOOK, steps=[], expect=t["expect"])
+            gone += LOOK
+        return dict(r, steps=steps), gone
 
     if not ask("lab").get("ok"):
         sys.exit("no lab on port " + port)
@@ -118,7 +134,15 @@ def lab(port, names, keep):
         ask("lab_save", plot=plot, **{"as": plot})
         for t in c["tests"]:
             q = {k: t[k] for k in ("ticks", "steps", "expect", "loss") if k in t}
-            r = ask("lab_test", plot=plot, by="Modules", **dict(q, **{"from": plot}))
+            start, early = {"from": plot}, []
+            if "first" in t:
+                r, gone = first(plot, t["first"])
+                early = [s for s in r.get("steps", []) if "error" in s]
+                check(t["name"] + ": what it waits for came after %d ticks" % gone, r.get("passed") is True and not early, {k: r.get(k) for k in ("why", "error", "expect", "lostBlocks", "explodedAt")} | {"steps": early})
+                if not r.get("passed"):
+                    continue
+                start = {}  # (it goes on with the plot as it stands)
+            r = ask("lab_test", plot=plot, by="Modules", **q, **start)
             errors = [s for s in r.get("steps", []) if "error" in s]
             check(t["name"] + ": " + t["about"], r.get("passed") is True and not errors, {k: r.get(k) for k in ("why", "error", "expect", "lostBlocks", "explodedAt")} | {"steps": errors})
             print("      " + json.dumps([e.get("got") for e in r.get("expect", [])]) + " in %s ticks" % r.get("ticks"))

@@ -213,5 +213,8 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   steel_electric: {at: electric_blast_furnace, circuit: 11, takes: {cast iron dust: 1, oxygen: 1000}, gives: {steel ingot: 1}, eu: 120, ticks: 100, source: CORE BlastFurnaceRecipes.java}
   aluminium: {at: electric_blast_furnace, takes: {alumina dust: 10, cryolite dust: 5}, gives: {aluminium ingot: 4}, eu: 120, ticks: 1600, source: "CORE BlastFurnaceRecipes.java: 963 degrees, no circuit and no gas"}
 
+# What of the above is a fluid (all of it in L), so that a multiblock wants a hatch for it.
+fluids: [oxygen, creosote, molten tin]
+
 fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)
   coal: {item: "minecraft:coal", heat: 160}

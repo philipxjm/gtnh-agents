@@ -32,7 +32,10 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
     tests/modules.py 25620 boiler_steam   build it in the lab of a running server and run its tests
 
 `lab/*.json` holds what the lab is sent, with exact ids and the plot's cells: `do` is a list for `lab_do`, and each of
-`tests` has the `ticks`, `steps` and `expect` of a `lab_test`.
+`tests` has the `ticks`, `steps` and `expect` of a `lab_test`. A test with a `first` begins with that one: its steps are done
+once, and `tests/modules.py` looks every 200 ticks whether what it expects is so. Only then, on the same plot and without a
+reset, does the test itself run. So a furnace is loaded when its batteries are ready and not at a guessed tick. The `ticks` of
+`first` are the longest it waits.
 
 ## What the source says that shapes them
 
