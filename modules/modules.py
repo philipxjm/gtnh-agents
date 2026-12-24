@@ -341,7 +341,7 @@ class Module:
     def steam(self):
         """Steam made and used, in L a tick, with what runs now and then left out."""
         made = sum(self.kind(a)["steam"] for a in self.cells if self.role(a) == "boiler")
-        return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw.get("runs", []) if on_steam(r["recipe"]))
+        return made, sum(use(RECIPES[r["recipe"]])[0] * r["duty"] for r in self.raw.get("runs", []) if on_steam(r["recipe"]) and not r.get("instead"))
 
     def power(self):
         """Power made and used, in EU a tick, the same way."""
@@ -349,11 +349,11 @@ class Module:
         return sum(r["gives_eu"] * d for r, d in runs if "gives_eu" in r), sum(r["eu"] * d for r, d in runs if KINDS[r["at"]].get("volts"))
 
     def check_rates(self, what, made, used):
-        for p in self.raw["ports"]:
-            if p["type"] == what:
-                want = made - used if p["way"] == "out" else used - made
-                if abs(p["rate"] - want) > 0.01:
-                    self.bad("port %s says %g a tick, and the blocks come to %g" % (p["name"], p["rate"], want))
+        for way, want in (("out", made - used), ("in", used - made)):
+            ports = [p for p in self.raw["ports"] if p["type"] == what and p["way"] == way]
+            says = sum(p["rate"] for p in ports)
+            if ports and abs(says - want) > 0.01:
+                self.bad("port %s says %g a tick, and the blocks come to %g" % (" and ".join(p["name"] for p in ports), says, want))
 
     def check_steam(self):
         for r in self.raw.get("runs", []):
@@ -609,19 +609,19 @@ class Base:
         return lot, p, at
 
     def lines(self):
-        """The corridor's pipes: straight out of each port to the first row, and along it."""
+        """The corridor's pipes: straight out of each port to the line's row, and along it."""
         out = {}
         for j in self.raw.get("joins", []):
-            y, cells, ends = LINE[j["type"]], set(), {}
+            y, cells, ends, row = LINE[j["type"]], set(), {}, j.get("row", CORRIDOR[0])
             ports = [self.port(w) for w in j["ports"]]
             for lot, p, at in ports:
                 if p["type"] != j["type"] or p["by"] != "pipe" or at[1] != y:
                     self.wrong.append("%s.%s does not go on a line for %s" % (lot, p["name"], j["type"]))
-                rows = [CORRIDOR[0]] if at[2] < CORRIDOR[0] else [CORRIDOR[1], CORRIDOR[0]]
+                rows = [z for z in CORRIDOR if (z <= row if at[2] < CORRIDOR[0] else z >= row)]
                 cells |= {(at[0], y, z) for z in rows}
                 ends[at] = "south" if at[2] < CORRIDOR[0] else "north"
             xs = [at[0] for _, _, at in ports]
-            cells |= {(x, y, CORRIDOR[0]) for x in range(min(xs), max(xs) + 1)}
+            cells |= {(x, y, row) for x in range(min(xs), max(xs) + 1)}
             if cells & set(out):
                 self.wrong.append("two lines cross at %s" % sorted(cells & set(out)))
             for c in cells:
