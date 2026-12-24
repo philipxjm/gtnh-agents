@@ -180,7 +180,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   nothing hastens it but another furnace. Count the steel a goal wants before anything else (`recipes` down the
   tree; a plate is two ingots by hand, and three make two in a forge hammer) and build the furnaces first. Two
   furnaces may share a wall (each looks only at its own 3x3x4): the second then costs 20 casings and its controller,
-  not 32. `brain/route/README.md` has the whole count, up to the first LV machines.
+  not 32. `brain/route/README.md` has the whole count, up to the first LV machines, and
+  `MV.md` beside it goes on to MV.
 - A firebrick casing wants a wrench to break, and comes back as three firebricks, not as the casing: lay them
   where they are to stay.
 - Rubber: 3 raw rubber dust + 1 sulfur dust in the alloy smelter is a rubber bar; a wire + 2 bars is a cable.

@@ -70,7 +70,8 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
 - A new line to an agent at work interrupts its planner, not its hands: the agent goes on with its order while
   the planner reads the line and decides. "stop" ends the task and the order.
 - `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
-  scheduler (`lv.json`).
+  scheduler (`lv.json`). `MV.md` and `mv.json` go on from there to the electric blast furnace and the first MV
+  machines.
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
@@ -339,7 +340,7 @@ The tests drive a live server and are tied to the author's two test servers (see
     tests/home.py            # that home, full chests, fuel and tables on a small server of its own
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
-    tests/route.py           # the route to LV in brain/route: the data holds together (needs no server)
+    tests/route.py           # the routes to LV and MV in brain/route: the data holds together (needs no server)
     tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
