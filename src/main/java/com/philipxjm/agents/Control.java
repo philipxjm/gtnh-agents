@@ -729,7 +729,8 @@ final class Control {
 
     /** Whether an order that may do something only looks, asked so. */
     private static boolean looks(String name, JsonObject q) {
-        return "store".equals(name) && !q.has("look") || "party".equals(name) && !q.has("accept");
+        return "store".equals(name) && !q.has("look") || "party".equals(name) && !q.has("accept") || "base".equals(name) && !q.has("claim") && !q.has("unclaim")
+            || "lab_test".equals(name) && !q.has("expect") && !q.has("steps");
     }
 
     boolean has(String name) {
@@ -822,6 +823,7 @@ final class Control {
      * is still running and the task goes on: for a planner that would rather look in on a long walk than hang on it.
      */
     private static Object await(JsonObject q, Task task, int ticks) throws Exception {
+        Time.begun();
         Number wait = num(q, "wait", null);
         if (wait != null && wait.doubleValue() < 30 + ticks / 4) {
             try {

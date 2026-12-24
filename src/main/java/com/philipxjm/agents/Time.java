@@ -30,7 +30,7 @@ public final class Time {
 
     /** The orders that only look: any other ends a hold, for a planner that acts has done its thinking (and none may act in no time). */
     private static final Set<String> LOOKS = new HashSet<>(
-        Arrays.asList("time", "agents", "state", "block", "region", "ground", "entities", "inbox", "next", "wait", "players", "base", "made", "pins", "jobs", "quests", "recipes", "items", "find", "lab", "lab_see"));
+        Arrays.asList("time", "agents", "state", "block", "region", "ground", "entities", "inbox", "next", "wait", "players", "made", "pins", "jobs", "quests", "recipes", "items", "find", "lab", "lab_see"));
 
     /** Set at the loop's first turn: the mixin is in place. */
     private static volatile boolean hooked;
@@ -166,7 +166,28 @@ public final class Time {
 
     /** An order comes in (on whatever thread): one that does something ends a hold. */
     static void ordered(String order, boolean looks) {
-        if (holdUntil != 0L && !looks && !LOOKS.contains(order)) release("the order '" + order + "' came");
+        boolean acts = !looks && !LOOKS.contains(order);
+        ACTING.set(acts);
+        if (acts) release("the order '" + order + "' came");
+    }
+
+    /** Whether the order this thread is at may do something. */
+    private static final ThreadLocal<Boolean> ACTING = ThreadLocal.withInitial(() -> false);
+
+    static boolean acting() {
+        return ACTING.get();
+    }
+
+    /** What the order does is begun: from here on this thread only asks how it goes. */
+    static void begun() {
+        ACTING.set(false);
+    }
+
+    /** On the server's thread, before something is done: ends a hold that began after the order came. True if there was one. */
+    static boolean acted() {
+        if (!holding()) return false;
+        release("an order that does something came");
+        return true;
     }
 
     static synchronized void release(String why) {

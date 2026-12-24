@@ -37,7 +37,7 @@ public final class Agents {
     public static final Agents INSTANCE = new Agents();
 
     private final Map<String, Agent> agents = new LinkedHashMap<>();
-    private final Queue<FutureTask<?>> jobs = new ConcurrentLinkedQueue<>();
+    private final Queue<Job<?>> jobs = new ConcurrentLinkedQueue<>();
     private volatile boolean running;
     /** Ticks since what was seen was last written down. */
     private int sinceKept;
@@ -118,7 +118,7 @@ public final class Agents {
     /** Run a job on the server thread (at the end of a tick) and wait for what it returns. */
     static <T> T call(Callable<T> job, int seconds) throws Exception {
         if (!INSTANCE.running) throw new IllegalStateException("the server is not running");
-        FutureTask<T> task = new FutureTask<>(job);
+        Job<T> task = new Job<>(job, Time.acting());
         INSTANCE.jobs.add(task);
         try {
             return task.get(seconds, TimeUnit.SECONDS);
@@ -127,10 +127,25 @@ public final class Agents {
         }
     }
 
-    /** Do what was asked from other threads. */
+    /** Something asked from another thread, and whether it may do something in the world or only looks. */
+    private static final class Job<T> extends FutureTask<T> {
+
+        final boolean acts;
+
+        Job(Callable<T> job, boolean acts) {
+            super(job);
+            this.acts = acts;
+        }
+    }
+
+    /** Do what was asked from other threads. While time is held nothing is done but looking: the first that acts lets time go, and is done after the next tick. */
     void answer() {
-        FutureTask<?> t;
-        while ((t = jobs.poll()) != null) t.run();
+        Job<?> t;
+        while ((t = jobs.peek()) != null) {
+            if (t.acts && Time.acted()) return;
+            jobs.poll();
+            t.run();
+        }
     }
 
     @SubscribeEvent
@@ -197,7 +212,7 @@ public final class Agents {
 
     /** Something to do on the server's thread at the end of this tick, asked from another thread. */
     static void later(Runnable job) {
-        if (INSTANCE.running) INSTANCE.jobs.add(new FutureTask<>(job, null));
+        if (INSTANCE.running) INSTANCE.jobs.add(new Job<>(java.util.concurrent.Executors.callable(job), false));
     }
 
     /** Whether a player is one of the agents. */
