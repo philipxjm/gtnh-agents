@@ -60,6 +60,8 @@ kinds:
     net: steam
     flow: 120           # L a tick; holds 20 times that. Gas proof, as every metal pipe is (wooden ones leak)
     source: GT5U LoaderMetaPipeEntities.java (startId 5120, baseCapacity 120)
+  large_bronze_pipe: {id: "gregtech:gt.blockmachines@5123", role: pipe, net: steam, flow: 240, source: the same}
+  large_steel_pipe: {id: "gregtech:gt.blockmachines@5133", role: pipe, net: steam, flow: 480, source: "the same (startId 5130, baseCapacity 240)"}
 
   # ---- items
   hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
@@ -165,7 +167,7 @@ kinds:
       - 100 ticks after it is placed or loaded it looks at itself, and turns itself off if a block is missing or it is out of repair. A soft mallet turns it on again, and a second click off.
       - Short of power in the middle of a recipe it loses the recipe and turns itself off.
       - It takes up no recipe with a fluid to give when it has no output hatch (its void protection is on).
-    hatches: [items in, items out, fluid in, energy, maintenance, smoke]
+    hatches: [items in, items out, energy, maintenance, smoke]
     walls:
       F: [heatproof_casing, input_bus, output_bus, input_hatch, energy_hatch, maintenance_hatch]
       T: [heatproof_casing]
@@ -210,6 +212,7 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   melt_tin: {at: fluid_extractor, takes: {tin ingot: 1}, gives: {molten tin: 144}, eu: 30, ticks: 24, source: "GT5U GTRecipeRegistrator.java: the root of twice the melting heat, 30 at most"}
   split_water: {at: electrolyzer, takes: {water cell: 1, empty cell: 2}, gives: {hydrogen cell: 2, oxygen cell: 1}, eu: 30, ticks: 2000, source: GT5U ElectrolyzerRecipes.java}
   steel_electric: {at: electric_blast_furnace, circuit: 11, takes: {cast iron dust: 1, oxygen: 1000}, gives: {steel ingot: 1}, eu: 120, ticks: 100, source: CORE BlastFurnaceRecipes.java}
+  aluminium: {at: electric_blast_furnace, takes: {alumina dust: 10, cryolite dust: 5}, gives: {aluminium ingot: 4}, eu: 120, ticks: 1600, source: "CORE BlastFurnaceRecipes.java: 963 degrees, no circuit and no gas"}
 
 fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)
   coal: {item: "minecraft:coal", heat: 160}

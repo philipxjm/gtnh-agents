@@ -19,7 +19,10 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `lv_power` | 5 x 3 x 5 | 10 high pressure coal boilers, 2 steam turbines and a battery buffer: 64 EU a tick, and 4 amps at most |
 | `lv_machines` | 5 x 3 x 3 | electrolyzer, fluid extractor, wiremill, bender and assembler on one cable |
 | `electric_blast_furnace` | 5 x 5 x 5 | an Electric Blast Furnace with cupronickel coils and a battery buffer on each of its 3 energy hatches |
-| `base_lv` | one chunk | the four above, joined by a power line |
+| `electric_blast_furnace_steam` | 5 x 5 x 5 | the same furnace without cable or batteries: 4 turbines with their fronts on 4 energy hatches, no input hatch |
+| `steam_boilers` | 6 x 2 x 5 | 10 high pressure coal boilers, 150 L of steam a tick, for turbines that stand elsewhere |
+| `base_furnace` | one chunk | two of those and the furnace on steam, with a lot free |
+| `base_lv` | one chunk | the first four of these LV ones, joined by a power line |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
