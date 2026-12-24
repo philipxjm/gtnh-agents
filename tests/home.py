@@ -140,8 +140,29 @@ console("give %s minecraft:chest 1" % NAME)
 time.sleep(1)
 r = do("stow", near=[X + 2, Y + 1, Z + 2], radius=6)
 check("a chest carried is put down beside the full one, and filled", r["ok"] and "newChest" in r, r)
+SECOND = r.get("newChest") or AT
 r = do("goto", to=[X + 2, Y + 1, Z + 7])
 check("the way out is not shut by it", r["ok"], r)
+
+CX, CZ = X + 10, Z + 1  # a chest of the agents', the first place beside it (north) seen through glass but not to be got at
+give("minecraft:chest 1")
+r = do("place", at=[CX, Y + 1, CZ], what="minecraft:chest")
+time.sleep(2)
+glass = [(CX + dx, y, CZ - 1 + dz) for y in (Y + 1, Y + 2) for dx in (-1, 0, 1) for dz in (-1, 0, 1) if (dx, dz) not in ((0, 0), (0, 1))]
+console(*("setblock %d %d %d minecraft:glass" % c for c in glass + [(CX, Y + 3, CZ - 1), (CX, Y + 2, CZ)]))
+do("goto", to=[CX + 3, Y + 1, CZ])
+give(*(dyes + ["minecraft:stone"]))
+r = do("stow", near=[CX, Y + 1, CZ], radius=2)
+print("filled:", r["ok"], ask("region", box=[CX, Y + 1, CZ - 1, CX, Y + 1, CZ - 1])["kinds"])
+give("minecraft:sand 3", "minecraft:chest 1")
+r = do("stow", near=[CX, Y + 1, CZ], radius=2, wait=60)
+check("one place not to be got at, the next is taken", r["ok"] and "newChest" in r and r["newChest"] != [CX, Y + 1, CZ - 1], r)
+PXC, PZC = X + 12, Z + 7  # a player's (no agent put it down), full
+console("setblock %d %d %d minecraft:chest 0 replace {Items:[%s]}" % (PXC, Y + 1, PZC, ",".join("{Slot:%db,id:3s,Count:64b,Damage:0s}" % i for i in range(27))))
+do("goto", to=[PXC, Y + 1, PZC + 3])
+give("minecraft:sand 3", "minecraft:chest 1")
+r = do("stow", near=[PXC, Y + 1, PZC], radius=2)
+check("no chest is put against a player's", not r["ok"] and "newChest" not in r and carried("minecraft:chest") == 1, r)
 
 # ---------------------------------------------------------------------------------------------- smelting
 print("-- the furnace")
@@ -184,6 +205,21 @@ console("setblock %d %d %d minecraft:log 5" % (X + 9, Y + 1, Z + 2))
 time.sleep(3)
 r = me("find", what="minecraft:log@5", radius=16)
 check("both numbers are told where they differ", r["count"] == 1 and (r["nearest"][0]["meta"], r["nearest"][0].get("blockMeta")) == (1, 5), r)
+
+# ---------------------------------------------------------------------------------------------- behind their backs
+print("-- what is done to the home out of the agents' sight")
+do("goto", to=[X + 9, Y + 1, Z + 6])
+do("look", at=[X + 14, Y + 1, Z + 6])
+homes = lambda: [h for h in me("base").get("homes", []) if h[0] == X and h[3] == X + 4]
+check("the home is there still", homes(), me("base"))
+console(*("setblock %d %d %d minecraft:air" % c for c in [tuple(AT), tuple(SECOND), (X + 1, Y + 1, Z + 3), (X + 3, Y + 1, Z + 1)]))
+time.sleep(8)
+check("its chests gone with nobody there: nothing is told of it", homes(), me("base"))
+r = me("break", at=[X + 4, Y + 1, Z + 2], wait=20)
+check("and its wall is refused as before", not r["ok"] and "home" in r["error"], r)
+do("goto", to=[X + 2, Y + 1, Z + 2])
+time.sleep(8)
+check("seen to be gone, it is a home no more", not homes(), me("base"))
 
 if full:
     print("-- a tool that wears out")

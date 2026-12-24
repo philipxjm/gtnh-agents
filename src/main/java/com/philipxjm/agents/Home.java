@@ -25,7 +25,8 @@ final class Home {
 
     int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
     int x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
-    int blocks;
+    /** Its blocks, as they were told. */
+    List<int[]> cells;
     private boolean[] in;
 
     private Home() {}
@@ -65,13 +66,25 @@ final class Home {
         return out;
     }
 
+    /**
+     * Which places of a long list are kept: the latest of them, up to a number, and whatever is of a home, however
+     * long ago it was put down (a home is the first thing built, and would be the first forgotten).
+     */
+    static List<String> latest(List<String> lines, Collection<String> homes, int most) {
+        if (lines.size() <= most) return lines;
+        List<String> out = new ArrayList<>();
+        int from = lines.size() - most;
+        for (int i = 0; i < lines.size(); i++) if (i >= from || homes.contains(lines.get(i))) out.add(lines.get(i));
+        return out;
+    }
+
     private static long key(int x, int y, int z) {
         return (x & 0x3FFFFFFL) << 38 | (z & 0x3FFFFFFL) << 12 | y & 0xFFFL;
     }
 
     private static Home home(List<int[]> all) {
         Home h = new Home();
-        h.blocks = all.size();
+        h.cells = all;
         for (int[] b : all) {
             h.x0 = Math.min(h.x0, b[0]);
             h.y0 = Math.min(h.y0, b[1]);

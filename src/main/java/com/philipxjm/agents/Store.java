@@ -497,31 +497,43 @@ final class Store {
                 shut();
             }
             int left = left();
-            Map<String, Object> m = left == 0 ? Agent.yes() : Agent.no("no room in the chests about for " + left + " of the " + all + " things (" + chests.size() + " chests)" + (added == null ? ": carry a chest and it is put down beside them, or name another place" : ""));
+            Map<String, Object> m = left == 0 ? Agent.yes() : Agent.no("no room in the chests about for " + left + " of the " + all + " things (" + chests.size() + " chests)" + (added == null ? ": carry a chest and it is put down beside one the agents put there, or name another place" : ""));
             m.put("put", Inv.gained(Inv.totals(p()), before));
             m.put("opened", opened);
             if (added != null) m.put("newChest", added);
             return m;
         }
 
-        /** A carried chest put down beside one of those there, where nobody's way is shut by it; where, or null. */
+        /**
+         * A carried chest put down beside one the agents put there, where nobody's way is shut by it; where, or null.
+         * (Not beside a player's: the two would be one chest. Nor in a place of theirs.)
+         */
         private int[] another(List<Scan.Hit> chests) {
             World w = w();
-            for (Scan.Hit h : chests) for (int f = 2; f < 6; f++) {
+            for (Scan.Hit h : chests) for (int f = 2; f < 6 && Built.placed(w, h.x, h.y, h.z); f++) {
                 int x = h.x + FX[f], y = h.y, z = h.z + FZ[f];
                 if (!gives(w, x, y, z) || w.getBlock(x, y, z)
                     .getMaterial()
                     .isLiquid() || !w.getBlock(x, y - 1, z)
                         .isNormalCube(w, x, y - 1, z)
-                    || !w.isAirBlock(x, y + 1, z) || cuts(w, x, y, z)) continue;
+                    || !w.isAirBlock(x, y + 1, z) || cuts(w, x, y, z) || Built.others(w, x, y, z) || joins(w, x, y, z)) continue;
                 try {
-                    place(x, y, z, in, -1);
-                    return new int[] { x, y, z };
+                    if (ok(place(x, y, z, in, -1))) return new int[] { x, y, z };
                 } catch (Failed e) {
                     // The next place, then.
                 }
             }
             return null;
+        }
+
+        /** Whether a chest in a cell would touch one that is not the agents' own (or may: a side of it not seen). */
+        private boolean joins(World w, int x, int y, int z) {
+            for (int f = 2; f < 6; f++) {
+                int nx = x + FX[f], nz = z + FZ[f];
+                net.minecraft.block.Block b = com.philipxjm.agents.sight.Sight.block(w, nx, y, nz);
+                if (b == null || b instanceof net.minecraft.block.BlockChest && !Built.placed(w, nx, y, nz)) return true;
+            }
+            return false;
         }
 
         /** Whether a block in a cell would part the free cells round it from each other, or stand before a door. */

@@ -52,6 +52,10 @@ public final class HomeTest {
         Home.of(yard);
         long ms = (System.nanoTime() - t) / 1000000;
         is(ms < 1000, "twenty thousand blocks gone through in " + ms + " ms");
+        List<String> lines = new ArrayList<>();
+        for (int i = 0; i < 50; i++) lines.add("0:" + i + ":64:0");
+        List<String> kept = Home.latest(lines, java.util.Arrays.asList("0:3:64:0", "0:45:64:0"), 10);
+        is(kept.size() == 11 && kept.get(0).equals("0:3:64:0") && kept.get(1).equals("0:40:64:0"), "of a long list the latest are kept, and what is of a home");
         if (a.length > 0) {
             List<int[]> placed = new ArrayList<>();
             for (String k : Files.readAllLines(Paths.get(a[0]))) {
