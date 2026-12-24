@@ -1,4 +1,4 @@
-{"name": "storage", "status": "untested", "corner": [12, 0, 14],
+{"name": "storage", "status": "passed", "corner": [12, 0, 14],
  "about": "Ten drawers for twenty kinds of thing. What goes into the chest on the left sorts itself; the rest ends in the chest on the right.",
  "do": [
   {"place": "StorageDrawers:fullDrawers2", "at": [13, 0, 15]},

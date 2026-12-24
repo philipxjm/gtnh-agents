@@ -1,6 +1,6 @@
 name: twin_blast_furnace
 about: Two Bricked Blast Furnaces side by side that share a wall, so 52 firebricks do for 64.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [5, 5, 4]
 
 legend:

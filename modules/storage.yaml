@@ -1,6 +1,6 @@
 name: storage
 about: Ten drawers for twenty kinds of thing. What goes into the chest on the left sorts itself; the rest ends in the chest on the right.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [7, 4, 3]
 turns: false            # the lab always sets a drawer's front to the north
 

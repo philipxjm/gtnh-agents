@@ -3,8 +3,9 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-**Nothing here has run in the game yet.** The figures are read from the source of GTNH 2.9.0's own mod versions
-(`facts.yaml` names the file for each). A module's `status` stays `untested` until its lamp is green on the full pack.
+`boiler_steam`, `twin_blast_furnace` and `storage` have passed all their tests in the lab on the full pack. The others have
+not since they last changed, and say `status: untested` until their lamps are green. The figures are read from the source of
+GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |
 |---|---|---|
@@ -12,7 +13,7 @@ piece. A base is modules on lots with lines between their ports, so most of buil
 | `twin_blast_furnace` | 5 x 5 x 4 | 2 Bricked Blast Furnaces with a wall in common: 52 firebricks for 64, 20 steel an hour with coal, 30 with coke |
 | `brickworks` | 4 x 4 x 4 | 3 small coal boilers, and 3 lanes of compressor and furnace: fireclay dust to firebricks, 360 in about 21 minutes |
 | `storage` | 7 x 4 x 3 | 10 drawers for 20 kinds, filled by a pipe that sorts, and a chest for the rest |
-| `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180; or gravel to stone dust, 180 an hour |
+| `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180; or cobblestone to stone dust |
 | `base` | one chunk | boilers, storage, ore line and blast furnaces, the boilers feeding the ore line |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
@@ -33,6 +34,8 @@ piece. A base is modules on lots with lines between their ports, so most of buil
   8, a macerator 4.
 - **A steam machine that runs short starts its recipe over**, and the steam it burnt is lost. It begins at 1000 L whether
   or not that is enough. So steam first, then the load: `tend` says how much.
+- **A steam machine takes what it cannot use**, and is stopped up by it, until a screwdriver turns its filter on: used on its front while sneaking.
+- **A furnace burns its fuel while it waits.** Where things come to it slowly, fuel it last.
 - **A vent must stay free**, or the machine stops after one recipe.
 - **Hot and dry, then watered, a boiler explodes.**
 
@@ -48,7 +51,7 @@ piece. A base is modules on lots with lines between their ports, so most of buil
 | `ports` | `type` (steam, item, fluid, power), `way` (in, out, both), the cells (`at`, `to`), the `face`, who serves it (`by`: pipe, hopper, hand), `rate` in L a tick for steam |
 | `keep_clear` | cells where nothing may stand, and why |
 | `runs` | which recipe runs where and how much of the time: the steam rates are reckoned from it |
-| `setup` | what is put in once when it is built |
+| `setup` | what is put in, or used on a machine, once when it is built |
 | `overflow` | the store that is to be reached last |
 | `tend` | what whoever works it has to know |
 | `tests` | lab tests with the module's own cells; a fault is a test too |

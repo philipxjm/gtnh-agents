@@ -1,4 +1,4 @@
-{"name": "boiler_steam", "status": "untested", "corner": [14, 0, 13],
+{"name": "boiler_steam", "status": "passed", "corner": [14, 0, 13],
  "about": "Three small coal boilers on one steam pipe, with an alloy smelter, a forge hammer and an extractor.",
  "do": [
   {"place": "gregtech:gt.blockmachines@100", "facing": "north", "at": [14, 0, 14]},

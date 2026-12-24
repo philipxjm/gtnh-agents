@@ -132,7 +132,9 @@
   {"put": "gregtech:gt.metaitem.01@11300", "count": 1, "at": [20, 1, 13]},
   {"put": "gregtech:gt.metaitem.01@11305", "count": 1, "at": [20, 1, 13]},
   {"put": "minecraft:brick", "count": 1, "at": [21, 1, 13]},
-  {"put": "minecraft:glass", "count": 1, "at": [21, 1, 13]}],
+  {"put": "minecraft:glass", "count": 1, "at": [21, 1, 13]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "south", "sneak": true, "at": [10, 1, 20]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "north", "sneak": true, "at": [10, 1, 18]}],
  "tests": [
   {"name": "boilers_run_the_ore_line", "about": "Three boilers, lit cold, and eight raw copper ore put in once the tanks have filled some. 160 nuggets come of it, with no steam fed.", "ticks": 13000,
    "steps": [
