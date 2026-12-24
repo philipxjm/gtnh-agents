@@ -105,19 +105,23 @@ bring fuel and water and carry off the steel. A boiler that ran dry while hot ex
 ## Quests that help
 
 The route needs none of these, and nothing is taken off the amounts for them. Rewards go to each player, not once to
-the party. By Richie's decision only Richie and one agent claim them, so **count on two of each reward at most**. The
-order that lets the agent claim is still being built; until it is in, a person has to do each quest.
+the party. By Richie's decision only Richie and one agent claim them, so **count on two of each reward at most**.
+The agent is Ada, and the config has to name her: `agents.claims = Ada`, and `agents.party` for the party she shares with
+Richie. The mod refuses every other agent. Any agent may `tick` and `handin`, which count for the whole party. A quest the
+party finished before Ada joined it pays her nothing.
 
 | Quest | Gives | Without it |
 |---|---|---|
-| *Upgrade 2.0*, after *Your First Tool* and *Copper Sky, Iron Curtain* | an iron pickaxe head for 256 cobblestone, which it uses up | cast a bronze head: one bronze, a clay cast (4 clay) and the smeltery |
+| *Upgrade 2.0*, after *Your First Tool* and *Copper Sky, Iron Curtain* | an iron pickaxe head, and an iron shovel or hatchet head or a loot bag by choice, for 256 cobblestone, which it uses up | cast a bronze head: one bronze, a clay cast (4 clay) and the smeltery |
 | *Options For Finding Zinc*, after *Upgrade 2.0* | one zinc dust for a tick, all the zinc wanted | one zinc gravel ore from the surface, or small zinc ore at y 80-210 |
 | *Gypsum*; *Lapis, Lazurite, Sodalite, Calcite* | 16 gypsum or 16 calcite dust each | mine 16 more |
 | *Time to Get Some Steel*; *Lit Way to Get Charred*; *Obzinite* | 32 coke; 2 steel; 8 steel, by choice | make them |
 
-The first two are worth doing at the start. In `lv.json` they are the `shortcut` of `better_pick` and `zinc`, marked
-`needs_person`, with `claimers` for how many can have the reward. A new pick with the iron head is level 2: it breaks
-redstone at once, but not cassiterite or diamond until it is levelled by use. So it does not replace the bronze heads.
+Ada's claim is enough for the first two. They open once the first coke oven stands: the quest for it leads by *Finally,
+Some Powerful Fuel* (hand in 4 charcoal) to *Copper Sky*, a box to tick. So send scouts for zinc gravel from the start all
+the same. In `lv.json` the two are the `shortcut` of `better_pick` and `zinc`, with Ada's `orders`. A new pick with the
+iron head is level 2: it breaks redstone at once, but not cassiterite or diamond until it is levelled by use. So it does
+not replace the bronze heads.
 
 ## Checked in the running game
 
@@ -154,7 +158,8 @@ By source a Tinkers shovel of any level gets zinc gravel too.
   levels), `first` (what somebody has to build before it, here the way to the Nether), `after` (the only order), `agents` (the most that
   help), `long` (waiting, not work), `stock` (what it makes is laid by for later milestones), `overhead` (guessed
   minutes for finding, walking and building), `module` (the building module it places), `shortcut` (a quest that
-  can help; `instead` says what it saves).
+  can help: `orders` for the `agent` who claims it, once the milestones in its `after` and the quest in `after_quest` are
+  done; `instead` says what it saves).
 
     ./route.py                       # everything
     ./route.py --until steam_turbine
