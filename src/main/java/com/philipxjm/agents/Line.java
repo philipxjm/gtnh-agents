@@ -176,6 +176,81 @@ final class Line {
         }, 30);
     }
 
+    // ------------------------------------------------------------------------------------------------ orders of the line's own
+
+    private Object own(String order, JsonObject args) throws Exception {
+        switch (order) {
+            case "watch":
+                return watch(args);
+            case "unwatch":
+                return unwatch(args);
+            case "pulse":
+                return pulse();
+            case "count":
+                return count(args);
+            default:
+                return control.call(order, args);
+        }
+    }
+
+    /** All the agents in few words (a 'state' of each would be long): for whoever looks in on many of them often. */
+    private static Object pulse() throws Exception {
+        return Agents.call(() -> {
+            Map<String, Object> all = new LinkedHashMap<>();
+            for (Agent a : Agents.INSTANCE.all()) {
+                Map<String, Object> o = new LinkedHashMap<>();
+                o.put("pos", new double[] { Agent.r(a.player.posX), Agent.r(a.player.posY), Agent.r(a.player.posZ) });
+                o.put("dimension", a.player.dimension);
+                o.put("alive", a.alive());
+                o.put("health", Agent.r(a.player.getHealth()));
+                o.put("food", a.player.getFoodStats().getFoodLevel());
+                Task t = a.task != null && !a.task.courtesy ? a.task : null;
+                o.put("task", t == null ? null : t.what);
+                o.put("doing", t == null ? null : t.doing());
+                o.put("carries", Inv.totals(a.player));
+                o.put("free", Inv.freeSlots(a.player));
+                all.put(a.name, o);
+            }
+            Map<String, Object> m = Agent.yes();
+            m.put("agents", all);
+            return m;
+        }, 30);
+    }
+
+    /** How many of each kind named an agent carries; and with 'store', how many the chests about a place were last seen to hold. */
+    private static Object count(JsonObject q) throws Exception {
+        if (!q.has("name") || !q.has("what") || !q.get("what").isJsonArray()) throw new IllegalArgumentException("count: name, what (a list of kinds), and store ([x, y, z]), radius");
+        List<Spec> kinds = new ArrayList<>();
+        for (JsonElement e : q.getAsJsonArray("what")) kinds.add(new Spec(e.getAsString()));
+        return Agents.call(() -> {
+            Agent a = Agents.INSTANCE.get(q.get("name").getAsString());
+            Map<String, Object> m = Agent.yes(), carried = new LinkedHashMap<>();
+            for (Spec s : kinds) carried.put(s.words, Inv.count(a.player, s));
+            m.put("carried", carried);
+            if (!q.has("store")) return m;
+            com.google.gson.JsonArray c = q.getAsJsonArray("store");
+            double[] at = { c.get(0).getAsDouble(), c.get(1).getAsDouble(), c.get(2).getAsDouble() };
+            int radius = q.has("radius") ? Math.max(1, Math.min(64, q.get("radius").getAsInt())) : 16, chests = 0, unopened = 0, free = 0;
+            Map<String, Integer> stored = new LinkedHashMap<>();
+            for (Spec s : kinds) stored.put(s.words, 0);
+            for (Scan.Hit h : Store.about(a.player.worldObj, at, radius, Store.chests())) {
+                chests++;
+                Store.Seen seen = Store.seen(a.player.worldObj, h.x, h.y, h.z);
+                if (seen == null) {
+                    unopened++;
+                    continue;
+                }
+                free += seen.free;
+                for (Spec s : kinds) stored.merge(s.words, seen.count(s), Integer::sum);
+            }
+            m.put("stored", stored);
+            m.put("chests", chests);
+            m.put("unopened", unopened);
+            m.put("freeSlots", free);
+            return m;
+        }, 30);
+    }
+
     // ------------------------------------------------------------------------------------------------ one who holds a line
 
     private final class Caller {
@@ -267,7 +342,7 @@ final class Line {
             threads.execute(() -> {
                 Object out;
                 try {
-                    out = "watch".equals(order) ? watch(args) : "unwatch".equals(order) ? unwatch(args) : control.call(order, args);
+                    out = own(order, args);
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     out = Agent.no(e.getMessage());
                 } catch (Throwable e) {

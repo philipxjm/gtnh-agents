@@ -27,7 +27,7 @@ public class AgentsMod {
     static int port = 25620;
     static boolean httpEnabled = true;
     static String token = "";
-    /** The port scripts hold a line on ({@link Line}); 0, the one after the control API's; -1, none. */
+    /** The port scripts hold a line on ({@link Line}); 0, the control API's + 1000; -1, none. */
     static int linePort = 0;
     static int maxAgents = 8;
     static boolean rejoin = true;
@@ -65,7 +65,7 @@ public class AgentsMod {
         bindHost = cfg.getString("host", "control", "127.0.0.1", "Address the control API listens on (keep it local: whoever reaches it commands the agents).");
         port = cfg.getInt("port", "control", 25620, 1, 65535, "Port of the control API.");
         token = cfg.getString("token", "control", "", "A secret every request must carry (Authorization: Bearer <token>). Empty: none asked for; set one if the port can be reached by anyone but the planner.");
-        linePort = cfg.getInt("line", "control", 0, -1, 65535, "Port of the line scripts hold open (orders and events; this machine only). 0: the one after the control API's. -1: none.");
+        linePort = cfg.getInt("line", "control", 0, -1, 65535, "Port of the line scripts hold open (orders and events; this machine only). 0: the control API's + 1000. -1: none.");
         maxAgents = cfg.getInt("max", "agents", 8, 0, 64, "How many agents may be in the world at once.");
         rejoin = cfg.getBoolean("rejoin", "agents", true, "Bring the agents that were in the world back when the server starts again.");
         for (String m : cfg.getString("masters", "agents", "", "Players the agents take tasks from in chat, by name, with commas between (operators always may). Empty: anyone on the server.").split(",")) {
@@ -137,7 +137,7 @@ public class AgentsMod {
             AgentLog.error("control API failed to start", e);
         }
         if (http == null || linePort < 0) return;
-        int at = linePort == 0 ? port + 1 : linePort;
+        int at = linePort == 0 ? port + 1000 : linePort;
         try {
             Line.open(at, token, http);
             AgentLog.info("the scripts' line on 127.0.0.1:" + at);
