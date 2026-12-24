@@ -39,9 +39,8 @@ import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
  * This package is not to be loosened to make a task pass, and no agent may edit it. If something fails for not having
  * been seen, that is a true result.
  *
- * The dark hides: how far off a thing is seen goes by the light that falls on it ({@link #SHOWS}).
- *
- * What it does not do: an agent is held to look all round itself, not only where its head is turned.
+ * What it does not do: it takes no account of the dark (a cave without a torch is seen as by day), and an agent is
+ * held to look all round itself, not only where its head is turned.
  */
 public final class Sight {
 
@@ -58,12 +57,6 @@ public final class Sight {
     private static final int LINES = 1 << 17;
     /** What leaves and water take of a line before it is lost in them. */
     private static final int MURK = 24;
-    /**
-     * How far off a thing is seen by the light on it, in blocks: in the pitch dark what is before one's feet, by the
-     * moon (4) the lie of the land, from 7 up as by day. A torch in the hand gives no light in this game: a placed one
-     * does.
-     */
-    private static final int[] SHOWS = { 3, 5, 8, 16, 32, 48, 64 };
     private static final double GOLDEN = Math.PI * (3D - Math.sqrt(5D));
 
     private Sight() {}
@@ -290,7 +283,7 @@ public final class Sight {
             e.next = e.next + 1 & LINES - 1;
             e.still = Math.min(e.still + 1, 2 * LINES);
             double up = 1D - 2D * (j + e.tilt) / LINES, flat = Math.sqrt(Math.max(0D, 1D - up * up)), turn = j * GOLDEN + e.turn;
-            cast(w, x, y, z, Math.cos(turn) * flat, up, Math.sin(turn) * flat, range, null, keen(p));
+            cast(w, x, y, z, Math.cos(turn) * flat, up, Math.sin(turn) * flat, range, null);
         }
     }
 
@@ -302,35 +295,26 @@ public final class Sight {
             for (int y = floor(b.minY - 0.05D); y <= floor(b.maxY + 0.05D); y++) feel(w, x, y, z);
         double ex = p.posX, ey = p.posY + p.getEyeHeight(), ez = p.posZ;
         int cx = floor(ex), cy = floor(ey), cz = floor(ez);
-        boolean keen = keen(p);
         for (int x = cx - NEAR; x <= cx + NEAR; x++) for (int y = cy - NEAR; y <= cy + NEAR; y++) for (int z = cz - NEAR; z <= cz + NEAR; z++) {
             double dx = x + 0.5D - ex, dy = y + 0.5D - ey, dz = z + 0.5D - ez;
             if (dx * dx + dy * dy + dz * dz > NEAR * NEAR) continue;
             // The middle of each side of it that is turned to the eye.
-            if (x != cx) to(w, keen, ex, ey, ez, dx > 0D ? x + 0.01D : x + 0.99D, y + 0.5D, z + 0.5D);
-            if (y != cy) to(w, keen, ex, ey, ez, x + 0.5D, dy > 0D ? y + 0.01D : y + 0.99D, z + 0.5D);
-            if (z != cz) to(w, keen, ex, ey, ez, x + 0.5D, y + 0.5D, dz > 0D ? z + 0.01D : z + 0.99D);
+            if (x != cx) to(w, ex, ey, ez, dx > 0D ? x + 0.01D : x + 0.99D, y + 0.5D, z + 0.5D);
+            if (y != cy) to(w, ex, ey, ez, x + 0.5D, dy > 0D ? y + 0.01D : y + 0.99D, z + 0.5D);
+            if (z != cz) to(w, ex, ey, ez, x + 0.5D, y + 0.5D, dz > 0D ? z + 0.01D : z + 0.99D);
         }
         // Straight up, for whether there is a sky.
-        cast(w, ex, ey, ez, 0D, 1D, 0D, range, null, keen(p));
+        cast(w, ex, ey, ez, 0D, 1D, 0D, range, null);
     }
-
-    /** Whether the dark is nothing to this one (a draught or a helmet of night vision). */
-    private static boolean keen(EntityPlayerMP p) {
-        return p.isPotionActive(net.minecraft.potion.Potion.nightVision);
-    }
-
-    /** The dark cells a line has come through, not seen till something is seen behind them. */
-    private static final ThreadLocal<int[]> DARK = ThreadLocal.withInitial(() -> new int[3 * 512]);
 
     private static void feel(World w, int x, int y, int z) {
         if (y < 0 || y > 255 || !w.blockExists(x, y, z)) return;
         of(w).put(x, y, z, number(w.getBlock(x, y, z), w.getBlockMetadata(x, y, z)));
     }
 
-    private static void to(World w, boolean keen, double ex, double ey, double ez, double x, double y, double z) {
+    private static void to(World w, double ex, double ey, double ez, double x, double y, double z) {
         double dx = x - ex, dy = y - ey, dz = z - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (d > 1e-6D) cast(w, ex, ey, ez, dx / d, dy / d, dz / d, d, null, keen);
+        if (d > 1e-6D) cast(w, ex, ey, ez, dx / d, dy / d, dz / d, d, null);
     }
 
     /** Whether a block is in an agent's sight as it stands now. */
@@ -341,7 +325,7 @@ public final class Sight {
         for (double fx : at) for (double fy : at) for (double fz : at) {
             double dx = x + fx - ex, dy = y + fy - ey, dz = z + fz - ez, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (d > range) continue;
-            if (d < 1e-6D || cast(p.worldObj, ex, ey, ez, dx / d, dy / d, dz / d, d, want, keen(p))) return true;
+            if (d < 1e-6D || cast(p.worldObj, ex, ey, ez, dx / d, dy / d, dz / d, d, want)) return true;
         }
         return false;
     }
@@ -370,11 +354,10 @@ public final class Sight {
     }
 
     /**
-     * One line from an eye: each cell it comes to is seen, till something stops it, if there is light enough on it for
-     * how far off it is ('keen': the dark is no matter). Of a dark cell passed on the way it is known that it is open
-     * once something is seen through it. With 'want', nothing is written down: whether that cell was seen.
+     * One line from an eye: each cell it comes to is seen, till something stops it. With 'want', nothing is written
+     * down: whether the line came to that cell.
      */
-    private static boolean cast(World w, double ex, double ey, double ez, double dx, double dy, double dz, double far, int[] want, boolean keen) {
+    private static boolean cast(World w, double ex, double ey, double ez, double dx, double dy, double dz, double far, int[] want) {
         int x = floor(ex), y = floor(ey), z = floor(ez);
         int sx = dx > 0D ? 1 : -1, sy = dy > 0D ? 1 : -1, sz = dz > 0D ? 1 : -1;
         double tx = dx == 0D ? Double.MAX_VALUE : ((dx > 0D ? x + 1 : x) - ex) / dx, ty = dy == 0D ? Double.MAX_VALUE : ((dy > 0D ? y + 1 : y) - ey) / dy,
@@ -382,9 +365,7 @@ public final class Sight {
         double ax = dx == 0D ? Double.MAX_VALUE : Math.abs(1D / dx), ay = dy == 0D ? Double.MAX_VALUE : Math.abs(1D / dy), az = dz == 0D ? Double.MAX_VALUE : Math.abs(1D / dz);
         Known seen = of(w);
         Chunk chunk = null;
-        int ccx = 0, ccz = 0, murk = MURK, dark = 0, before = 0;
-        double t = 0D;
-        int[] held = DARK.get();
+        int ccx = 0, ccz = 0, murk = MURK;
         while (y >= 0 && y <= 255) {
             if (chunk == null || ccx != x >> 4 || ccz != z >> 4) {
                 ccx = x >> 4;
@@ -395,24 +376,8 @@ public final class Sight {
             }
             ExtendedBlockStorage s = chunk.getBlockStorageArray()[y >> 4];
             Block b = s == null ? Blocks.air : s.getBlockByExtId(x & 15, y & 15, z & 15);
-            boolean shows = keen || t <= SHOWS[0];
-            if (!shows) {
-                // The light on a block is that of the open cell the line comes to it from, or its own.
-                int own = chunk.getBlockLightValue(x & 15, y, z & 15, w.skylightSubtracted);
-                int light = b == Blocks.air ? own : Math.max(Math.max(own, before), b.getLightValue(w, x, y, z));
-                before = own;
-                shows = light >= SHOWS.length || t <= SHOWS[Math.max(0, light)];
-            } else if (!keen) before = chunk.getBlockLightValue(x & 15, y, z & 15, w.skylightSubtracted);
-            if (want != null) {
-                if (x == want[0] && y == want[1] && z == want[2]) return shows;
-            } else if (shows) {
-                if (dark > 0) dark = through(w, seen, held, dark);
-                seen.put(x, y, z, b == Blocks.air ? AIR : number(b, s.getExtBlockMetadata(x & 15, y & 15, z & 15)));
-            } else if (dark + 3 <= held.length) {
-                held[dark++] = x;
-                held[dark++] = y;
-                held[dark++] = z;
-            }
+            if (want == null) seen.put(x, y, z, b == Blocks.air ? AIR : number(b, s.getExtBlockMetadata(x & 15, y & 15, z & 15)));
+            else if (x == want[0] && y == want[1] && z == want[2]) return true;
             if (b != Blocks.air) {
                 byte lets = lets(b);
                 if (lets == STOP) return false;
@@ -420,6 +385,7 @@ public final class Sight {
                 if (lets == LEAVES && (murk -= 6) <= 0) return false;
                 if (lets == WATER && (murk -= 1) <= 0) return false;
             }
+            double t;
             if (tx <= ty && tx <= tz) {
                 t = tx;
                 x += sx;
@@ -433,24 +399,9 @@ public final class Sight {
                 z += sz;
                 tz += az;
             }
-            if (t > far) {
-                // (The sky itself is seen by night too, and so that nothing stands before it.)
-                if (dark > 0 && want == null && far >= range && dy > 0D && !w.provider.hasNoSky && y <= 255 && w.blockExists(x, y, z) && y >= w.getHeightValue(x, z)) through(w, seen, held, dark);
-                return false;
-            }
+            if (t > far) return false;
         }
-        if (dark > 0 && want == null && y > 255 && !w.provider.hasNoSky) through(w, seen, held, dark);
         return false;
-    }
-
-    /** The dark cells before a thing that is seen: known now for what they are. */
-    private static int through(World w, Known seen, int[] held, int n) {
-        for (int i = 0; i < n; i += 3) {
-            Block b = w.getBlock(held[i], held[i + 1], held[i + 2]);
-            // (That something not quite clear stands in one, a plant or a pane, is not made out.)
-            if (b == Blocks.air) seen.put(held[i], held[i + 1], held[i + 2], AIR);
-        }
-        return 0;
     }
 
     private static boolean struck(World w, Block b, int x, int y, int z, double ex, double ey, double ez, double dx, double dy, double dz, double far) {
