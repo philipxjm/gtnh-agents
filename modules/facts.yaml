@@ -1,5 +1,5 @@
 # What the modules' blocks are and do, read from source at the versions GTNH 2.9.0 ships
-# (DreamAssemblerXXL releases/manifests/2.9.0.json). None of it has been measured in a running game yet.
+# (DreamAssemblerXXL releases/manifests/2.9.0.json). The lab has borne out what the passed modules use.
 #
 #   GT5U   GTNewHorizons/GT5-Unofficial   5.09.54.265   (src/main/java/gregtech/...)
 #   SD     GTNewHorizons/StorageDrawers   2.2.31-GTNH
@@ -84,6 +84,7 @@ steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBr
     - Its front takes and gives nothing, neither items nor steam.
     - After each recipe it lets steam off by its vent, and works no more while a block with a body stands there.
     - Short of steam in the middle of a recipe it starts that recipe over, 100 ticks later, and what it burnt is lost.
+    - It takes whatever a hopper or a pipe brings, a thing it has no recipe for too, and is then stopped up (mDisableFilter is true to begin with; seen in the lab with stone dust in a furnace). A screwdriver used on its front while sneaking turns its filter on.
     - It gives nothing out by itself. A hopper under it takes what it made.
 
 recipes:                # eu and ticks as the recipe says, before "slow"; "fixed" ones are set by the machine
@@ -93,6 +94,7 @@ recipes:                # eu and ticks as the recipe says, before "slow"; "fixed
   crush_ore: {at: steam_macerator, takes: {raw ore: 1}, gives: {crushed ore: 2}, eu: 2, ticks: 400, source: GT5U ProcessingRawOre.java}
   smelt_crushed: {at: steam_furnace, takes: {crushed copper ore: 1}, gives: {copper nugget: 10}, eu: 4, ticks: 256, fixed: true, source: GT5U ProcessingOreSmelting.java and MTESteamFurnaceBronze.java}
   crush_gravel: {at: steam_macerator, takes: {gravel: 1}, gives: {stone dust: 1}, eu: 2, ticks: 400, source: GT5U LoaderGTBlockFluid.java}
+  crush_cobble: {at: steam_macerator, takes: {cobblestone: 1}, gives: {stone dust: 1}, eu: 4, ticks: 98, source: the lab thread's reading of the running pack's recipes; not found in GT5U's source}
   press_fireclay: {at: steam_compressor, takes: {fireclay dust: 1}, gives: {compressed fireclay: 1}, eu: 4, ticks: 80, source: GT5U CompressorRecipes.java}
   steel_coal: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal: 4}, gives: {steel ingot: 1}, eu: 0, ticks: 7200, fixed: true, source: GT5U BlastFurnaceRecipes.java and RecipeMaps.primitiveBlastRecipes}
   steel_coke: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal coke: 2}, gives: {steel ingot: 1}, eu: 0, ticks: 4800, fixed: true, source: the same (coke halves the fuel and takes a third off the time)}

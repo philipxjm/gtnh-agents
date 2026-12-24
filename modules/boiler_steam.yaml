@@ -1,6 +1,6 @@
 name: boiler_steam
 about: Three small coal boilers on one steam pipe, with an alloy smelter, a forge hammer and an extractor.
-status: untested        # until the lab's lamp is green on the full pack
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [4, 2, 5]         # x east, y up, z south; the corridor is on the south
 
 legend:

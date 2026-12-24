@@ -64,7 +64,12 @@ tend:
   - A lane does 90 raw ore an hour. Load both evenly.
   - Put the first ore in once the machines hold 8000 L each. A furnace that starts on less runs short and loses the steam it burnt.
   - It takes all the steam three small coal boilers make. Do not run the alloy smelter off the same three meanwhile.
-  - Gravel in place of ore gives stone dust, 90 an hour a lane. No furnace takes it, so it waits in the hopper under the macerator. Take it out there; what is left does not hold up the ore.
+  - Cobblestone in place of ore gives stone dust, one in 196 ticks at 8 L a tick; gravel does too, one in 800 ticks. It waits in the hopper under the macerator. Take it out there; what is left does not hold up the ore.
+  - That wants both furnaces' filters on (see setup). A second click turns a filter off again. With no screwdriver yet, make the dust before the hopper under the macerator is placed, and take it out of the macerator.
+
+setup:                  # a furnace takes anything from a hopper until its filter is turned on, and stone dust would stop it up
+  - {use: "gregtech:gt.metatool.01@22", side: north, sneak: true, at: [2, 1, 1]}   # a screwdriver
+  - {use: "gregtech:gt.metatool.01@22", side: south, sneak: true, at: [2, 1, 3]}
 
 tests:
   - name: doubles_copper
@@ -96,12 +101,12 @@ tests:
     expect:
       - {item: "ore:nuggetCopper", max: 40}
   - name: stone_dust
-    about: Three gravel come out as three stone dust in the hopper under the macerator, and ore that follows still gets by them.
+    about: Three gravel in one lane and three cobblestone in the other come out as stone dust in the hopper under the macerator, and ore that follows gets by it.
     ticks: 6000
     steps:
       - {fluid: steam, count: 18, at: [1, 0, 4], every: 1}
       - {put: "minecraft:gravel", count: 3, at: [0, 3, 1]}
-      - {put: "minecraft:gravel", count: 3, at: [0, 3, 3]}
+      - {put: "minecraft:cobblestone", count: 3, at: [0, 3, 3]}
       - {put: "gregtech:gt.metaitem.03@5035", count: 2, at: [0, 3, 1], tick: 2800}
     expect:
       - {item: "ore:dustStone", min: 3, max: 3, at: [1, 1, 1]}

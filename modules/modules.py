@@ -321,10 +321,14 @@ class Module:
 
     def check_setup(self):
         for s in self.raw.get("setup", []):
-            if self.role(s["at"]) not in ("drawers", "store"):
+            if "use" in s:
+                at = tuple(s["at"])
+                if self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
+                    self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))
+            elif self.role(s["at"]) not in ("drawers", "store"):
                 self.bad("setup: nothing at %s holds things" % s["at"])
         if "overflow" in self.raw:
-            seeds = {tuple(s["at"]): s["put"] for s in self.raw.get("setup", [])}
+            seeds = {tuple(s["at"]): s["put"] for s in self.raw.get("setup", []) if "put" in s}
             for a in self.cells:
                 if self.role(a) == "drawers" and len(set(seeds.get(a, []))) != self.kind(a)["kinds"]:
                     self.bad("the drawers at %s have a place with nothing in it, which would take the first thing that comes" % list(a))
@@ -389,7 +393,12 @@ class Module:
         """What to build and what to put in, in the plot's cells."""
         put = lambda at: [a + b for a, b in zip(self.spot(at, about), off)]
         do = [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in self.blocks(about)]
-        return do + [{"put": i, "count": 1, "at": put(s["at"])} for s in self.raw.get("setup", []) for i in s["put"]]
+        way = turned if about else lambda s: s
+        for s in self.raw.get("setup", []):
+            do += [{"put": i, "count": 1, "at": put(s["at"])} for i in s.get("put", [])]
+            if "use" in s:
+                do.append({"use": s["use"], "side": way(s["side"]), "sneak": s.get("sneak", False), "at": put(s["at"])})
+        return do
 
     def materials(self):
         return Counter(b["place"] for _, b in self.blocks())
@@ -508,7 +517,7 @@ class Base:
                 if b["at"] == spot and "place" in b:
                     b["connect"] = b["connect"] + [side]
         # (All blocks first: a pipe takes hold only of what already stands.)
-        do = [b for b in do if "place" in b] + [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in sorted(lines.items())] + [b for b in do if "put" in b]
+        do = [b for b in do if "place" in b] + [dict(b, at=[a + o for a, o in zip(at, off)]) for at, b in sorted(lines.items())] + [b for b in do if "place" not in b]
         return do
 
 

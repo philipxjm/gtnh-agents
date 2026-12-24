@@ -1,4 +1,4 @@
-{"name": "twin_blast_furnace", "status": "untested", "corner": [13, 0, 14],
+{"name": "twin_blast_furnace", "status": "passed", "corner": [13, 0, 14],
  "about": "Two Bricked Blast Furnaces side by side that share a wall, so 52 firebricks do for 64.",
  "do": [
   {"place": "gregtech:gt.blockcasings4@15", "at": [13, 0, 15]},
