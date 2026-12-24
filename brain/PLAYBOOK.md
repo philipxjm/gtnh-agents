@@ -88,6 +88,8 @@ Never assume a vanilla recipe or a vanilla way. Look it up:
   full text, which is where the pack explains its own mechanisms (read it when a thing here works unlike vanilla).
   "Help me with the next quest" means: read the asker's open quests, get what one wants, and `give` it to them
   (they hand it in themselves).
+- `party {name}`: whether an agent shares its quests with the players. In one party, a thing crafted or carried by
+  any member counts for all, so ask one agent's `quests` for what is open and do each quest once, not once each.
 
 What follows are things learned in this pack. Treat them as leads to check with the tools, not as law.
 

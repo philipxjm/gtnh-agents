@@ -469,6 +469,7 @@ final class Control {
             } else who = agent(q).player.getUniqueID();
             return Quests.told(who, q.has("like") ? str(q, "like") : null, q.has("id") ? str(q, "id") : null, Math.max(1, Math.min(40, num(q, "limit", 10).intValue())));
         }));
+        route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
         route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
