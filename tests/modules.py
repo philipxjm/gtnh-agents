@@ -73,6 +73,8 @@ def rules():
     broken("electric_blast_furnace", "a furnace without its maintenance hatch is found", "no hatch for maintenance", lambda r: (cell(r, 1, 0, 2, "F"), r["legend"].pop("m"), r.pop("finish")))
     broken("electric_blast_furnace", "an energy hatch turned from its power is found", "front of the energy hatch", lambda r: r["legend"]["e"].update(facing="up"))
     broken("electric_blast_furnace", "a stopped smoke hatch is found", "is shut by", lambda r: cell(r, 2, 4, 2, "F"))
+    broken("electric_blast_furnace_steam", "a turbine turned from its hatch is found", "no power comes to the front of the energy hatch", lambda r: r["legend"]["u"].update(facing="east"))
+    broken("electric_blast_furnace_steam", "a turbine off the steam is found", "no steam comes to the turbine", lambda r: cell(r, 4, 1, 2, "."))
     far = m.Module("lv_machines")
     far.check()
     far.check_volts((0, 0, 1), 14)
