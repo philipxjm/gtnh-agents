@@ -194,7 +194,7 @@ final class Tools {
             + "building up under itself with dirt or cobblestone), takes the best tool it carries, breaks it. Refused if nothing carried would get its drops, unless "
             + "'anyhow'. A block that is part of what somebody built is refused, unless 'built'.", NAME, "at:xyz!:[x, y, z]", "anyhow:boolean:break it though it will drop nothing",
             "ticks:integer:give up after this many ticks (2400 unless given)", BUILT, WAIT);
-        tool("collect", "Pick up the items lying round the agent: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
+        tool("collect", "Pick up the items lying round the agent, those it has seen: each is walked to.", NAME, "range:number:blocks (8 unless given)", "what:string:only this kind",
             "ticks:integer:give up after this many ticks (1200 unless given)", WAIT);
         tool("place", "Put a carried block into a cell: the agent goes to where it can, and clicks a face of a neighbour of the cell (crouching, so nothing is opened). "
             + "Where no face of it is in sight from the ground (the top course of a wall) it builds itself a scaffold of the dirt or cobblestone it carries, and "

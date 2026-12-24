@@ -69,6 +69,8 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
   notes.
 - A new line to an agent at work interrupts its planner, not its hands: the agent goes on with its order while
   the planner reads the line and decides. "stop" ends the task and the order.
+- `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
+  scheduler (`lv.json`).
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
@@ -88,6 +90,9 @@ A player has a house, chests, furnaces, a field; an agent works there as a guest
   bed, a crafting table, a chest or machine, a field) is somebody's, with the rooms inside its walls, the ground
   under it and three blocks about it. `/base` tells a planner what stands there: chests (and what the agents
   remember of each), furnaces, tables and machines by name, beds, doors, fields and what is ripe.
+- **Only what has been seen of it counts.** Till a sign of use in it is seen, no order tells of a building, and the
+  plain ground beside it may be dug. A made block of it is left standing from the first, sign or no sign: that refusal
+  is the one thing that hints at what is behind it.
 - **Nothing of it is broken.** No way is dug through it (`Burrow` goes round, `Navigate` goes in by the door and
   shuts it again behind, gates too), no pillar is left in it, `gather` passes over its blocks (the logs of a
   cabin, the crops of a field, a yard's trees: counted in `leftBuilt`), `break` and `dig` refuse them, and a
@@ -317,6 +322,7 @@ The tests drive a live server and are tied to the author's two test servers (see
                              # a player's building left whole (built, yard, camp, bystander, follow), and the
                              # Nether (cast, portal, nether: through a portal and back)
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
+    tests/route.py           # the route to LV in brain/route: the data holds together (needs no server)
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name

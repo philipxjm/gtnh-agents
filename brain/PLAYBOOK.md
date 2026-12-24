@@ -171,10 +171,13 @@ What follows are things learned in this pack. Treat them as leads to check with 
 - What the steam machines want: a compressor 8 L a tick, an extractor 4, an alloy smelter 14 to 30 (it starves on
   one boiler: stand a boiler on each side of it, and make bronze by hand). A machine paused with a soft mallet
   shows `isAllowedToWork: false`.
-- Steel is the long wait of the age: a Bricked Blast Furnace makes one ingot in six minutes (1 iron + 4 coal),
-  and nothing hastens it but a second furnace. Count the steel a goal wants before anything else (`recipes`
-  down the tree; a plate is two ingots under the hammer) and build the furnaces first. Two furnaces may share a
-  wall (each looks only at its own 3x3x4): the second then costs 18 casings and its controller, not 32.
+- Steel is the long wait of the age: a Bricked Blast Furnace makes one ingot in six minutes on coal or charcoal (1
+  iron + 4), and in **four on coal coke** (1 iron + 2; read from
+  the source, not yet tried in the game), so light a coke oven early and keep it burning. Beyond that
+  nothing hastens it but another furnace. Count the steel a goal wants before anything else (`recipes` down the
+  tree; a plate is two ingots by hand, and three make two in a forge hammer) and build the furnaces first. Two
+  furnaces may share a wall (each looks only at its own 3x3x4): the second then costs 20 casings and its controller,
+  not 32. `brain/route/README.md` has the whole count, up to the first LV machines.
 - A firebrick casing wants a wrench to break, and comes back as three firebricks, not as the casing: lay them
   where they are to stay.
 - Rubber: 3 raw rubber dust + 1 sulfur dust in the alloy smelter is a rubber bar; a wire + 2 bars is a cable.
