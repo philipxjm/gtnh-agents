@@ -15,6 +15,9 @@ def near(a, b, far):
     return max(abs(a[0] - b[0]), abs(a[2] - b[2])) <= far
 
 
+FOOD = "any:food"
+
+
 class Body:
 
     def __init__(self, line, name, run=None, result=None):
@@ -168,6 +171,21 @@ class Body:
             if not what:
                 return {}
         return (await self.order("stow", what=what, near=list(store), radius=radius, **more))["put"]
+
+    async def provide(self, store=None):
+        """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
+        p = await self.pulse()
+        carried = await self.count(FOOD)
+        if carried < 4 and store and (near(p["pos"], store, 48) or p["food"] <= 8):
+            _, stored, _ = await self.stock(store, FOOD)
+            if stored[FOOD]:
+                self.say("fetching food")
+                await self.come_to(store)
+                await self.fetch(store, {FOOD: 8 - carried})
+                carried = await self.count(FOOD)
+        if carried and p["food"] <= 14:
+            self.say("eating")
+            await self.attempt("eat")
 
     async def ingredients(self, what, limit=8):
         """The ways to craft a thing by hand, as {kind: how many for one round}, each with how many a round makes."""

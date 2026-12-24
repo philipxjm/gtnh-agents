@@ -40,12 +40,12 @@ class Run:
         self.began, self.ended = time.time(), None
         self.over = asyncio.Event()
         self.ending = None  # (state, kind, why) when it is ended from outside
-        self.task = None
+        self.task, self.team, self.long = None, None, False
         self.note, self.routines, self.memory = None, None, {}
         self.mark, self.moved = None, time.monotonic()
 
     def json(self):
-        o = {"run": self.id, "routine": self.routine, "body": self.body, "job": self.job, "args": self.args, "state": self.state}
+        o = {"run": self.id, "routine": self.routine, "body": self.body, "job": self.job, "team": self.team, "args": self.args, "state": self.state}
         for k in ("kind", "why", "doing", "waiting"):
             if getattr(self, k) and not (k in ("doing", "waiting") and self.state in OVER):
                 o[k] = getattr(self, k)
@@ -128,6 +128,7 @@ class Runner:
 
     STUCK = 90      # seconds with nothing moved
     LOOK = 3        # seconds between looks at the bodies
+    REVIVE = 5      # seconds a dead body lies before it is brought back; longer after each death of the last ten minutes
     HOG = 5         # seconds a script may keep the others waiting
 
     def __init__(self, control, token="", line=None, port=None, routines=None, log=None):
@@ -139,7 +140,8 @@ class Runner:
         self.holds = {}     # body -> Run
         self.n = 0
         self.pulse = {}
-        self.callers = set()
+        self.callers = {}   # writer -> the teams it wants to hear of, or None for all
+        self.deaths = {}    # body -> [when, ...]
         self.beat = time.monotonic()
         self.log = open(log, "a", encoding="utf-8") if log else None
         self.kept = pathlib.Path(str(log) + ".memory") if log else None
@@ -182,6 +184,9 @@ class Runner:
         while not self.line.closed.done():
             self.pulse = (await self.line.order("pulse"))["agents"]
             now = time.monotonic()
+            for n, b in self.pulse.items():
+                if not b["alive"]:
+                    await self.revive(n, now)
             for r in list(self.holds.values()):
                 b = self.pulse.get(r.body)
                 if b is None:
@@ -196,15 +201,35 @@ class Runner:
                     self.end(r, "failed", "time", f"the {r.minutes} minutes given were up")
             await asyncio.wait({self.line.closed}, timeout=self.LOOK)
 
+    async def revive(self, name, now):
+        """The dead are brought back by code. One that dies again and again is given longer each time."""
+        d = self.deaths[name] = [t for t in self.deaths.get(name, []) if now - t < 600]
+        if not d:
+            d.append(now)  # (It was dead before we looked.)
+        if now - d[-1] < min(300, self.REVIVE * 4 ** (len(d) - 1)):
+            return
+        a = await self.line.order("respawn", name=name)
+        if a.get("ok"):
+            self.tell({"event": "revived", "name": name, "deaths": len(d)}, name)
+        else:
+            print(f"{name} was not brought back: {a.get('error')}", flush=True)
+
     def heard(self, e):
+        name, team = e.get("name"), e.get("team")
+        if team is None and name in self.holds:
+            team = self.holds[name].team
+        if e["event"] == "died":
+            self.deaths.setdefault(name, []).append(time.monotonic())
+            if name in self.pulse:
+                self.pulse[name]["alive"] = False
         if e["event"] in ("died", "left") and e["name"] in self.holds:
             self.end(self.holds[e["name"]], "failed", "died", "died" + (f" ({e['by']})" if e.get("by") else "") if e["event"] == "died" else "left the world")
         if e["event"] not in ("seen", "ended"):
-            self.tell(e)
+            self.tell(e, team=team)
 
     # ---- runs
 
-    async def start(self, body=None, routine=None, args=None, job=None, minutes=60):
+    async def start(self, body=None, routine=None, args=None, job=None, minutes=60, team=None):
         if not self.line:
             raise No("the mod is not there", "other")
         if not body:
@@ -213,6 +238,7 @@ class Runner:
         # Held from here on, before anything is waited for: two who ask at once do not both get it.
         self.n += 1
         r = Run(self.n, body, routine, args or {}, job, float(minutes))
+        r.team = team
         self.holds[body] = r
         try:
             if job:
@@ -220,12 +246,18 @@ class Runner:
                 if j is None:
                     raise No(f"no job {job}")
                 r.routine = routine or j.get("routine")
+                r.team = team or j.get("team")
                 r.args = args if args is not None else j.get("args") or {}
             if not r.routine:
                 raise No("routine: which" if not job else f"job {job} names no routine")
             if not isinstance(r.args, dict):
                 raise No("args: an object")
             ready = self.routines.bind(r.routine, r.args)
+            r.long = getattr(self.routines.get(r.routine), "LONG", False)
+            if not self.pulse.get(body, {}).get("alive", True):
+                self.pulse = (await self.line.order("pulse"))["agents"]
+                if not self.pulse.get(body, {}).get("alive", True):
+                    raise No(f"{body} is dead; it is brought back in a while", "busy")
             now = await self.line.order("next", after=1 << 52, wait=0)
             if body in now["busy"]:
                 raise No(f"{body} is at an order of somebody else's: {now['busy'][body]}", "busy")
@@ -259,7 +291,16 @@ class Runner:
     async def go(self, r, ready):
         line = self.line
         try:
-            back = await ready(body_module.Body(line, r.body, r))
+            body = body_module.Body(line, r.body, r)
+            if isinstance(r.args.get("store"), list):
+                r.memory["larder"] = r.args["store"]
+            if r.long:
+                try:
+                    await body.provide(r.args.get("store") or r.memory.get("larder"))
+                except Failed as e:
+                    if e.kind in ("died", "busy"):
+                        raise
+            back = await ready(body)
             if isinstance(back, dict):
                 r.result.update(back)
             out = ("done", None, None)
@@ -310,7 +351,7 @@ class Runner:
 
     def changed(self, r):
         o = r.json()
-        self.tell({"event": "run", **o})
+        self.tell({"event": "run", **o}, team=r.team)
         self.write(o)
         if self.kept:
             new = self.kept.with_suffix(".new")
@@ -352,14 +393,19 @@ class Runner:
             if not self.line:
                 raise No("the mod is not there", "other")
             self.pulse = (await self.line.order("pulse"))["agents"]
-            return {"ok": True, "bodies": {n: {**b, "slots": b["free"], "free": n not in self.holds and not b["task"], "run": self.holds[n].id if n in self.holds else None} for n, b in self.pulse.items()}}
+            return {"ok": True, "bodies": {n: {**b, "slots": b["free"], "free": n not in self.holds and not b["task"] and b["alive"], "run": self.holds[n].id if n in self.holds else None} for n, b in self.pulse.items()}}
         if order == "routines":
             return {"ok": True, "routines": self.routines.told()}
-        raise No(f"no such order: {order} (start, wait, runs, stop, bodies, routines)")
+        raise No(f"no such order: {order} (start, wait, runs, stop, bodies, routines, hear)")
 
-    def tell(self, e):
+    def tell(self, e, name=None, team=None):
+        """To all who listen, or who listen for this team ('' for what is of no team)."""
+        if name in self.holds:
+            team = team or self.holds[name].team
         raw = (json.dumps(e, default=str) + "\n").encode()
-        for w in list(self.callers):
+        for w, teams in list(self.callers.items()):
+            if teams is not None and (team or "") not in teams:
+                continue
             if w.transport.get_write_buffer_size() > 1 << 24:
                 w.close()
             else:
@@ -370,7 +416,15 @@ class Runner:
 
         async def one(o):
             try:
-                out = await self.ask(o.get("order"), o.get("args") or {})
+                a = o.get("args") or {}
+                if o.get("order") == "hear":
+                    # (Of the one who asks, so not among the others' orders.)
+                    if a.get("teams") is not None and not isinstance(a["teams"], list):
+                        raise No("teams: a list of names ('' for what is of no team); none given: all")
+                    self.callers[writer] = None if a.get("teams") is None else set(a["teams"])
+                    out = {"ok": True, "teams": a.get("teams")}
+                else:
+                    out = await self.ask(o.get("order"), a)
             except No as e:
                 out = {"ok": False, "error": str(e), "kind": e.kind}
             except TypeError as e:
@@ -387,7 +441,7 @@ class Runner:
             if "hello" not in first or self.token and first.get("token") != self.token:
                 return
             writer.write(b'{"hello": 1, "runner": true}\n')
-            self.callers.add(writer)
+            self.callers[writer] = None
             while raw := await reader.readline():
                 t = asyncio.create_task(one(json.loads(raw)))
                 tasks.add(t)
@@ -395,7 +449,7 @@ class Runner:
         except (OSError, ValueError, TypeError, asyncio.TimeoutError):
             pass  # (No hello, or it hung up.)
         finally:
-            self.callers.discard(writer)
+            self.callers.pop(writer, None)
             for t in tasks:
                 t.cancel()
             writer.close()

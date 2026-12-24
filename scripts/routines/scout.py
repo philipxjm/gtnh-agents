@@ -7,6 +7,8 @@ LOOK = 2  # (Seconds the eyes take to go round.)
 STEP = 128  # (A look reaches 96 blocks each way, or as far as the server has the world about a body: then less.)
 WAYS = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 
+LONG = True  # (Fed first, and with food along.)
+
 
 async def run(body, what, far=512, heading=None, pin=False, y=None):
     left = [what] if isinstance(what, str) else list(what)

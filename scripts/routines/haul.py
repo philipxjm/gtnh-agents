@@ -1,6 +1,8 @@
 """Carry things from one store to another, in as many trips as it takes."""
 from gtnh import Failed
 
+LONG = True  # (Fed first, and with food along.)
+
 
 async def run(body, take, from_, to):
     left = {t["what"]: t["count"] for t in take}

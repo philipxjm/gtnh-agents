@@ -20,6 +20,8 @@ def is_kind(block, kind):
             return True
     return False
 
+LONG = True  # (Fed first, and with food along.)
+
 
 async def run(body, blocks=None, box=None, kind=None, shape="walls", but=(), store=None):
     if blocks is None:

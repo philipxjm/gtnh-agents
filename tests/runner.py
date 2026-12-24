@@ -51,7 +51,7 @@ async def main():
         w.spawn(n)
     mod = await w.serve(PORT)
     runner = Runner(PORT, routines=here)
-    runner.STUCK, runner.LOOK, runner.HOG = 2, 0.2, 2
+    runner.STUCK, runner.LOOK, runner.HOG, runner.REVIVE = 2, 0.2, 2, 1
     w.order_job = lambda **q: w.at_once("job", q)["job"]["id"]
     old = w.order_job(goal="left over", routine="gather", args={}, who="Ada")
     ready = asyncio.Event()
@@ -182,6 +182,35 @@ async def main():
     w.die("Bram")
     r = await line.order("wait", run=x["run"], seconds=5)
     check("a death ends the run", r["state"] == "failed" and r["kind"] == "died", r)
+    r = await go("Bram", "rounds", orders=[{"order": "hold"}])
+    check("a dead body is not started", r["ok"] is False and r["kind"] == "busy" and "dead" in r["error"], r)
+    for _ in range(100):
+        if w.agents["Bram"]["health"] > 0:
+            break
+        await asyncio.sleep(0.1)
+    await asyncio.sleep(0.2)
+    check("the dead are brought back, and told of", w.agents["Bram"]["health"] > 0 and any(e["event"] == "revived" and e["name"] == "Bram" for e in told), told[-3:])
+
+    w.agents["Bram"].update(food=5, carries={"minecraft:bread@0": 5})
+    r = await go("Bram", "gather", what="ore:logWood", count=1)
+    check("the hungry eat before long work", w.agents["Bram"]["food"] == 20, (r, w.agents["Bram"]))
+
+    ears = {}
+    for t in ("red", "blue"):
+        o = await Line.open(PORT + 2000)
+        ears[t] = (o, [])
+        o.hear(ears[t][1].append)
+        await o.order("hear", teams=[t])
+    j = w.order_job(goal="red's", routine="rounds", args={"orders": [{"order": "hold"}]}, team="red")
+    r = await line.order("start", body="Bram", job=j)
+    await line.order("wait", run=r["run"], seconds=10)
+    await go("Bram", "rounds", orders=[{"order": "hold"}])
+    await asyncio.sleep(0.2)
+    red, blue = (ears[t][1] for t in ("red", "blue"))
+    check("a team hears of its own runs, and of no others", {e.get("run") for e in red if e["event"] == "run"} == {r["run"]} and all(e["team"] == "red" for e in red if e["event"] == "run") and not blue, (red, blue))
+    check("  and one that asked for nothing special hears all", any(e["event"] == "run" and e["team"] is None for e in told), told[-2:])
+    for o, _ in ears.values():
+        o.close()
 
     good = await line.order("start", body="Cleo", routine="rounds", args={"orders": [{"order": "hold", "ticks": 2000}]})
     r = await go("Ada", "hog")

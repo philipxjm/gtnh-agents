@@ -2,6 +2,8 @@
 'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after."""
 from gtnh import Failed
 
+LONG = True  # (Fed first, and with food along.)
+
 
 async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None):
     got, gained, looked, lent = 0, {}, 0, {}

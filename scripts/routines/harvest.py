@@ -2,6 +2,8 @@
 somebody, and the mod leaves it alone: 'built' says that whoever gives the job knows it is ours to pick."""
 from gtnh import Failed
 
+LONG = True  # (Fed first, and with food along.)
+
 
 async def run(body, at, ripe, want, count, store=None, every=5, built=None):
     places, got, gained = [list(p) for p in at], 0, {}
