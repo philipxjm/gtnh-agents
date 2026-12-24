@@ -467,7 +467,8 @@ final class Store {
                 else if (round == 1) fits = s != null && s.free > 0;
                 else fits = s == null;
                 if (!fits) continue;
-                done.add(Burrow.key(h.x, h.y, h.z));
+                // (One that took only its own kinds is still there for the others.)
+                if (round > 0) done.add(Burrow.key(h.x, h.y, h.z));
                 say("stowing in the chest at " + h.x + " " + h.y + " " + h.z + " (" + left() + " things left)");
                 try {
                     open(h.x, h.y, h.z);

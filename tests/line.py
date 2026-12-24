@@ -182,6 +182,11 @@ async def part_errands(line, x, z, runner):
     r = await go("bring_home", store=chest, keep=["minecraft:bread"])
     b = await bag()
     check("errands: bring_home keeps the bread and the tools", r["state"] == "done" and b.get("minecraft:bread@0") == 5 and "minecraft:cobblestone@0" not in b and any("pickaxe" in k for k in b), (r, b))
+    # A kind the chest has none of, along with one it has.
+    console("give Ella minecraft:sapling 2", "give Ella minecraft:cobblestone 1")
+    await asyncio.sleep(1)
+    a = await line.order("stow", name="Ella", what=["minecraft:sapling", "minecraft:cobblestone"], near=chest)
+    check("errands: one chest takes kinds it had and kinds it had not", a["ok"] and (await held()).get("minecraft:sapling@0") == 2, a)
     r = await go("smelt", what="minecraft:cobblestone", count=3, store=chest, furnaces=oven, leave=True)
     check("errands: lit and left", r["state"] == "done" and 20 <= r["result"]["ready_in"] <= 60, r)
     r = await go("collect", what="minecraft:stone", count=3, store=chest, **{"from": oven})
@@ -239,8 +244,9 @@ async def part_more(line, x, z, runner):
     check("more: a crop picked, and the next when it ripened", r["state"] == "done" and h.get("minecraft:wheat@0", 0) >= 2, (r, h))
 
 
-async def part_scout(line, x, z, runner):
+async def part_scout(line, x, z, runner, memory):
     """On the ground, from the world's spawn: a pillar of diamond too far off to be seen from there."""
+    memory.pop("looked", None)  # (Of another run, maybe in another world.)
     await line.order("spawn", name="Skye")
     px, py, pz = (await line.order("state", name="Skye"))["pos"]
     console(*[f"setblock {int(px) + 112} {k} {int(pz)} minecraft:diamond_block" for k in range(60, 110)])
@@ -299,7 +305,7 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 40, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner), "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:
             import traceback
