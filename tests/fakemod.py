@@ -35,6 +35,10 @@ class World:
         self.seen = {k for k in self.blocks if k[0] < 100}
         self.chest = {"minecraft:cobblestone@0": 64}
         self.furnace, self.lit = {}, 0
+        # (A smeltery: what is in it to melt, what is molten, lowest first; the casting table; is there fuel.)
+        self.smeltery, self.molten, self.table, self.fuel = {}, [], {"on": [], "metal": None}, True
+        self.blocks[(8, 65, 0)] = "TConstruct:Smeltery@0"
+        self.seen.add((8, 65, 0))
         self.log = []
 
     def spawn(self, name):
@@ -185,6 +189,39 @@ class World:
         await self.spend(q.get("ticks", 20) / 20)
         return {}
 
+    async def do_use(self, a, q):
+        await self.walk(a, q["at"])
+        gained, lost, t = {}, {}, self.table
+        if q["at"] == [6, 65, 0]:
+            if "cast@0" in t["on"] and self.molten and self.molten[0] == ["iron.molten", 288]:
+                self.molten.clear()
+                t["metal"] = 288
+                asyncio.get_running_loop().call_later(5 / self.speed, lambda: t.update(metal=None, on=["cast@0", "head@0"]))
+        elif q["at"] == [6, 64, 0] and not t["metal"]:
+            if t["on"]:
+                gained[k := t["on"].pop()] = 1
+                a["carries"][k] = a["carries"].get(k, 0) + 1
+            elif q.get("with") not in (None, "hand"):
+                lost = self.shift(a["carries"], {}, q["with"], 1)
+                t["on"] += lost
+        return {"times": 1, "gained": gained, "lost": lost}
+
+    async def do_tend(self, a, q):
+        await self.walk(a, q["at"])
+        took, put = {}, {}
+        for k in q.get("take", []):
+            took.update(self.shift(self.smeltery, a["carries"], k, 1 << 30))
+        for p in q.get("put", []):
+            put.update(self.shift(a["carries"], self.smeltery, p["what"], p["count"]))
+        if put and self.fuel:
+            async def melt():
+                await self.spend(10)
+                was = sum(n for f, n in self.molten if f == "iron.molten")
+                self.molten[:] = [m for m in self.molten if m[0] != "iron.molten"] + [["iron.molten", was + 144 * sum(self.smeltery.values())]]
+                self.smeltery.clear()
+            self.melting = asyncio.create_task(melt())
+        return {"took": took, "put": put, "holds": []}
+
     # ---- orders over at once
 
     def at_once(self, order, q):
@@ -233,6 +270,14 @@ class World:
         if order == "block":
             k = self.blocks.get(tuple(q["at"]))
             at = q["at"]
+            if at == [6, 65, 0]:
+                return {"seen": True, "id": "TConstruct:SearedBlock", "meta": 1, "air": False}
+            if at == [7, 65, 0]:
+                return {"seen": True, "id": "TConstruct:Smeltery", "meta": 1, "air": False, "tile": "tconstruct.smeltery.logic.SmelteryDrainLogic",
+                        "tanks": [{"fluid": f, "amount": n, "capacity": n} for f, n in self.molten] + [{"fluid": None, "amount": 0, "capacity": 9000}]}
+            if at == [6, 64, 0]:
+                n = self.table["metal"]
+                return {"seen": True, "id": "TConstruct:SearedBlock", "meta": 0, "air": False, "tanks": [{"fluid": "iron.molten" if n else None, "amount": n or 0, "capacity": 288}]}
             if at == [2, 64, 0]:
                 return {"seen": True, "id": "minecraft:lit_furnace", "meta": 2, "air": False}
             return {"seen": True, "id": k.split("@")[0] if k else "minecraft:air", "meta": int(k.split("@")[1]) if k else 0, "air": not k}
@@ -244,6 +289,8 @@ class World:
             if q.get("store"):
                 r |= {"stored": {w: self.has(self.chest, w) for w in q["what"]}, "chests": 1, "unopened": 0, "freeSlots": 20}
             return r
+        if order == "recipes" and "of" in q:
+            return {"crafting": [], "machines": [{"machine": "smeltery", "makes": ["144 mB iron.molten"], "takes": ["1 Iron Ingot [minecraft:iron_ingot@0]"]}] if "iron" in q["of"] else []}
         if order == "recipes":
             r = RECIPES.get(q["what"] if "@" in q["what"] else q["what"] + "@0")
             return {"crafting": [{"makes": {"count": r[0]}, "takes": [f"Some Thing [{k}]" for k, n in r[1].items() for _ in range(n)]}] if r else []}

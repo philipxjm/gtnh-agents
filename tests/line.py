@@ -165,7 +165,7 @@ async def part_errands(line, x, z, runner):
     b = await bag()
     check("errands: ensure works its way to a shovel and sticks", r["state"] == "done" and b.get("minecraft:wooden_shovel@0") == 1 and b.get("minecraft:stick@0", 0) >= 4, (r, b))
     r = await go("ensure", items={"minecraft:diamond_pickaxe": 1}, store=chest, table=table)
-    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and "minecraft:diamond" in str(r["lacks"]), r)
+    check("errands: ensure says what it is short of", r["state"] == "failed" and r["kind"] == "missing" and sum(r["lacks"].values()) == 3 and "diamond" in str(r["lacks"]).lower(), r)
     r = await go("build", box=[x + 2, Y, z - 3, x + 5, Y + 1, z], kind="minecraft:cobblestone", but=[[x + 3, Y, z], [x + 3, Y + 1, z]], seconds=90, store=chest)
     check("errands: walls with a doorway", r["state"] == "done" and r["result"]["placed"] == 22, r)
     r = await go("bring_home", store=chest, keep=["minecraft:bread"])
@@ -175,7 +175,8 @@ async def part_errands(line, x, z, runner):
     check("errands: lit and left", r["state"] == "done" and 20 <= r["result"]["ready_in"] <= 60, r)
     r = await go("collect", what="minecraft:stone", count=3, store=chest, **{"from": oven})
     check("errands: and collected, into the chest", r["state"] == "done" and (await held()).get("minecraft:stone@0") == 3, (r, await held()))
-    r = await go("gather", what="minecraft:log", count=50, radius=16)
+    # (On this floor only: the trees far below are in sight too, and each is tried for a way to it.)
+    r = await go("gather", what="minecraft:log", count=50, radius=16, y=[Y, Y + 3])
     check("errands: too many logs asked for: unseen, and how many it got", r["state"] == "failed" and r["kind"] == "unseen" and r["result"]["got"] == 6, r)
 
 
@@ -194,15 +195,19 @@ async def part_crowd(line, x, z, runner):
 
 async def main():
     line = await Line.open(PORT + 1000)
-    r = Runner(PORT)
+    log = ROOT / "scripts" / "runs"
+    log.mkdir(exist_ok=True)
+    r = Runner(PORT, log=log / f"{PORT}.jsonl")
     whole = asyncio.create_task(r.serve())
     await until(lambda: asyncio.sleep(0, r.line))
     runner = await Line.open(PORT + 2000)
-    s = await line.order("spawn", name="Lena")
-    s = s if s.get("ok") else await line.order("state", name="Lena")
+    # (Somebody new comes in at the world's spawn, and about that the chunks are always loaded.)
+    new = f"New{random.randrange(10 ** 6)}"
+    px, _, pz = (await line.order("spawn", name=new))["pos"]
+    await line.order("despawn", name=new)
     console("difficulty 0", "gamerule doMobSpawning false", "gamerule sendCommandFeedback false", "time set 1000")
     # (By the world's spawn, a new place each time: what was seen before is remembered.)
-    sx, sz = SPAWN = (random.randrange(-40, 40), random.randrange(-40, 40))
+    sx, sz = SPAWN = (int(px) + random.randrange(-60, 20), int(pz) + random.randrange(-60, 20))
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 40, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner)}

@@ -3,7 +3,7 @@ from gtnh import Failed
 
 
 async def run(body, what, count=1, store=None, table=None, using=None, keep=False):
-    fetched = {}
+    fetched, before = {}, (await body.pulse())["carries"]
 
     async def fetch(need):
         got = await body.fetch(store, need)
@@ -12,11 +12,15 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
         return got
 
     async def back(also=()):
-        if store and (fetched or also):
+        if store:
             # (A worn tool has another number than it came with: by its kind, whatever the number.)
-            carried = {k.rsplit("@", 1)[0] for k in (await body.pulse())["carries"]}
+            now = (await body.pulse())["carries"]
+            carried = {k.rsplit("@", 1)[0] for k in now}
             tools = {k.rsplit("@", 1)[0] for k in fetched if "metatool" in k} & carried
-            await body.stow(store, [*dict.fromkeys([*fetched, *also, *tools])])
+            # (What was made on the way is not of 'fetched': by what there is more of than there was.)
+            more = [k for k, n in now.items() if n > before.get(k, 0) and (k in also or not any(k == m for m in made))]
+            if put := [*dict.fromkeys([*(k for k in fetched if k in now), *more, *tools])]:
+                await body.stow(store, put)
 
     made, e = {}, None
     try:
@@ -47,7 +51,16 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
             if table and got:
                 await body.reach(table)
             if not got:
-                raise e
+                # Not in the store as it is: made of what the store has, if it can be.
+                for k, n in e.lacks.items():
+                    if k == what:
+                        raise e
+                    try:
+                        await body.do("ensure", items={k: n + await body.count(k)}, store=store, table=table, gather=False, smelt=False)
+                    except Failed as f:
+                        if f.kind in ("died", "busy"):
+                            raise
+                        raise Failed(f"{e.why}; {f.why}", "missing", f.lacks or e.lacks) from f
         raise Failed(f"8 times fetched, and still lacking for {what}", "missing", e.lacks)
     finally:
         body.say("putting back what is left")

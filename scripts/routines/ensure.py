@@ -3,7 +3,7 @@
 from gtnh import Failed
 
 
-async def run(body, items, store=None, table=None, furnaces=None, gather=True, sources=None, scout=0):
+async def run(body, items, store=None, table=None, furnaces=None, gather=True, smelt=True, sources=None, scout=0):
     short, why, sources = {}, [], sources or {}
 
     async def lacking(kind, n):
@@ -12,7 +12,7 @@ async def run(body, items, store=None, table=None, furnaces=None, gather=True, s
     async def hold(kind, n, above):
         """Come to carry n of a kind; how many are still lacking. 'above': what this is for, so that nothing is made of itself."""
         body.say(f"getting {n} {kind}")
-        need = await lacking(kind, n)
+        need, circle = await lacking(kind, n), False
         if need > 0 and store:
             await body.come_to(store)
             await body.fetch(store, {kind: need})
@@ -33,12 +33,16 @@ async def run(body, items, store=None, table=None, furnaces=None, gather=True, s
                     break
                 got = True
                 for k, m in e.items():
+                    # (Diamonds of a block of diamonds, and that of diamonds: no way to come by either.)
+                    if k == kind or k in above:
+                        got, circle = False, True
+                        continue
                     # (Lacks tell how many more than are carried.)
                     if await hold(k, m + await body.count(k), above + (kind,)) > 0:
                         got = False
                 if not got:
                     break
-            r = await body.attempt("recipes", what=kind, limit=4)
+            r = await body.attempt("recipes", what=kind, limit=4) if smelt else {}
             for way in r.get("furnace", []):
                 raw = way["of"].split(" (")[0]
                 raw = raw if raw.startswith("ore:") else raw[raw.rfind("[") + 1:].rstrip("]")
@@ -67,7 +71,7 @@ async def run(body, items, store=None, table=None, furnaces=None, gather=True, s
                 if a.get("ok") is False:
                     why.append(f"{block}: {a['error']}")
         need = max(0, await lacking(kind, n))
-        if need:
+        if need and (not circle or kind in made_of):
             # (The rawest of what is short is the news, not all that was to be made of it.)
             if not any(k in short for k in above) and not raws(kind):
                 short[kind] = max(need, short.get(kind, 0))
