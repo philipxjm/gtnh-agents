@@ -1,4 +1,4 @@
-{"name": "ore_line", "status": "untested", "corner": [13, 0, 13],
+{"name": "ore_line", "status": "passed", "corner": [13, 0, 13],
  "about": "Two lanes, each a macerator and a furnace joined by hoppers. One raw copper ore gives 20 nuggets, where a furnace alone gives an ingot.",
  "do": [
   {"place": "minecraft:hopper", "meta": 5, "at": [15, 0, 14]},

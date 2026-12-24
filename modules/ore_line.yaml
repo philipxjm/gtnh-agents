@@ -1,6 +1,6 @@
 name: ore_line
 about: Two lanes, each a macerator and a furnace joined by hoppers. One raw copper ore gives 20 nuggets, where a furnace alone gives an ingot.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [5, 4, 5]
 
 legend:
@@ -59,6 +59,11 @@ runs:                   # a furnace does its two crushed ores in 512 of the mace
   - {at: [2, 1, 1], recipe: smelt_crushed, duty: 0.64}
   - {at: [1, 2, 3], recipe: crush_ore, duty: 1}
   - {at: [2, 1, 3], recipe: smelt_crushed, duty: 0.64}
+
+steps:                  # what an agent does by hand and in this order, for each furnace
+  - Stand straight in front of where the furnace goes, in its lane's walkway, and place it from there. Its front then looks at you.
+  - With the screwdriver in hand click that same front with "use" and "sneak". Only the front and the output side answer, and the click toggles.
+  - Look whether the filter holds before the hopper over it is filled. The click is answered in chat, and a gravel put in that hopper must stay there. If the furnace takes it, take it out and click once more.
 
 tend:
   - A lane does 90 raw ore an hour. Load both evenly.
