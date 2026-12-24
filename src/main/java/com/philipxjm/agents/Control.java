@@ -301,9 +301,16 @@ final class Control {
             List<Object> sites = new ArrayList<>();
             List<Built.Site> found = Built.about(w, c[0], c[2], radius);
             // (A house nobody has seen a sign of is not told of.)
-            found.removeIf(s -> s.marks.stream().noneMatch(k -> Sight.known(w, k[0], k[1], k[2])));
+            found.removeIf(s -> s.marks.stream().noneMatch(k -> Sight.known(w, k[0], k[1], k[2])) || !Built.shown(w, s).any);
             final double[] from = c;
-            found.sort(java.util.Comparator.comparingDouble(s -> Math.max(Math.max(s.x0 - from[0], from[0] - s.x1), Math.max(s.z0 - from[2], from[2] - s.z1))));
+            found.removeIf(s -> {
+                Built.Shown v = Built.shown(w, s);
+                return v.x1 < from[0] - radius || v.x0 > from[0] + radius || v.z1 < from[2] - radius || v.z0 > from[2] + radius;
+            });
+            found.sort(java.util.Comparator.comparingDouble(s -> {
+                Built.Shown v = Built.shown(w, s);
+                return Math.max(Math.max(v.x0 - from[0], from[0] - v.x1), Math.max(v.z0 - from[2], from[2] - v.z1));
+            }));
             for (Built.Site s : found) {
                 if (sites.size() >= 6) break;
                 sites.add(Built.told(w, s, a.player.posX, a.player.posY, a.player.posZ));
@@ -315,7 +322,7 @@ final class Control {
             List<Object> claims = new ArrayList<>();
             for (Built.Claim cl : Built.claims(w)) claims.add(cl.json());
             if (!claims.isEmpty()) m.put("claims", claims);
-            if (sites.isEmpty()) m.put("note", "nothing built within " + radius + " blocks: no door, chest, bed or table among made blocks");
+            if (sites.isEmpty()) m.put("note", "nothing built has been seen within " + radius + " blocks: no door, chest, bed or table among made blocks");
             else m.put("note", "what is in a box here (and a claim) is somebody's: walked through by its doors, its chests and machines used, nothing of it broken or dug unless the player asks");
             return m;
         }));
