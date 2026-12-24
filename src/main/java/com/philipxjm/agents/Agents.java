@@ -53,6 +53,7 @@ public final class Agents {
             AgentLog.error("reading what was seen", e);
         }
         running = true;
+        Time.reset();
         readRoster();
         Store.load();
         // (The agents of the last session come back of themselves, a little after the worlds are up.)
@@ -80,6 +81,8 @@ public final class Agents {
     private static long seq;
 
     static void finished(Agent a, Task t, Map<String, Object> answer) {
+        // (Whoever gave it that has something to think about: no more ticks run by than need to.)
+        Time.end(a.name + "'s task is over: " + t.what);
         synchronized (FEED) {
             Map<String, Object> m = new java.util.LinkedHashMap<>();
             m.put("seq", ++seq);
@@ -124,11 +127,16 @@ public final class Agents {
         }
     }
 
+    /** Do what was asked from other threads. */
+    void answer() {
+        FutureTask<?> t;
+        while ((t = jobs.poll()) != null) t.run();
+    }
+
     @SubscribeEvent
     public void onTick(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !running) return;
-        FutureTask<?> t;
-        while ((t = jobs.poll()) != null) t.run();
+        answer();
         Store.save(false);
         Built.save(false);
         if (!agents.isEmpty() && ++sinceKept >= 6000) {
@@ -180,6 +188,7 @@ public final class Agents {
         a.hurtBy = event.source.damageType;
         a.hurtAmount = event.ammount;
         a.hurtAt = event.entityLiving.worldObj.getTotalWorldTime();
+        Time.hurt(a.name + " is hurt: " + event.source.damageType);
     }
 
     private static String key(String name) {
