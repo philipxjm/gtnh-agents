@@ -2,9 +2,10 @@
 """The whole chain on a running server: an empty chest on the ground, bodies with empty hands, and a goal. The scheduler plans,
 the runner carries out, and no LLM has a say. Not on a world that matters.
 
-    tests/chain.py <control port> <server directory> [bodies] [minutes]     (6 and 8 unless given)
+    tests/chain.py <control port> <server directory> [bodies] [minutes] [idle]     (6 and 8 unless given)
 
-A vanilla goal, for a server with Forge and this mod: a furnace and stone tools. Needs the branch the scheduler is on."""
+A vanilla goal, for a server with Forge and this mod: a furnace and stone tools. With "idle"
+the hands left over lay in stocks meanwhile, as the scheduler has them do. Needs the branch the scheduler is on."""
 import json
 import pathlib
 import subprocess
@@ -15,6 +16,7 @@ import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PORT, SERVER = int(sys.argv[1]), pathlib.Path(sys.argv[2])
+IDLE = "idle" in sys.argv
 MANY, MINUTES = int(sys.argv[3]) if len(sys.argv) > 3 else 6, float(sys.argv[4]) if len(sys.argv) > 4 else 8
 GOAL = {"minecraft:furnace": 1, "minecraft:stone_pickaxe": 1, "minecraft:stone_axe": 1, "minecraft:stone_shovel": 1, "minecraft:stone_sword": 1}
 
@@ -54,6 +56,7 @@ def main():
 
     going = []
     for args in (["base", *base], ["gather", "minecraft:cobblestone@0", "--what", "minecraft:stone", "--seconds", 3, "--tool", "minecraft:wooden_pickaxe"],
+                 *([] if IDLE else [["level", k, 0] for k in ("ore:logWood", "minecraft:cobblestone@0", "minecraft:gravel@0", "minecraft:coal@0", "any:food")]),
                  ["plan", *(w for p in GOAL.items() for w in p)], ["want", *(w for p in GOAL.items() for w in p)]):
         r = scheduler(*args)
         print("$", args[0], r.stdout.strip()[-1800:], r.stderr.strip()[-800:], flush=True)

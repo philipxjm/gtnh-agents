@@ -372,6 +372,8 @@ final class Skills {
         int[] area;
         /** Clicked crouching, as with the sneak key held: a block that opens does not, and a tool does its other work. */
         boolean sneak;
+        /** What the game said in chat to the clicks (a machine's setting changed by a tool). */
+        private final List<String> told = new ArrayList<>();
         /** How long one block's approach may take (one of many: not long, the next is tried). */
         private int budget = 1200;
 
@@ -469,6 +471,7 @@ final class Skills {
             m.put("times", done);
             m.put("at", used);
             if (!failed.isEmpty()) m.put("failed", failed);
+            if (!told.isEmpty()) m.put("told", told);
             m.put("gained", Inv.gained(before, now));
             m.put("lost", Inv.gained(now, before));
             return m;
@@ -524,15 +527,16 @@ final class Skills {
                     if (b.getMaterial()
                         .isLiquid()) {
                         if (held == null) throw new Failed("nothing in hand to use on " + id);
-                        Packets.useItem(a.handler, held);
+                        a.conn.click(told, () -> Packets.useItem(a.handler, held));
                     } else {
                         int nx = x + FX[hit.sideHit], ny = y + FY[hit.sideHit], nz = z + FZ[hit.sideHit];
                         String was = stamp(held) + look(w, x, y, z) + look(w, nx, ny, nz) + p().openContainer.windowId + p().isPlayerSleeping();
-                        Packets.place(a.handler, x, y, z, hit.sideHit, held, (float) (hit.hitVec.xCoord - x), (float) (hit.hitVec.yCoord - y), (float) (hit.hitVec.zCoord - z));
+                        net.minecraft.util.MovingObjectPosition on = hit;
+                        a.conn.click(told, () -> Packets.place(a.handler, x, y, z, on.sideHit, held, (float) (on.hitVec.xCoord - x), (float) (on.hitVec.yCoord - y), (float) (on.hitVec.zCoord - z)));
                         // (A client's right click goes on, where the block and the thing in hand made nothing of each
                         // other, to use the thing as on nothing: so a full bucket is emptied against the face looked at.)
                         ItemStack now = p().inventory.getCurrentItem();
-                        if (now != null && was.equals(stamp(now) + look(w, x, y, z) + look(w, nx, ny, nz) + p().openContainer.windowId + p().isPlayerSleeping())) Packets.useItem(a.handler, now);
+                        if (now != null && was.equals(stamp(now) + look(w, x, y, z) + look(w, nx, ny, nz) + p().openContainer.windowId + p().isPlayerSleeping())) a.conn.click(told, () -> Packets.useItem(a.handler, now));
                     }
                     Packets.swing(a.handler);
                     pause(4);
@@ -553,6 +557,7 @@ final class Skills {
             m.put("opened", opened);
             if (opened) m.put("window", a.window());
             m.put("sleeping", p().isPlayerSleeping());
+            if (!told.isEmpty()) m.put("told", told);
             return m;
         }
     }

@@ -307,7 +307,8 @@ final class Tools {
             "near:pos:[x, y, z] of the furnaces, if they are not where the agent stands (with none within 'radius', the nearest within 64 blocks is gone to)",
             "radius:integer:how far to look for furnaces (16 unless given)", "ticks:integer:give up waiting after this many ticks (14400 unless given)", WAIT);
         tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
-            + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
+            + "bed); the answer says whether a window opened and what is in it, and in \"told\" what the game said to the click in chat (a machine's setting changed by a tool; "
+            + "a tool that should have changed one and is told nothing was mostly used on the wrong side). Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
             "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "
                 + "on that side (unless given, the first face in sight)",
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
