@@ -69,6 +69,8 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
   notes.
 - A new line to an agent at work interrupts its planner, not its hands: the agent goes on with its order while
   the planner reads the line and decides. "stop" ends the task and the order.
+- `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
+  scheduler (`lv.json`).
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
@@ -317,6 +319,7 @@ The tests drive a live server and are tied to the author's two test servers (see
                              # a player's building left whole (built, yard, camp, bystander, follow), and the
                              # Nether (cast, portal, nether: through a portal and back)
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
+    tests/route.py           # the route to LV in brain/route: the data holds together (needs no server)
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
