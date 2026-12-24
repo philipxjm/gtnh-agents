@@ -159,6 +159,8 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/explore {what, far, heading?}` | the same farther off than has been seen: walked outward in a widening square till some are found |
 | `/items {like}` | things by what they are called: the kind ("mod:name@meta") every other order takes |
 | `/quests {player?, like?, id?}` | the pack's quest book: what is open, what each quest wants, a quest's text |
+| `/tick {id}`, `/handin {id}` | a quest's box ticked; what a quest takes handed in out of what is carried |
+| `/claim {id?, choice?}` | a done quest's reward claimed, by the one agent the config names (`agents.claims`); with no id, the rewards that wait |
 | `/party {accept?}` | the agent's party in the quest book and its invitations; with a party's id, that invitation accepted |
 | `/base {near?, player?, radius?}` | what somebody has built about a place: chests, furnaces, tables, machines, beds, doors, fields; `{claim: [box], as}` keeps a place by word |
 | `/follow {player, range?}` | keep by a player wherever they walk, till stopped |

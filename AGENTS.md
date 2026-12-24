@@ -127,6 +127,7 @@ way for an agent to look at what it has not seen.
 | `agents.rejoin` | `true` | agents in the world at a stop come back at the next start |
 | `agents.masters` | empty | who may ask in chat, comma separated (operators always may); empty: anyone |
 | `agents.party` | empty | the player whose quest party the agents belong to, by name (below); empty: none |
+| `agents.claims` | empty | the one agent that may claim quest rewards, spelt exactly; empty: none |
 | `agents.protect` | `true` | agents do not break what players have built |
 | `sight.range` | `96` | how far the agents see, in blocks |
 | `sight.hearing` | `16` | how far they know of what lives without seeing it |
@@ -146,7 +147,10 @@ not be online.
 - An agent joins on the terms the book has for anyone: the progress it made alone is wiped, the party's finished quests
   count as finished for it, and their rewards count as claimed.
 - From then on what one member does counts for all, whoever is offline included. Each member claims rewards for
-  themselves (the pack's `syncQuestRewards` is off). Agents claim none, but for the quests that pay out by themselves.
+  themselves (the pack's `syncQuestRewards` is off). Of the agents only the one named in
+  `agents.claims` may: the mod refuses the others, and keeps from them what a quest pays out by itself. Naming another
+  agent later lets that one claim what is unclaimed for it, so choose one and keep to it.
+- Any agent may tick a box (`tick`) or hand things in (`handin`), as a player does by the book's buttons.
 - An agent put out of the party stays out, over restarts too, until it is invited from the quest book again.
 - `party {name}` tells an agent's party and invitations. With `agents.party` empty, `party {name, accept}` accepts one.
 
@@ -216,7 +220,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Built` | what players have built, read off the world, and kept from the agents |
 | `Portal` | obsidian cast in place, the portal built, the way through |
 | `Board`, `Wire`, `GameSide`, `client/` | the pins and the job board, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen` |
-| `Inbox`, `Quests`, `Party`, `AgentLog` | chat asks kept for the planner, the quest book read, its party shared with a player, `logs/gtnhagents.log` |
+| `Inbox`, `Quests`, `Claims`, `Party`, `AgentLog` | chat asks kept for the planner, the quest book read, its buttons (and who may have rewards), its party shared with a player, `logs/gtnhagents.log` |
 
 The mod writes its own log, `logs/gtnhagents.log`: look there first when an order did something odd.
 
