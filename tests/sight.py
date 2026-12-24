@@ -215,14 +215,16 @@ print("-- somebody's workshop, walled up in the rock")
 X, Y, Z = fresh_place()
 PLANKS, TABLE = "minecraft:planks", "minecraft:crafting_table"
 lines = []
-for x in range(-4, 11):
-    for y in range(-3, 7):
+for x in range(-5, 11):
+    for y in range(-4, 7):
         for z in range(-4, 5):
             b = "minecraft:stone"
             if x == 0 and z == 0 and y in (1, 2):
                 b = "minecraft:air"
             if x in (3, 4, 5) and y in (1, 2, 3) and z in (-1, 0, 1):
                 b = PLANKS
+            if (x, y, z) in ((-3, 1, 0), (0, -2, 0)):
+                b = "minecraft:air"
             if (x, y, z) == (4, 2, 0):
                 b = TABLE
             lines.append("setblock %d %d %d %s" % (X + x, Y + y, Z + z, b))
@@ -231,6 +233,16 @@ time.sleep(5)
 me("spawn")
 console("tp %s %d %d %d" % (NAME, X, Y + 1, Z))
 time.sleep(3)
+# A diamond lies in a hollow behind the wall, and another in one under the floor.
+console(*["summon Item %s %s %s {Item:{id:264,Count:1,Damage:0}}" % (X + x + 0.5, Y + y + 0.2, Z + 0.5) for x, y in ((-3, 1), (0, -2))])
+time.sleep(2)
+r = me("collect", range=8, what="minecraft:diamond", wait=30)
+check("collect: goes for nothing it has not seen", r.get("pickedUp") == 0 and cell(X - 2, Y + 1, Z) == "unseen", r)
+console(*["setblock %d %d %d minecraft:air" % (X + x, Y + y, Z) for x in (-1, -2, -3) for y in (1, 2)])
+time.sleep(1)
+r = me("collect", range=8, what="minecraft:diamond", wait=30)
+check("collect: what lies in the open is picked up, and only that", r.get("pickedUp") == 1, r)
+me("goto", to=[X + 0.5, Y + 1, Z + 0.5], walk=True, wait=10)
 
 
 def tagged(what):
