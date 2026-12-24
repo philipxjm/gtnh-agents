@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""What the agents may know: only what one of them has seen (sight/Sight.java).
+
+    tests/sight.py [server directory] [port]
+
+A stone box is put up in the air with an agent in a cell inside it, an ore buried beside the cell and a sealed room
+behind a wall. None of the orders may tell of either until a face is opened. The server is commanded through the file
+its console reads (console.in, see run-headless.sh). Do not run it on a world that matters: it leaves its box there.
+"""
+import json, sys, time, urllib.request
+
+server = sys.argv[1] if len(sys.argv) > 1 else "C:/GTNH/test-server"
+port = int(sys.argv[2]) if len(sys.argv) > 2 else 25620
+NAME, failed = "Peeker", []
+ORE, TREASURE = "minecraft:diamond_ore", "minecraft:gold_block"
+
+
+def ask(order, timeout=90, **q):
+    req = urllib.request.Request("http://127.0.0.1:%d/%s" % (port, order), json.dumps(q).encode())
+    try:
+        return json.load(urllib.request.urlopen(req, timeout=timeout))
+    except urllib.error.HTTPError as e:
+        return json.load(e)
+
+
+def console(*lines):
+    with open(server + "/console.in", "a", newline="\n") as f:
+        f.write("".join(l + "\n" for l in lines))
+
+
+def check(what, ok, got=""):
+    print(("ok    " if ok else "FAIL  ") + what + ("" if ok else "   got: " + json.dumps(got)[:600]), flush=True)
+    if not ok:
+        failed.append(what)
+
+
+def me(order, **q):
+    return ask(order, name=NAME, **q)
+
+
+def cell(x, y, z):
+    r = ask("region", box=[x, y, z, x, y, z])
+    return r["kinds"][0]
+
+
+def unseen(x0, y0, z0, x1, y1, z1):
+    return ask("region", box=[x0, y0, z0, x1, y1, z1])["kinds"] == ["unseen"]
+
+
+def near(what):
+    return me("find", what=what, radius=12, y=[Y - 6, Y + 12]).get("count")
+
+
+me("despawn")
+# Deep in the rock under the world's spawn (those chunks are always loaded), where nobody has seen anything yet: a new
+# place each time, for what an earlier run saw is remembered.
+SX, SZ = (int(v) for v in sys.argv[3:5]) if len(sys.argv) > 4 else (134, -71)
+place = next(((SX + dx, y, SZ + dz) for y in (14, 26, 38) for dx in (0, 20, -20, 40, -40) for dz in (0, 16, -16, 32, -32)
+              if unseen(SX + dx - 6, y - 2, SZ + dz - 6, SX + dx + 16, y + 8, SZ + dz + 6)), None)
+if place is None:
+    sys.exit("no unseen place left under the spawn: use a fresh world")
+X, Y, Z = place
+print("the box is at", X, Y, Z)
+
+# The box, x -4..14, y 0..6, z -4..4 about X Y Z. The agent's cell is X, Y+1..Y+2, Z.
+ore, room = (X + 2, Y + 2, Z), (X + 6, Y + 1, Z)
+lines = []
+for x in range(-4, 15):
+    for y in range(0, 7):
+        for z in range(-4, 5):
+            at = (X + x, Y + y, Z + z)
+            b = "minecraft:stone"
+            if at in ((X, Y + 1, Z), (X, Y + 2, Z)):
+                b = "minecraft:air"
+            if at == ore:
+                b = ORE
+            if x in (10, 11) and y in (1, 2) and z in (-1, 0, 1):
+                b = "minecraft:lava"
+            if x == 13 and y in (1, 2) and z == 0:
+                b = "minecraft:air"
+            if x in (5, 6, 7) and y in (1, 2) and z in (-1, 0, 1):
+                b = "minecraft:air"
+            if at == (X + 7, Y + 1, Z + 1):
+                b = TREASURE
+            if b != "minecraft:air" or y in (1, 2):
+                lines.append("setblock %d %d %d %s" % (*at, b))
+# (Built with nobody about, or it would be seen going up: the agent is out of the world meanwhile.)
+me("despawn")
+console(*lines)
+time.sleep(6)
+me("spawn", at=[X + 0.5, Y + 1.0, Z + 0.5])
+time.sleep(4)
+s = me("state")
+if not s["alive"]:
+    me("respawn")
+    console("tp %s %d %d %d" % (NAME, X, Y + 1, Z))
+    time.sleep(3)
+    s = me("state")
+deaths = s["deaths"]
+check("the agent stands in its cell", abs(s["pos"][0] - X - 0.5) < 0.4 and abs(s["pos"][1] - Y - 1) < 0.2, s["pos"])
+check("the cell's wall is seen", cell(X + 1, Y + 2, Z).startswith("minecraft:stone"), cell(X + 1, Y + 2, Z))
+
+print("-- shut in")
+check("find: no ore", near(ORE) == 0, near(ORE))
+check("find: no treasure in the sealed room", near(TREASURE) == 0)
+check("region: the ore's cell is unseen", cell(*ore) == "unseen", cell(*ore))
+check("region: the sealed room is unseen", cell(*room) == "unseen", cell(*room))
+r = me("block", at=list(ore))
+check("block: tells nothing", r.get("seen") is False and "id" not in r, r)
+r = me("ground", at=[X + 6, Z], radius=2)
+for i, row in enumerate(r["rows"]):
+    for j, c in enumerate(row):
+        x, z = r["west"] + j, r["north"] + i
+        if unseen(x, 0, z, x, 255, z) and c != "?":
+            check("ground: a column nobody has seen", False, [x, z, c])
+r = me("gather", what=ORE, count=1, radius=12, wait=30)
+check("gather: has seen none", not r["ok"] and "seen" in r["error"], r)
+r = me("dig", at=list(ore), wait=10)
+check("dig: does not say what is there", not r["ok"] and "nobody has seen" in r["error"], r)
+r = me("break", at=list(ore), wait=10)
+check("break: does not say what is there", not r["ok"] and "nobody has seen" in r["error"], r)
+a = me("goto", to=[room[0] + 0.5, room[1], room[2] + 0.5], walk=True, wait=20)
+b = me("goto", to=[X - 2.5, Y + 1, Z + 0.5], walk=True, wait=20)
+cut = lambda r: r.get("error", "").split(":", 1)[-1]
+check("goto: a sealed room and solid rock are answered alike", not a["ok"] and not b["ok"] and cut(a) == cut(b), [a, b])
+
+print("-- a face opened")
+console("setblock %d %d %d minecraft:air" % (X + 1, Y + 2, Z))
+time.sleep(2)
+check("find: the ore", near(ORE) == 1, near(ORE))
+check("region: the ore's cell", cell(*ore).startswith(ORE), cell(*ore))
+check("find: still no treasure", near(TREASURE) == 0)
+check("region: the room is unseen still", cell(*room) == "unseen", cell(*room))
+
+print("-- shut again, and changed behind the wall")
+console("setblock %d %d %d minecraft:stone" % (X + 1, Y + 2, Z), "setblock %d %d %d minecraft:gold_block" % ore)
+time.sleep(2)
+check("region: it is remembered as it was seen", cell(*ore).startswith(ORE), cell(*ore))
+check("find: the change is not known", near(TREASURE) == 0)
+console("setblock %d %d %d %s" % (*ore, ORE))
+
+print("-- a way dug on through what is not seen")
+# (A Tinkers one: no other digs in this pack.)
+console('give %s TConstruct:pickaxe 1 0 {InfiTool:{Head:2,RenderHead:2,Handle:0,RenderHandle:0,Accessory:0,RenderAccessory:0,'
+        'BaseDurability:900,TotalDurability:900,Damage:0,MiningSpeed:900,HarvestLevel:5,Attack:3,Modifiers:0,Broken:0b}}' % NAME)
+time.sleep(1)
+r = me("gather", what=ORE, count=1, radius=12, wait=40)
+check("gather: digs to the ore it remembers", r["ok"] and r["broken"] == 1, r)
+
+
+def bore(x0, x1):
+    """A tunnel dug eastward by hand, a body high, and walked into."""
+    for x in range(x0, x1 + 1):
+        for y in (Y + 2, Y + 1):
+            if cell(x, y, Z) != "air":
+                r = me("break", at=[x, y, Z], wait=20)
+                if not r["ok"]:
+                    return r
+        r = me("goto", to=[x + 0.5, Y + 1, Z + 0.5], walk=True, wait=10)
+        if not r["ok"]:
+            return r
+    return r
+
+
+me("goto", to=[X + 0.5, Y + 1, Z + 0.5], walk=True, wait=20)
+r = bore(X + 1, X + 5)
+check("a tunnel is dug through unseen rock into the room", r["ok"] and me("state")["pos"][0] > X + 5, r)
+time.sleep(1)
+check("the treasure is seen from inside", near(TREASURE) == 1, near(TREASURE))
+print("-- lava nobody has seen, in the way")
+r = bore(X + 6, X + 8)
+check("on through the room", r["ok"], r)
+console("give %s minecraft:cobblestone 32" % NAME)
+time.sleep(1)
+hole = [X + 9, Y + 2, Z]
+r = me("break", at=hole, wait=20)
+time.sleep(3)
+check("the hole with lava behind it is shut again", cell(*hole) not in ("air", "unseen") and "lava" not in cell(*hole), [r, cell(*hole)])
+check("the lava behind it was seen", "lava" in cell(X + 10, Y + 2, Z), cell(X + 10, Y + 2, Z))
+r = me("break", at=hole, wait=20)
+check("break: left standing now, for the lava", not r["ok"] and "lava" in json.dumps(r), r)
+s = me("state")
+check("the agent lives", s["alive"] and s["deaths"] == deaths, [s["pos"], s.get("hurt")])
+me("despawn")
+print("%d failed" % len(failed) if failed else "all passed")
+sys.exit(bool(failed))

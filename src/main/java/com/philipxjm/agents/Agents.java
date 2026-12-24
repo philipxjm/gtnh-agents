@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,12 +39,19 @@ public final class Agents {
     private final Map<String, Agent> agents = new LinkedHashMap<>();
     private final Queue<FutureTask<?>> jobs = new ConcurrentLinkedQueue<>();
     private volatile boolean running;
+    /** Ticks since what was seen was last written down. */
+    private int sinceKept;
     /** Set while the server stops: who leaves then is of the roster still. */
     private boolean stopping;
 
     private Agents() {}
 
     void serverStarted() {
+        try {
+            Sight.load(net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory());
+        } catch (java.io.IOException | RuntimeException e) {
+            AgentLog.error("reading what was seen", e);
+        }
         running = true;
         readRoster();
         Store.load();
@@ -57,6 +66,7 @@ public final class Agents {
         stopping = false;
         Store.save(true);
         Built.save(true);
+        Sight.save(true);
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
@@ -120,6 +130,10 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.run();
         Store.save(false);
         Built.save(false);
+        if (!agents.isEmpty() && ++sinceKept >= 6000) {
+            sinceKept = 0;
+            Sight.save(false);
+        }
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {
@@ -267,6 +281,12 @@ public final class Agents {
         // Its own id, not the one an account by that name would have: an agent's things are its own.
         UUID id = UUID.nameUUIDFromBytes(("Agent:" + name).getBytes(StandardCharsets.UTF_8));
         GameProfile profile = new GameProfile(id, name);
+        // An agent is let past the whitelist, but it has to stand on it: ServerUtilities (in the pack) keeps no record of
+        // a player who does not, and then throws in every server tick that finds him in the world, which ends the server.
+        if (!players.func_152607_e(profile)) {
+            players.func_152601_d(profile);
+            AgentLog.info(name + " (" + id + ") put on the server's whitelist");
+        }
         WorldServer world = server.worldServerForDimension(0);
         EntityPlayerMP player = new EntityPlayerMP(server, world, profile, new ItemInWorldManager(world));
         AgentConnection conn = new AgentConnection();
@@ -276,6 +296,7 @@ public final class Agents {
         players.initializeConnectionToPlayer(conn, player, handler);
         player = handler.playerEntity;
 
+        if (dim == null && at == null) Sight.arrive(player);
         Agent a = new Agent(name, conn, handler);
         agents.put(key(name), a);
         if (dim != null && dim != player.dimension) {

@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.io.File;
 
 import net.minecraftforge.common.config.Configuration;
@@ -55,6 +57,9 @@ public class AgentsMod {
             if (!m.trim().isEmpty()) masters.add(m.trim().toLowerCase(java.util.Locale.ROOT));
         }
         protect = cfg.getBoolean("protect", "agents", true, "Keep the agents from breaking what somebody has built (a house, a field, a pen: found by its doors, chests and made blocks, or claimed by word): no way is broken through it and nothing gathered out of it, unless an order says the player asked for that.");
+        Sight.range = cfg.getInt("range", "sight", 96, 16, 160, "How far an agent sees, in blocks (no farther than the chunks loaded about it).");
+        Sight.hearing = cfg.getInt("hearing", "sight", 16, 0, 32, "How far an agent hears what lives, through walls, in blocks.");
+        Sight.micros = cfg.getInt("micros", "sight", 700, 100, 5000, "How long each agent looks about in a tick, in microseconds: less, and what is far is seen later.");
         if (cfg.hasChanged()) cfg.save();
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Inbox.INSTANCE);
         net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(Built.INSTANCE);

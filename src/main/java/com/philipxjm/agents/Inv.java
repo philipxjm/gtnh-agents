@@ -139,8 +139,11 @@ final class Inv {
      */
     static Tool best(EntityPlayerMP p, int x, int y, int z) {
         World w = p.worldObj;
-        Block b = w.getBlock(x, y, z);
-        int meta = w.getBlockMetadata(x, y, z);
+        return best(p, w.getBlock(x, y, z), w.getBlockMetadata(x, y, z), x, y, z);
+    }
+
+    /** The same for a block that is only thought to be there. */
+    static Tool best(EntityPlayerMP p, Block b, int meta, int x, int y, int z) {
         Tool best = new Tool();
         best.speed = speed(p, null, b, x, y, z);
         best.harvests = harvests(p, null, b, meta);
@@ -150,6 +153,7 @@ final class Inv {
             ItemStack st = inv[i];
             if (st == null || st.getMaxStackSize() > 1 || spent(st)) continue; // (a tool is one to a slot)
             float s = speed(p, st, b, x, y, z);
+            if (s <= 0F) continue; // (one that does not dig at all, as this pack has the plain pickaxes)
             boolean h = harvests(p, st, b, meta);
             // (Of two tools as good, the one with more uses left in it: a second pick carried is gone over to.)
             boolean fresher = best.slot >= 0 && h == best.harvests && s >= best.speed * 0.96F && s <= best.speed * 1.05F && left(st) > left(inv[best.slot]);

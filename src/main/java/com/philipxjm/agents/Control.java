@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -91,8 +93,8 @@ final class Control {
             Map<String, Integer> palette = new LinkedHashMap<>();
             List<Integer> cells = new ArrayList<>();
             for (int x = box[0]; x <= box[3]; x++) for (int z = box[2]; z <= box[5]; z++) for (int y = box[1]; y <= box[4]; y++) {
-                net.minecraft.block.Block bl = w.getBlock(x, y, z);
-                String k = bl == net.minecraft.init.Blocks.air ? "air" : Agent.blockName(bl) + "@" + w.getBlockMetadata(x, y, z);
+                net.minecraft.block.Block bl = Sight.block(w, x, y, z);
+                String k = bl == null ? "unseen" : bl == net.minecraft.init.Blocks.air ? "air" : Agent.blockName(bl) + "@" + Sight.meta(w, x, y, z);
                 Integer i = palette.get(k);
                 if (i == null) palette.put(k, i = palette.size());
                 cells.add(i);
@@ -205,7 +207,8 @@ final class Control {
                     .worldServerForDimension(q.has("dimension") ? num(q, "dimension", 0).intValue() : 0);
                 looking = new LinkedHashMap<>();
                 looking.put("at", l);
-                looking.put("id", Agent.blockName(w.getBlock(l[0], l[1], l[2])));
+                net.minecraft.block.Block there = Sight.block(w, l[0], l[1], l[2]);
+                if (there != null) looking.put("id", Agent.blockName(there));
             }
             m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, looking));
             return m;
@@ -263,6 +266,8 @@ final class Control {
             int radius = Math.max(8, Math.min(96, num(q, "radius", 48).intValue()));
             List<Object> sites = new ArrayList<>();
             List<Built.Site> found = Built.about(w, c[0], c[2], radius);
+            // (A house nobody has seen a sign of is not told of.)
+            found.removeIf(s -> s.marks.stream().noneMatch(k -> Sight.known(w, k[0], k[1], k[2])));
             final double[] from = c;
             found.sort(java.util.Comparator.comparingDouble(s -> Math.max(Math.max(s.x0 - from[0], from[0] - s.x1), Math.max(s.z0 - from[2], from[2] - s.z1))));
             for (Built.Site s : found) {
@@ -290,8 +295,8 @@ final class Control {
             for (int x = px - r; x <= px + r; x++) for (int z = pz - r; z <= pz + r; z++) {
                 if (!w.blockExists(x, 64, z)) continue;
                 for (int y = 0; y < 256; y++) {
-                    net.minecraft.block.Block b = w.getBlock(x, y, z);
-                    if (b != net.minecraft.init.Blocks.air && Built.made(b, w.getBlockMetadata(x, y, z))) kinds.merge(Agent.blockName(b) + "@" + w.getBlockMetadata(x, y, z), 1, Integer::sum);
+                    net.minecraft.block.Block b = Sight.block(w, x, y, z);
+                    if (b != null && b != net.minecraft.init.Blocks.air && Built.made(b, Sight.meta(w, x, y, z))) kinds.merge(Agent.blockName(b) + "@" + Sight.meta(w, x, y, z), 1, Integer::sum);
                 }
             }
             Map<String, Object> m = Agent.yes();

@@ -111,6 +111,9 @@ one ask, in dollars).
 | `agents.rejoin` | `true` | agents in the world at a stop come back at the next start |
 | `agents.masters` | empty | who may ask in chat, comma separated (operators always may); empty: anyone |
 | `agents.protect` | `true` | agents do not break what players have built |
+| `sight.range` | `96` | how far the agents see, in blocks |
+| `sight.hearing` | `16` | how far they know of what lives without seeing it |
+| `sight.micros` | `700` | the time an agent's looking may take of a tick, in microseconds |
 
 ## Keeping it safe
 
@@ -173,6 +176,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Task`, `Tasks`, `Routine`, `Sequence` | things done over ticks: the simple ones, tasks written as straight-line code on their own thread, queues |
 | `Skill`, `Skills`, `Scan`, `Spec`, `Inv` | the hands every skill is made of, the skills by name, finding blocks, kinds as written, the inventory |
 | `Recipes`, `Craft`, `Machines`, `Smelt`, `Tend`, `Store`, `Mend` | the server's recipes and a solver, crafting by clicks, GregTech's recipe maps, furnaces, one visit to a window, chests as a store, Tinkers tools mended |
+| `sight/Sight` | what the agents have seen, which is all they are told of the world (the referee: not to be loosened to make something work; `tests/sight.py` holds it to that) |
 | `Built` | what players have built, read off the world, and kept from the agents |
 | `Portal` | obsidian cast in place, the portal built, the way through |
 | `Inbox`, `Quests`, `AgentLog` | chat asks kept for the planner, the quest book read, `logs/gtnhagents.log` |

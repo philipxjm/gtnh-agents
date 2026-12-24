@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -60,8 +62,8 @@ final class Burrow {
                 if (dy < 2 || dy > 5) return false;
                 // Higher over the head: with nothing between.
                 for (int yy = y + 2; yy < ty; yy++) {
-                    Block b = w.getBlock(x, yy, z);
-                    if (!b.isAir(w, x, yy, z) && b.getCollisionBoundingBoxFromPool(w, x, yy, z) != null) return false;
+                    Block b = Sight.block(w, x, yy, z);
+                    if (b == null || !b.isAir(w, x, yy, z) && b.getCollisionBoundingBoxFromPool(w, x, yy, z) != null) return false;
                 }
                 return true;
             }
@@ -81,11 +83,31 @@ final class Burrow {
     static Goal open(final World w) {
         return new Goal() {
 
+            /** The ground's height in each column asked about, as far as it has been seen. */
+            private final Map<Long, Integer> tops = new HashMap<>();
+
+            /**
+             * How high the ground is thought to be: what was seen of the column, or of the nearest one that was seen,
+             * or where the ground of such a world mostly lies. Under a roof that was seen it is over the roof.
+             */
+            private int top(int x, int z) {
+                Integer got = tops.get(key(x, 0, z));
+                if (got != null) return got;
+                int t = Scan.top(w, x, z);
+                for (int d = 4; t == 0 && d <= 16; d += 4) for (int f = 2; f < 6; f++) t = Math.max(t, Scan.top(w, x + Skill.FX[f] * d, z + Skill.FZ[f] * d));
+                if (t == 0) t = w.provider.getAverageGroundLevel();
+                tops.put(key(x, 0, z), t);
+                return t;
+            }
+
             @Override
             public boolean met(int x, int y, int z) {
                 // (A world under a roof, the Nether, has no open to come out into: its caverns are all the open there is.)
                 if (w.provider.hasNoSky) return true;
-                if (!w.canBlockSeeTheSky(x, y + 1, z)) return false;
+                if (y <= top(x, z)) return false;
+                // (Not seen yet, over where the ground is thought to end: come to, and then looked at.)
+                if (!Sight.known(w, x, y + 1, z)) return true;
+                if (!Sight.sky(w, x, y + 1, z)) return false;
                 int level = 0;
                 for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if ((dx != 0 || dz != 0) && Scan.top(w, x + dx, z + dz) <= y) level++;
                 return level >= 6;
@@ -93,7 +115,7 @@ final class Burrow {
 
             @Override
             public double left(int x, int y, int z) {
-                return w.provider.hasNoSky ? 0 : Math.max(0, w.getHeightValue(x, z) - 1 - y);
+                return w.provider.hasNoSky ? 0 : Math.max(0, top(x, z) + 1 - y);
             }
         };
     }
@@ -223,12 +245,20 @@ final class Burrow {
         byte v;
         if (y < 0 || y > 255 || !w.blockExists(x, y, z)) v = FIXED;
         else {
-            Block b = w.getBlock(x, y, z);
+            Block b = Sight.block(w, x, y, z);
+            // What was never seen is taken for rock, and found out when it is come to: that it is a cave, or lava, or
+            // an ore no tool carried breaks, nobody knows before. (Of the bedrock everyone does.)
+            if (b == null) {
+                v = y <= 4 || w.provider.hasNoSky && y >= 123 || Built.spared(w, x, y, z) ? FIXED : SOLID;
+                kinds.put(k, v);
+                return v;
+            }
             Material m = b.getMaterial();
             if (b.isAir(w, x, y, z)) v = OPEN;
             // (A portal with them: no way leads through one, and its frame is not broken from about it.)
             else if (m == Material.lava || m == Material.fire || m == Material.portal) v = LAVA;
             else if (m.isLiquid()) v = WATER;
+            else if (!Sight.fresh(w, x, y, z)) v = m.blocksMovement() ? SOLID : OPEN; // (as it was; how it is, is seen there)
             else if (b.getCollisionBoundingBoxFromPool(w, x, y, z) == null && m != Material.web) v = OPEN;
             else {
                 int meta = w.getBlockMetadata(x, y, z);
@@ -263,11 +293,13 @@ final class Burrow {
 
     /** The time to break a block with the best of what is carried. */
     private float time(int x, int y, int z) {
-        Block b = w.getBlock(x, y, z);
-        int id = Block.getIdFromBlock(b) << 16 | w.getBlockMetadata(x, y, z) & 0xFFFF;
+        Block b = Sight.block(w, x, y, z);
+        boolean seen = b != null && Sight.fresh(w, x, y, z);
+        if (!seen) b = net.minecraft.init.Blocks.stone;
+        int id = Block.getIdFromBlock(b) << 16 | (seen ? Sight.meta(w, x, y, z) : 0) & 0xFFFF;
         Float got = times.get(id);
         if (got != null) return got;
-        int t = Inv.best(p, x, y, z).ticks();
+        int t = Inv.best(p, b, seen ? Sight.meta(w, x, y, z) : 0, x, y, z).ticks();
         float v = t > 600 ? INF : t + AIM;
         times.put(id, v);
         return v;
@@ -294,7 +326,7 @@ final class Burrow {
         }
         // What lies on it comes down, and is broken in its turn.
         for (int up = 1; up <= 6 && y + up < 256; up++) {
-            if (kind(x, y + up, z) != SOLID || !(w.getBlock(x, y + up, z) instanceof BlockFalling)) break;
+            if (kind(x, y + up, z) != SOLID || !(Sight.block(w, x, y + up, z) instanceof BlockFalling)) break;
             t += time(x, y + up, z) == INF ? 60F : time(x, y + up, z) + 12F;
         }
         return t;
@@ -319,7 +351,7 @@ final class Burrow {
 
     private void drop(Node from, int x, int y, int z, float cost, int k, int... digs) {
         // (Not down onto tilled earth: what grows there is trodden out by who lands on it.)
-        if (w.getBlock(x, y - 1, z) instanceof net.minecraft.block.BlockFarmland) return;
+        if (Sight.block(w, x, y - 1, z) instanceof net.minecraft.block.BlockFarmland) return;
         Node n = node(x, y, z);
         to(from, x, y, z, cost, false, digs);
         if (n.from == from && n.step != null) n.step.drop = k;
@@ -483,12 +515,17 @@ final class Burrow {
         return plan;
     }
 
-    /** Whether breaking a block would let lava in, as things stand now. */
+    /** Whether a block on a way is one a way is broken through, now that it is looked at (or it is not seen yet). */
+    static boolean breakable(EntityPlayerMP p, int x, int y, int z) {
+        byte k = new Burrow(p, null, 0).kind(x, y, z);
+        return k == SOLID || k == THIN || k == OPEN;
+    }
+
+    /** Whether breaking a block would let lava in, as far as anyone can see. */
     static boolean lavaBy(World w, int x, int y, int z) {
         for (int f = 0; f < 6; f++) {
-            Material m = w.getBlock(x + Skill.FX[f], y + Skill.FY[f], z + Skill.FZ[f])
-                .getMaterial();
-            if (m == Material.lava) return true;
+            Block b = Sight.block(w, x + Skill.FX[f], y + Skill.FY[f], z + Skill.FZ[f]);
+            if (b != null && b.getMaterial() == Material.lava) return true;
         }
         return false;
     }

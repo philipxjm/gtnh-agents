@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -10,12 +12,10 @@ import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraft.world.chunk.storage.ExtendedBlockStorage;
 
 /**
- * Where the blocks of a kind are, round an agent: what a client knows of the chunks it has been sent (all of them, to
- * the depth of the world), and no more than that: nothing of chunks not loaded.
+ * Where the blocks of a kind are, round an agent, of those the agents have seen ({@link Sight}): nothing buried, nothing
+ * behind a wall no one has looked behind, and each as it was when it was last looked at.
  */
 final class Scan {
 
@@ -45,7 +45,7 @@ final class Scan {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("at", new int[] { x, y, z });
             m.put("id", Agent.blockName(block));
-            ItemStack st = Spec.stack(w, x, y, z, block);
+            ItemStack st = Sight.fresh(w, x, y, z) ? Spec.stack(w, x, y, z, block) : Spec.stack(block, meta);
             m.put("meta", st != null ? st.getItemDamage() : meta);
             if (st != null) m.put("label", Spec.label(st));
             m.put("distance", Agent.r(far));
@@ -69,8 +69,8 @@ final class Scan {
     }
 
     private static boolean open(World w, int x, int y, int z) {
-        if (y < 0 || y > 255 || !w.blockExists(x, y, z)) return false;
-        Block b = w.getBlock(x, y, z);
+        Block b = Sight.block(w, x, y, z);
+        if (b == null) return false;
         return !b.getMaterial()
             .blocksMovement() && !b.getMaterial()
                 .isLiquid()
@@ -88,15 +88,13 @@ final class Scan {
     /** The same about a point that need not be where anyone stands. */
     static Found find(World w, double cx0, double ey, double cz0, Spec spec, int radius, int y0, int y1, int limit, boolean exposedOnly) {
         Found out = new Found();
-        int px = Terrain.floor(cx0), pz = Terrain.floor(cz0);
+        final int px = Terrain.floor(cx0), pz = Terrain.floor(cz0);
         y0 = Math.max(0, y0);
         y1 = Math.min(255, y1);
         // What each kind of block is to the words: 0 not looked at yet, 1 never, 2 always, 3 ask at each place (a kind
         // that keeps what it is in a tile entity).
         // (Ids go past 4095 and kinds past 15: the pack widens both.)
-        java.util.HashMap<Integer, Byte> verdict = new java.util.HashMap<>();
-        int lastKey = -1;
-        byte lastV = 0;
+        java.util.HashMap<Long, Byte> verdict = new java.util.HashMap<>();
         boolean byName = spec.byName();
         for (int cx = (px - radius) >> 4; cx <= (px + radius) >> 4; cx++) for (int cz = (pz - radius) >> 4; cz <= (pz + radius) >> 4; cz++) {
             if (!w.getChunkProvider()
@@ -104,46 +102,23 @@ final class Scan {
                 out.unloaded++;
                 continue;
             }
-            Chunk chunk = w.getChunkFromChunkCoords(cx, cz);
             out.chunks++;
-            ExtendedBlockStorage[] layers = chunk.getBlockStorageArray();
-            for (int ly = y0 >> 4; ly <= y1 >> 4; ly++) {
-                ExtendedBlockStorage s = layers[ly];
-                if (s == null || s.isEmpty()) continue;
-                for (int by = 0; by < 16; by++) {
-                    int y = (ly << 4) + by;
-                    if (y < y0 || y > y1) continue;
-                    for (int bz = 0; bz < 16; bz++) for (int bx = 0; bx < 16; bx++) {
-                        int x = (cx << 4) + bx, z = (cz << 4) + bz;
-                        if (Math.abs(x - px) > radius || Math.abs(z - pz) > radius) continue;
-                        Block b = s.getBlockByExtId(bx, by, bz);
-                        if (b == net.minecraft.init.Blocks.air) continue;
-                        int id = Block.getIdFromBlock(b), meta = s.getExtBlockMetadata(bx, by, bz);
-                        int key = id << 16 | meta & 0xFFFF;
-                        byte v;
-                        if (key == lastKey) v = lastV;
-                        else {
-                            Byte got = verdict.get(key);
-                            v = got == null ? 0 : got;
-                            lastKey = key;
-                            lastV = v;
-                        }
-                        if (v == 1) continue;
-                        if (v != 2) {
-                            boolean match = spec.matches(w, x, y, z, b, meta);
-                            if (v == 0) {
-                                lastV = b.hasTileEntity(meta) && !byName ? 3 : match ? (byte) 2 : (byte) 1;
-                                verdict.put(key, lastV);
-                            }
-                            if (!match) continue;
-                        }
-                        if (exposedOnly && !exposed(w, x, y, z)) continue;
-                        out.count++;
-                        double dx = x + 0.5D - cx0, dy = y + 0.5D - ey, dz = z + 0.5D - cz0;
-                        out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
-                    }
+            Sight.each(w, cx, cz, y0, y1, (x, y, z, b, meta) -> {
+                if (Math.abs(x - px) > radius || Math.abs(z - pz) > radius) return;
+                long key = (long) Block.getIdFromBlock(b) << 32 | meta & 0xFFFFFFFFL;
+                Byte v = verdict.get(key);
+                if (v != null && v == 1) return;
+                if (v == null || v == 3) {
+                    // (What is no longer as it was seen is told of as it was seen.)
+                    boolean fresh = Sight.fresh(w, x, y, z), match = fresh ? spec.matches(w, x, y, z, b, meta) : spec.matches(b, meta);
+                    if (v == null && fresh) verdict.put(key, b.hasTileEntity(meta) && !byName ? (byte) 3 : match ? (byte) 2 : (byte) 1);
+                    if (!match) return;
                 }
-            }
+                if (exposedOnly && !exposed(w, x, y, z)) return;
+                out.count++;
+                double dx = x + 0.5D - cx0, dy = y + 0.5D - ey, dz = z + 0.5D - cz0;
+                out.hits.add(new Hit(x, y, z, b, meta, Math.sqrt(dx * dx + dy * dy + dz * dz)));
+            });
             // (Kept small as it goes: a search for stone would else hold a million hits.)
             if (out.hits.size() > 4 * limit + 4096) trim(out.hits, limit);
         }
@@ -158,8 +133,8 @@ final class Scan {
 
     /** Whether a block is ground: something a body stands on (not a tree, a plant or a liquid). */
     private static boolean ground(World w, int x, int y, int z) {
-        Block b = w.getBlock(x, y, z);
-        if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) return false;
+        Block b = Sight.block(w, x, y, z);
+        if (b == null || b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) return false;
         net.minecraft.block.material.Material m = b.getMaterial();
         return !m.isLiquid() && m.blocksMovement() && m != net.minecraft.block.material.Material.plants && m != net.minecraft.block.material.Material.vine;
     }
@@ -172,7 +147,6 @@ final class Scan {
      */
     static int top(World w, int x, int z, int near) {
         if (!w.provider.hasNoSky) return top(w, x, z);
-        if (!w.blockExists(x, 64, z)) return 0;
         near = Math.max(1, Math.min(254, near));
         if (!ground(w, x, near, z)) {
             for (int y = near - 1; y > 0; y--) if (ground(w, x, y, z)) return y;
@@ -188,16 +162,9 @@ final class Scan {
         return near;
     }
 
-    /** The height of the ground's top block in a column: trees, plants and water looked past (0 where none is known). */
+    /** The height of the ground's top block in a column: trees, plants and water looked past (0 where none was seen). */
     static int top(World w, int x, int z) {
-        if (!w.blockExists(x, 64, z)) return 0;
-        for (int y = Math.min(255, w.getHeightValue(x, z) + 1); y > 0; y--) {
-            Block b = w.getBlock(x, y, z);
-            if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) continue;
-            net.minecraft.block.material.Material m = b.getMaterial();
-            if (m.isLiquid() || !m.blocksMovement() || m == net.minecraft.block.material.Material.plants || m == net.minecraft.block.material.Material.vine) continue;
-            return y;
-        }
+        for (int y = Sight.down(w, x, 255, z); y > 0; y = Sight.down(w, x, y - 1, z)) if (ground(w, x, y, z)) return y;
         return 0;
     }
 
@@ -206,7 +173,7 @@ final class Scan {
      * (the topmost block that is not air, leaves, a trunk or a plant), drawn as a map of rows from north to south, each
      * a string from west to east of how far the ground stands above the lowest ('0'-'9', then 'a'-'z'); '~' where
      * water lies on top, '!' where lava does, '^' where something made stands (a block with a tile entity), '#' where
-     * the ground is part of what somebody built, '?' where the world is not loaded. Under a roof (the Nether) the
+     * the ground is part of what somebody built, '?' where no ground has been seen. Under a roof (the Nether) the
      * ground is what lies under a height ('near': the floor of the cavern one stands in), not the roof's top.
      */
     static Map<String, Object> ground(World w, int cx, int cz, int r, int near) {
@@ -218,16 +185,15 @@ final class Scan {
         for (int dz = 0; dz < n; dz++) for (int dx = 0; dx < n; dx++) {
             int x = cx - r + dx, z = cz - r + dz;
             h[dz][dx] = -1;
-            if (!w.blockExists(x, 64, z)) continue;
-            int from = Math.min(255, w.getHeightValue(x, z) + 1);
+            int from = 255;
             if (roof) {
                 // (Looked down on from the height asked about; where that is in the rock, from the room next over it,
                 // and where there is none within a couple of dozen blocks the rock itself stands there as a wall.)
                 from = Math.max(1, Math.min(254, near + 1));
                 while (from < 254 && from < near + 24 && ground(w, x, from, z)) from++;
             }
-            for (int y = from; y > 0; y--) {
-                Block b = w.getBlock(x, y, z);
+            for (int y = Sight.down(w, x, from, z); y > 0; y = Sight.down(w, x, y - 1, z)) {
+                Block b = Sight.block(w, x, y, z);
                 if (b.isAir(w, x, y, z) || b.isLeaves(w, x, y, z) || b.isWood(w, x, y, z)) continue;
                 net.minecraft.block.material.Material m = b.getMaterial();
                 if (m.isLiquid()) {
@@ -236,7 +202,7 @@ final class Scan {
                     break;
                 }
                 if (!m.blocksMovement() || m == net.minecraft.block.material.Material.plants || m == net.minecraft.block.material.Material.vine) continue;
-                if (b.hasTileEntity(w.getBlockMetadata(x, y, z))) mark[dz][dx] = '^';
+                if (b.hasTileEntity(Sight.meta(w, x, y, z))) mark[dz][dx] = '^';
                 else if (Built.kept(w, x, y, z)) mark[dz][dx] = '#';
                 h[dz][dx] = y;
                 break;
@@ -263,7 +229,7 @@ final class Scan {
         m.put("low", low);
         m.put("high", high);
         m.put("rows", rows);
-        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ! lava, ^ a chest or machine, # ground that is part of what somebody built (not to be dug or built on unasked)"
+        m.put("note", "rows run north to south from z " + (cz - r) + ", each west to east from x " + (cx - r) + "; a figure is the ground's top block above y " + low + " (feet stand one higher); ~ water, ! lava, ^ a chest or machine, # ground that is part of what somebody built (not to be dug or built on unasked), ? no ground seen there yet"
             + (roof ? "; under a roof: the floor under the height " + near + " in each column (the rock itself where it stands higher)" : ""));
         return m;
     }

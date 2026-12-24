@@ -104,12 +104,12 @@ final class Tools {
         tool("state", "An agent's place (pos: its feet), dimension, health and food (20 is full), what is in hand, its inventory, the window open before it (a chest, a "
             + "machine: its slots), the time of day, what it has heard in chat, and what last hurt it if anything did in the last minute ('hurt': the cause by "
             + "the game's name for it, as lava, inFire, fall, inWall, starve, or a mod's own).", NAME);
-        tool("block", "The block at a place: its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]",
+        tool("block", "The block at a place, as it was last seen (\"seen\": false where nobody has looked): its id, meta, hardness, whether it is air, and the class of a tile entity there.", NAME, "at:xyz!:[x, y, z]",
             "machine:boolean:also what a machine there shows of itself: the plain numbers it keeps (progress, heat, whether it is at work), the liquids in its "
-                + "tanks, and of a GregTech machine whether it is whole (mMachine) and running");
+                + "tanks, and of a GregTech machine whether it is whole (mMachine) and running (only of one in the agent's sight as it stands)");
         tool("ground", "The lie of the land about a place, as one sees it looking over it: a map of the height of the ground in each column (trees and plants "
             + "looked past), with water (~), lava (!), chests and machines (^) and the ground of what somebody has built (#) marked. For choosing where to build, and "
-            + "where is level and nobody's. Under a roof (the Nether) it is the floor of the cavern at a height: the agent's own, or 'y'.", NAME,
+            + "where is level and nobody's. Only ground that has been seen (? elsewhere). Under a roof (the Nether) it is the floor of the cavern at a height: the agent's own, or 'y'.", NAME,
             "at:array:[x, z] of the middle, if not where the agent stands", "radius:integer:so many blocks each way (16 unless given, 40 at most)",
             "y:integer:under a roof: the height whose floor is meant (where the agent stands unless given)");
         tool("entities", "The entities round an agent (dropped items, animals, monsters, players): each with an id for 'attack' and 'interact', and its place.", NAME,
@@ -143,7 +143,7 @@ final class Tools {
         tool("give", "Hand carried things to a player (or to another agent): the agent goes to them and throws the things at their feet.", NAME,
             "to:string!:the player's name", "what:string:the kind (as for 'find')", "count:integer:so many (all carried unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
-        tool("explore", "Look for blocks of a kind farther off than 'find' sees (which looks only in the chunks loaded about the agent): the agent walks outward "
+        tool("explore", "Look for blocks of a kind farther off than 'find' sees (which knows only what has been seen): the agent walks outward "
             + "from where it stands in a widening square, 128 blocks at a time, looking over the ground at each place, and stops where it first finds some. "
             + "Answers like 'find' (the nearest of them), with where the agent now stands. For a tree, a biome's plant, a lake, a vein near the surface. Long: "
             + "look in on it with 'wait'.", NAME, "what:string!:the kind of block, as for 'find'", "far:integer:how far from the start to go, in blocks (512 unless given)",
@@ -167,8 +167,8 @@ final class Tools {
         tool("dig", "Break a block within reach and sight, at the speed of what is in hand (select the right tool first; some blocks need one to break at all or to "
             + "drop anything). The drop falls where the block was: walk over it to pick it up.", NAME, "at:xyz!:[x, y, z]",
             "ticks:integer:refuse a dig that would take longer than this (1200 unless given)", BUILT, WAIT);
-        tool("find", "Where the blocks of a kind are round an agent, the nearest first, in the chunks loaded about it (to the depth of the world: what is buried is "
-            + "found too). A kind is written \"minecraft:log\" (any sort of it), \"minecraft:log@1\" (one sort), \"ore:logWood\" (the ore dictionary's name; * for any run "
+        tool("find", "Where the blocks of a kind are round an agent, the nearest first, of what the agents have seen (nothing buried, nothing behind a wall "
+            + "nobody has looked behind: to find more, go and look; what one has seen all know). A kind is written \"minecraft:log\" (any sort of it), \"minecraft:log@1\" (one sort), \"ore:logWood\" (the ore dictionary's name; * for any run "
             + "of letters, as ore:ore*), \"~copper ore\" (what is called so, in part), or several with | between. A hit marked \"built\" is part of what "
             + "somebody built: theirs, not there for the taking.", NAME, "what:string!:the kind",
             "radius:integer:blocks, 96 at most (32 unless given)", "limit:integer:how many to list (16 unless given)", "exposed:boolean:only what has a side open to air or water",

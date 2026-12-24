@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -35,6 +37,7 @@ final class Skills {
         @Override
         Map<String, Object> run() {
             World w = w();
+            mustHaveSeen(x, y, z);
             Block b = w.getBlock(x, y, z);
             if (b.isAir(w, x, y, z)) throw new Failed("there is no block at " + x + " " + y + " " + z);
             String id = Agent.blockName(b);
@@ -78,7 +81,8 @@ final class Skills {
         @Override
         Map<String, Object> run() {
             // (Into a portal no way is reckoned, and none is to be broken to it.)
-            if (y != null && w().getBlock(Terrain.floor(x), Terrain.floor(y), Terrain.floor(z)).getMaterial() == net.minecraft.block.material.Material.portal)
+            Block in = y == null ? null : Sight.block(w(), Terrain.floor(x), Terrain.floor(y), Terrain.floor(z));
+            if (in != null && in.getMaterial() == net.minecraft.block.material.Material.portal)
                 throw new Failed(words + " is inside a portal: 'through' walks into one and out on the far side; no other order goes into it");
             say("going to " + words);
             return travel(goal, x, y, z, words, ticks);
@@ -153,7 +157,7 @@ final class Skills {
      */
     static final class Explore extends Skill {
 
-        private static final int STEP = 128, LOOK = 96;
+        private static final int STEP = 128;
         private final Spec what;
         private final int far, y0, y1, ticks;
         private final boolean exposed;
@@ -223,7 +227,9 @@ final class Skills {
         }
 
         private Scan.Found seen() {
-            return Scan.find(p(), what, LOOK, y0, y1, 8, exposed);
+            // (A look all round takes a few seconds.)
+            pause(40);
+            return Scan.find(p(), what, Sight.range, y0, y1, 8, exposed);
         }
 
         private static double far2(double[] a, double[] b) {
@@ -485,6 +491,7 @@ final class Skills {
 
         private Map<String, Object> one(int times) {
             World w = w();
+            mustHaveSeen(x, y, z);
             Block b = w.getBlock(x, y, z);
             if (b.isAir(w, x, y, z)) throw new Failed("there is no block at " + x + " " + y + " " + z);
             String id = Agent.blockName(b);
@@ -605,13 +612,14 @@ final class Skills {
                 }
                 for (Iterator<Scan.Hit> it = hits.iterator(); it.hasNext();) {
                     Scan.Hit h = it.next();
-                    // (What lies in a chunk not loaded is taken on trust till it is come to: no chunk is loaded to look.)
+                    // (What has changed unseen is taken on trust till it is looked at again.)
                     if (skip.contains(Burrow.key(h.x, h.y, h.z))
-                        || w.blockExists(h.x, h.y, h.z) && !block.matches(w, h.x, h.y, h.z, w.getBlock(h.x, h.y, h.z), w.getBlockMetadata(h.x, h.y, h.z))) it.remove();
+                        || !(Sight.fresh(w, h.x, h.y, h.z) ? block.matches(w, h.x, h.y, h.z, w.getBlock(h.x, h.y, h.z), w.getBlockMetadata(h.x, h.y, h.z))
+                            : Sight.known(w, h.x, h.y, h.z) && block.matches(Sight.block(w, h.x, h.y, h.z), Sight.meta(w, h.x, h.y, h.z)))) it.remove();
                 }
                 if (hits.isEmpty()) {
                     if (fresh) {
-                        ended = "no more " + block + " within " + radius + " blocks" + (skip.size() <= left ? "" : " that could be got (" + (skip.size() - left) + " could not: " + lastWhy + ")");
+                        ended = "no more " + block + " has been seen within " + radius + " blocks" + (skip.size() <= left ? "" : " that could be got (" + (skip.size() - left) + " could not: " + lastWhy + ")");
                         break;
                     }
                     say("looking for " + block);
@@ -641,7 +649,7 @@ final class Skills {
                     // dug through, as far as the agent is not already down there with it.)
                     double dx = c.x + 0.5D - p.posX, dy = c.y - p.posY, dz = c.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dy * dy * 2D + dz * dz);
                     // (Under a roof, the Nether, all lies under ground by that count: there what shows a side is in the open.)
-                    double cover = w.provider.hasNoSky ? (Scan.exposed(w, c.x, c.y, c.z) ? 0 : 3) : Math.max(0, w.getHeightValue(c.x, c.z) - 1 - c.y);
+                    double cover = w.provider.hasNoSky ? (Scan.exposed(w, c.x, c.y, c.z) ? 0 : 3) : Math.max(0, Scan.top(w, c.x, c.z) - c.y);
                     d += 3D * Math.min(cover, d);
                     if (d < best) {
                         best = d;

@@ -49,6 +49,7 @@ final class Tend extends Skill {
     @Override
     Map<String, Object> run() {
         Map<String, Integer> before = Inv.totals(p());
+        mustHaveSeen(x, y, z);
         say("going to the " + Agent.blockName(w().getBlock(x, y, z)) + " at " + x + " " + y + " " + z);
         open(x, y, z);
         List<String> notes = new ArrayList<>();
