@@ -83,6 +83,10 @@ class Scheduler:
             if a.get("kind") == "expect":
                 return None
             raise Down("job: %s" % a.get("error"))
+        if q.get("data") and not a["job"].get("data"):
+            # (Or it would not know its own jobs again, and post them anew every round.)
+            self.mod("job", id=a["job"]["id"], status="dropped", note="the mod keeps no data with a job")
+            raise Down("the mod is older than the scripts' interface: its board keeps no data with a job")
         return a["job"]
 
     # ------------------------------------------------------------------------------------------ one round

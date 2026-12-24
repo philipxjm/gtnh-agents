@@ -12,7 +12,7 @@ from scheduler.__main__ import milestones
 from scheduler.book import Book, tidy, whole
 from scheduler.dispatch import Scheduler, data
 from scheduler.plan import Planner, Want
-from scheduler.world import Mod, Runner, World
+from scheduler.world import Down, Mod, Runner, World
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATHER = [{"item": "minecraft:iron_ore@0", "what": "minecraft:iron_ore", "seconds": 10, "batch": 16}]
@@ -287,6 +287,15 @@ class Playing(unittest.TestCase):
         fake.runs.pop("Body01")
         fake.names.remove("Body01")
         self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+
+    def test_a_mod_too_old(self):
+        fake = Fake(2)
+        self.goal(fake, {"minecraft:chest@0": 1})
+        keep = fake.do_job
+        fake.do_job = lambda data=None, **q: keep(**q)
+        with self.assertRaises(Down):
+            self.sched(fake).tick()
+        self.assertEqual(["open", "dropped"], [j["status"] for j in fake.all.values()])
 
     def test_the_board_does_not_fill(self):
         fake, s = Fake(4), None
