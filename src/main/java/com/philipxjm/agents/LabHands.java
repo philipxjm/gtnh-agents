@@ -42,8 +42,9 @@ final class LabHands {
 
     private LabHands() {}
 
-    static final String[] WORDS = { "place", "connect", "face", "output", "use", "put", "fluid", "eu", "take", "rain" };
-    private static final GameProfile WHO = new GameProfile(UUID.nameUUIDFromBytes("gtnhagents:lab".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "[Lab]");
+    static final String[] WORDS = { "place", "connect", "face", "output", "use", "put", "fluid", "eu", "take", "layout", "rain" };
+    // (GregTech lets no hand but a player's at a maintenance hatch, unless it is called a robot's.)
+    private static final GameProfile WHO = new GameProfile(UUID.nameUUIDFromBytes("gtnhagents:lab".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "[Lab].robot");
 
     static String word(JsonObject o) {
         // (A block is placed with its pipes' holds told in the same breath.)
@@ -83,13 +84,21 @@ final class LabHands {
                 }
                 return n;
             }
+            case "layout":
+                return LabLayout.lay(w, p, at, te, o);
             case "face":
             case "output":
                 if (gt(te) == null) throw new IllegalArgumentException("no GregTech machine at " + where(p, at) + " (other blocks are turned by placing them with \"meta\")");
                 turn(te, word.equals("output"), side(o.get(word).getAsString()));
                 return 1;
-            case "put":
-                return put(inventory(te, p, at), LabLinks.let(stack(o.get("put").getAsString(), count(o, 1), o)), o);
+            case "put": {
+                IInventory inv = inventory(te, p, at);
+                int n = put(inv, LabLinks.let(stack(o.get("put").getAsString(), count(o, 1), o)), o);
+                // (Into a Bricked Blast Furnace nothing goes by a side, and a window's slots are not told apart from here.)
+                if (n == 0 && !o.has("slot") && !o.has("side") && inv instanceof ISidedInventory && !full(inv)) throw new IllegalStateException(
+                    "what stands at " + where(p, at) + " takes that in by none of its sides, though it has room: if a player would put it in by hand, name the \"slot\" (0 to " + (inv.getSizeInventory() - 1) + ")");
+                return n;
+            }
             case "take":
                 return take(inventory(te, p, at), new Spec(o.get("take").getAsString()), count(o, Integer.MAX_VALUE), o.has("slot") ? o.get("slot").getAsInt() : -1);
             case "fluid": {
@@ -172,12 +181,16 @@ final class LabHands {
         Object it = Item.itemRegistry.getObject(id);
         if (it == null) throw new IllegalArgumentException("no item is called " + id + " (one exact id, as 'items' and 'recipes' tell them)");
         ItemStack st = new ItemStack((Item) it, count, damage);
-        if (o != null && o.has("nbt")) try {
-            st.setTagCompound((NBTTagCompound) JsonToNBT.func_150315_a(o.get("nbt").getAsString()));
+        if (o != null && o.has("nbt")) st.setTagCompound(nbt(o));
+        return st;
+    }
+
+    static NBTTagCompound nbt(JsonObject o) {
+        try {
+            return (NBTTagCompound) JsonToNBT.func_150315_a(o.get("nbt").getAsString());
         } catch (Exception e) {
             throw new IllegalArgumentException("nbt: " + e.getMessage());
         }
-        return st;
     }
 
     // ---------------------------------------------------------------------------------------------- blocks, tools
@@ -336,6 +349,11 @@ final class LabHands {
         return st.stackSize - left;
     }
 
+    private static boolean full(IInventory inv) {
+        for (int i = 0; i < inv.getSizeInventory(); i++) if (inv.getStackInSlot(i) == null) return false;
+        return true;
+    }
+
     private static boolean anySide(ISidedInventory inv, int slot, ItemStack st) {
         for (int d = 0; d < 6; d++) for (int s : inv.getAccessibleSlotsFromSide(d)) if (s == slot && inv.canInsertItem(slot, st, d)) return true;
         return false;
@@ -423,7 +441,7 @@ final class LabHands {
     }
 
     private static boolean takes(Class<?>[] types, Object[] args) {
-        for (int i = 0; i < types.length; i++) if (!(types[i] == long.class ? args[i] instanceof Long : types[i].isInstance(args[i]))) return false;
+        for (int i = 0; i < types.length; i++) if (!(types[i] == long.class ? args[i] instanceof Long : types[i] == boolean.class ? args[i] instanceof Boolean : types[i].isInstance(args[i]))) return false;
         return true;
     }
 

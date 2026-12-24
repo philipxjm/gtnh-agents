@@ -265,6 +265,14 @@ public final class Lab {
         for (Object o : new ArrayList<Object>(w.getEntitiesWithinAABB(Entity.class, box))) if (!(o instanceof EntityPlayer)) ((Entity) o).setDead();
     }
 
+    /** A plot as it was taken ({@link LabSave#take}) a moment ago. */
+    static void restore(WorldServer w, Plot p, NBTTagCompound was) {
+        clear(w, p);
+        floor(w, p);
+        LabSave.put(w, p, was);
+        INSTANCE.light(p, p.light, p.said);
+    }
+
     private static void floor(WorldServer w, Plot p) {
         for (int x = p.x - MARGIN; x < p.x + SIZE + MARGIN; x++) for (int z = p.z - MARGIN; z < p.z + SIZE + MARGIN; z++) {
             boolean in = p.holds(x, p.y, z);

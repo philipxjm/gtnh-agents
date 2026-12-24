@@ -284,7 +284,7 @@ plots. What leaves the lab is a blueprint and its list of materials, never items
 |---|---|
 | `/lab` | the plots with their lights, the builds saved |
 | `/lab_reset {plot, to?}` | an empty plot, made if there is none; with `to`, a saved build on it |
-| `/lab_do {plot, do}` | a list of actions: `place`, `connect`, `face`, `output`, `use`, `put`, `fluid`, `eu`, `take` |
+| `/lab_do {plot, do}` | a list of actions: `place`, `connect`, `face`, `output`, `use`, `put`, `fluid`, `eu`, `take`, `layout` |
 | `/lab_see {plot, at?, all?}` | the blueprint and what it takes; with `at`, one block and everything it keeps; with `all`, every machine and chest at once. Nothing on a plot is hidden, and nothing off it is told |
 | `/lab_save {plot, as?}` | the build kept as it stands, what is in it too |
 | `/lab_test {plot, ticks, steps, expect, from?, loss?}` | a test: yellow while it runs, then green or red |
@@ -310,6 +310,13 @@ belong to the lab's own hand, so the net they use is one that no player has.
 
 An operator in the game goes to see with `/lab go <plot or agent>` and returns with `/lab back`. The client needs no mod: it is
 told the lab is a surface world.
+
+A multiblock is built block by block and forms by itself a moment after its last one: `{"field": "mMachine", "at":
+[..]}` tells whether it has. `{"layout": 1, "at": [..]}` on a controller sets all its blocks by the mod's own plan,
+and `/lab_see` then tells them one by one; it is refused if any would fall outside the plot. Hatches and buses are not
+part of it: put them in place of casings after. The larger ones look at themselves only some 100 ticks after they are
+loaded, so give a test from a saved build that long. What a maintenance hatch wants done is done with duct tape: `use`
+it on the hatch's front.
 
 Not written in a blueprint: covers, and what is set inside other mods' blocks (`notes` says where that is so). A saved
 build has all of it.
