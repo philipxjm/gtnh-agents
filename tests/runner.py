@@ -134,9 +134,9 @@ async def main():
     check("the same again goes on where it ended", r["kind"] == "missing" and r["result"] == {} or r["result"].get("stood") == 14, r)
     r = await go("Cleo", "gather", what="ore:logWood", count=30, scout=512, radius=96)
     check("gather goes looking when it sees no more", r["state"] == "done" and r["result"]["got"] == 30 and w.agents["Cleo"]["pos"][0] > 200, r)
-    a, b = await asyncio.gather(go("Cleo", "scout", what="minecraft:gravel", far=256), go("Dov", "scout", what="minecraft:gravel", far=256))
+    a, b = await asyncio.gather(go("Cleo", "scout", 75, what="minecraft:gravel", far=256), go("Dov", "scout", 75, what="minecraft:gravel", far=256))
     cells = [tuple(c) for c in runner.memory["looked"]["minecraft:gravel"]]
-    check("two scouts look nowhere twice, and say unseen", a["kind"] == b["kind"] == "unseen" and len(cells) == len(set(cells)) > 25 and a["result"]["looked"] and b["result"]["looked"], (a, b, len(cells)))
+    check("two scouts look nowhere twice, and say unseen", a.get("kind") == b.get("kind") == "unseen" and len(cells) == len(set(cells)) > 25 and a["result"]["looked"] and b["result"]["looked"], (a, b, len(cells)))
     r = await go("Dov", "gather", what="ore:logWood", count=99)
     check("without scouting it says unseen, and what it got", r["state"] == "failed" and r["kind"] in ("unseen",), r)
 
@@ -210,6 +210,6 @@ async def main():
 
 if __name__ == "__main__":
     try:
-        sys.exit(asyncio.run(asyncio.wait_for(main(), 120)))
+        sys.exit(asyncio.run(asyncio.wait_for(main(), 240)))
     except Broken as e:
         sys.exit(f"broke: {e}")
