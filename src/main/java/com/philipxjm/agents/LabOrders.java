@@ -65,7 +65,8 @@ final class LabOrders {
             Lab.INSTANCE.wake(p);
             if (q.has("by")) LabFigure.at(p, LabFigure.by(q));
             WorldServer w = LabWorld.get();
-            return q.has("at") ? LabHands.look(w, p, p.cell(q, "at")) : LabSave.blueprint(w, p);
+            if (q.has("at")) return LabHands.look(w, p, p.cell(q, "at"), true);
+            return q.has("all") && q.get("all").getAsBoolean() ? LabHands.all(w, p) : LabSave.blueprint(w, p);
         }));
         ALL.put("lab_save", q -> now(() -> {
             Lab.Plot p = Lab.INSTANCE.free(str(q, "plot"));
@@ -226,8 +227,9 @@ final class LabOrders {
             + "{\"put\": \"id@damage\", \"count\", \"at\"}: items into a machine or chest, to where it takes them, or by \"side\", or into \"slot\" whatever it is. "
             + "{\"fluid\": name, \"count\": mB, \"at\"}. {\"eu\": volts, \"amps\", \"at\", \"side\"}: power for one tick, as from a cable (too high a voltage blows a machine up). "
             + "{\"take\": kind as for 'find', \"count\", \"slot\", \"at\"}: items out, and gone. Sides are up, down, north, south, east, west.", plot, "do:array!:the actions", by);
-        Tools.tool("lab_see", "What is on a plot: with 'at', one block, what it holds and a GregTech machine's own numbers; without, the blueprint of the whole (its blocks in the "
-            + "words 'lab_do' places them by) and what materials it takes." + cells, plot, "at:xyz:one cell", by);
+        Tools.tool("lab_see", "What is on a plot: nothing on a plot is hidden. With 'at', one block, what it holds, a GregTech machine's own numbers, and all else it keeps ('keeps', as the game saves it); with 'all', "
+            + "every block on the plot that holds or does something, and what lies loose; with neither, the blueprint of the whole (its blocks in the "
+            + "words 'lab_do' places them by) and what materials it takes." + cells, plot, "at:xyz:one cell", "all:boolean:every machine, chest and pipe at once, with what is in it", by);
         Tools.tool("lab_save", "Keep a plot's build as it stands, under a name, for 'lab_reset' and 'lab_test'.", plot, "as:string:the name (the plot's unless given); one kept so before is replaced");
         Tools.tool("lab_test", "Run a test on a plot: its lamp goes yellow, then green or red. In 'ticks' ticks (20 a second) the 'steps' are done, each an action as in 'lab_do' (or "
             + "{\"rain\": true}, which rains on every plot) with \"tick\" (when, 0 unless given), \"every\" (again each so many ticks) and \"until\" (the last tick): so steam is fed by "

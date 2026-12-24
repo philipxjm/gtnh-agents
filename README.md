@@ -272,7 +272,7 @@ plots. What leaves the lab is a blueprint and its list of materials, never items
 | `/lab` | the plots with their lights, the builds saved |
 | `/lab_reset {plot, to?}` | an empty plot, made if there is none; with `to`, a saved build on it |
 | `/lab_do {plot, do}` | a list of actions: `place`, `connect`, `face`, `output`, `use`, `put`, `fluid`, `eu`, `take` |
-| `/lab_see {plot, at?}` | the blueprint and what it takes; with `at`, one block and what a machine there keeps |
+| `/lab_see {plot, at?, all?}` | the blueprint and what it takes; with `at`, one block and everything it keeps; with `all`, every machine and chest at once. Nothing on a plot is hidden, and nothing off it is told |
 | `/lab_save {plot, as?}` | the build kept as it stands, what is in it too |
 | `/lab_test {plot, ticks, steps, expect, from?, loss?}` | a test: yellow while it runs, then green or red |
 | `/lab_stop {plot}`, `/lab_remove {plot}` | the test ended; the plot given up |

@@ -171,7 +171,6 @@ final class LabTest {
         if (blasts.size() < 5) blasts.add(at);
     }
 
-    @SuppressWarnings("unchecked")
     private void read() {
         WorldServer w = LabWorld.get();
         List<TileEntity> all = null;
@@ -193,10 +192,7 @@ final class LabTest {
                     if (te != null) in.add(te);
                     e.gone = te == null;
                 } else {
-                    if (all == null) {
-                        all = new ArrayList<>();
-                        for (int cx = plot.x >> 4; cx < plot.x + Lab.SIZE >> 4; cx++) for (int cz = plot.z >> 4; cz < plot.z + Lab.SIZE >> 4; cz++) for (Object te : w.getChunkFromChunkCoords(cx, cz).chunkTileEntityMap.values()) if (plot.holds(((TileEntity) te).xCoord, ((TileEntity) te).yCoord, ((TileEntity) te).zCoord)) all.add((TileEntity) te);
-                    }
+                    if (all == null) all = LabHands.tiles(w, plot);
                     in = all;
                 }
                 double n = 0;

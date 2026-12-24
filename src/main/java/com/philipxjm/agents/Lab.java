@@ -270,10 +270,10 @@ public final class Lab {
         p.light = light;
         p.said = said;
         WorldServer w = LabWorld.get();
-        int x = p.x - 2, z = p.z - 2;
+        int x = p.x - 2, z = p.z + 3;
         for (int y = p.y; y < p.y + 4; y++) w.setBlock(x, y, z, y == p.y + 3 ? Blocks.glowstone : Blocks.wool, y == p.y + 3 ? 0 : light.wool, 2);
-        w.setBlock(x + 1, p.y, z, Blocks.standing_sign, 0, 2);
-        TileEntity te = w.getTileEntity(x + 1, p.y, z);
+        w.setBlock(x, p.y, z - 1, Blocks.standing_sign, 8, 2);
+        TileEntity te = w.getTileEntity(x, p.y, z - 1);
         if (te instanceof TileEntitySign) {
             String[] text = ((TileEntitySign) te).signText;
             text[0] = cut(p.name);
@@ -281,7 +281,7 @@ public final class Lab {
             text[2] = cut(said);
             text[3] = said.length() > 15 ? cut(said.substring(15).trim()) : "";
             te.markDirty();
-            w.markBlockForUpdate(x + 1, p.y, z);
+            w.markBlockForUpdate(x, p.y, z - 1);
         }
         save();
         if (light == Light.PASSED || light == Light.FAILED) for (Object o : w.playerEntities) {
@@ -400,7 +400,7 @@ public final class Lab {
 
     // ---------------------------------------------------------------------------------------------- a visit
 
-    /** Where a visitor stands: on the walk, by the plot's sign, looking in. */
+    /** Where a visitor stands: at the corner of the walk, the lamp and its sign to the right and the plot ahead. */
     void visit(EntityPlayerMP who, Plot p) {
         if (Agents.INSTANCE.is(who)) throw new IllegalStateException("agents do not go into the lab: they work on it by orders");
         wake(p);
@@ -414,7 +414,7 @@ public final class Lab {
             kept.setTag("gtnhagentsLabBack", b);
         }
         who.rotationYaw = -45F;
-        LabWorld.send(who, LabWorld.get(), p.x - 0.5D, p.y, p.z - 0.5D);
+        LabWorld.send(who, LabWorld.get(), p.x - 1.5D, p.y, p.z - 1.5D);
     }
 
     static void back(EntityPlayerMP who) {

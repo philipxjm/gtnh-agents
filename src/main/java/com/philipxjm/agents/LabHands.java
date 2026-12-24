@@ -464,7 +464,39 @@ final class LabHands {
         return out.toArray(new FluidStack[0]);
     }
 
-    static Map<String, Object> look(World w, Lab.Plot p, int[] at) {
+    /** Everything on a plot that holds or does something, and what lies or lives there. */
+    static Map<String, Object> all(WorldServer w, Lab.Plot p) {
+        Map<String, Object> m = Agent.yes();
+        List<Object> out = new ArrayList<>(), loose = new ArrayList<>();
+        for (TileEntity te : tiles(w, p)) {
+            Map<String, Object> one = look(w, p, new int[] { te.xCoord, te.yCoord, te.zCoord }, false);
+            one.remove("ok");
+            out.add(one);
+        }
+        for (Object o : w.getEntitiesWithinAABB(net.minecraft.entity.Entity.class, net.minecraft.util.AxisAlignedBB.getBoundingBox(p.x, p.y, p.z, p.x + Lab.SIZE, p.y + Lab.HIGH, p.z + Lab.SIZE))) {
+            if (o instanceof net.minecraft.entity.player.EntityPlayer) continue;
+            net.minecraft.entity.Entity e = (net.minecraft.entity.Entity) o;
+            Map<String, Object> one = new LinkedHashMap<>();
+            one.put("at", new double[] { Agent.r(e.posX - p.x), Agent.r(e.posY - p.y), Agent.r(e.posZ - p.z) });
+            ItemStack st = e instanceof net.minecraft.entity.item.EntityItem ? ((net.minecraft.entity.item.EntityItem) e).getEntityItem() : null;
+            one.put("what", st == null ? String.valueOf(net.minecraft.entity.EntityList.getEntityString(e)) : st.stackSize + " " + Spec.key(st) + " " + Spec.label(st));
+            loose.add(one);
+        }
+        m.put("holds", out);
+        m.put("loose", loose);
+        return m;
+    }
+
+    static List<TileEntity> tiles(WorldServer w, Lab.Plot p) {
+        List<TileEntity> out = new ArrayList<>();
+        for (int cx = p.x >> 4; cx < p.x + Lab.SIZE >> 4; cx++) for (int cz = p.z >> 4; cz < p.z + Lab.SIZE >> 4; cz++) for (Object o : w.getChunkFromChunkCoords(cx, cz).chunkTileEntityMap.values()) {
+            TileEntity te = (TileEntity) o;
+            if (p.holds(te.xCoord, te.yCoord, te.zCoord)) out.add(te);
+        }
+        return out;
+    }
+
+    static Map<String, Object> look(World w, Lab.Plot p, int[] at, boolean whole) {
         Map<String, Object> m = Agent.yes();
         Block b = w.getBlock(at[0], at[1], at[2]);
         m.put("at", p.told(at[0], at[1], at[2]));
@@ -497,6 +529,14 @@ final class LabHands {
                 if (facing(te, true) != null) g.put("output", String.valueOf(facing(te, true)).toLowerCase(Locale.ROOT));
             }
             m.put("gregtech", g);
+        }
+        if (whole) try {
+            NBTTagCompound tag = new NBTTagCompound();
+            te.writeToNBT(tag);
+            String s = tag.toString();
+            m.put("keeps", s.length() > 20000 ? s.substring(0, 20000) + " (and more)" : s);
+        } catch (RuntimeException e) {
+            // Not every tile entity can be written at any moment.
         }
         return m;
     }

@@ -86,12 +86,16 @@ final class LabFigure {
     private long until;
     private double x, y, z;
 
-    /** Boots, leggings and a coat of a colour the name decides, to tell one from another from afar. */
+    private static final int[] COLOURS = { 0xE53935, 0x1E88E5, 0xFDD835, 0x43A047, 0x8E24AA, 0xFB8C00, 0x00ACC1, 0xF48FB1, 0xF5F5F5, 0x303030 };
+    /** The colour of its clothes: by its name, or the next one nobody here wears. */
+    private int colour;
     private final ItemStack[] clothes = { new ItemStack(Items.leather_boots), new ItemStack(Items.leather_leggings), new ItemStack(Items.leather_chestplate) };
 
     private LabFigure(WorldServer w, String name) {
-        int colour = java.awt.Color.HSBtoRGB((name.toLowerCase(Locale.ROOT).hashCode() * 0x9E3779B9 >>> 8) / (float) (1 << 24), 0.75F, 0.95F) & 0xFFFFFF;
-        for (ItemStack st : clothes) ((ItemArmor) st.getItem()).func_82813_b(st, colour);
+        int n = COLOURS.length;
+        colour = Math.floorMod(name.toLowerCase(Locale.ROOT).hashCode(), n);
+        for (int tries = 0; tries < n && ALL.values().stream().anyMatch(f -> f.colour == colour); tries++) colour = (colour + 1) % n;
+        for (ItemStack st : clothes) ((ItemArmor) st.getItem()).func_82813_b(st, COLOURS[colour]);
         body = new Body(w, new GameProfile(UUID.nameUUIDFromBytes(("LabFigure:" + name).getBytes(StandardCharsets.UTF_8)), name));
     }
 
