@@ -1,11 +1,28 @@
-"""Get a number of something out of the world, going to look for it if need be, and put it in the store."""
+"""Get a number of something out of the world, going to look for it if need be, and put it in the store.
+'tools': kinds it takes; what is not carried of them is fetched from the store, and brought back after."""
 from gtnh import Failed
 
 
-async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None):
-    got, gained, looked = 0, {}, 0
+async def run(body, what, count, want=None, near=None, radius=64, scout=0, store=None, y=None, tools=None):
+    got, gained, looked, lent = 0, {}, 0, {}
+
+    async def give_back():
+        # (Worn, it has another number than it came with; worn out, there is none to bring.)
+        kinds = {k.rsplit("@", 1)[0] for k in lent}
+        if left := [k for k in (await body.pulse())["carries"] if k.rsplit("@", 1)[0] in kinds]:
+            await body.stow(store, left)
+
     if store and not near:
         near = (await body.state())["pos"]
+    if tools and (lack := {k: 1 for k, n in (await body.counts(tools)).items() if n < 1}):
+        if store:
+            body.say("fetching " + ", ".join(lack))
+            await body.come_to(store)
+            lent = await body.fetch(store, lack)
+        if lack := {k: 1 for k, n in (await body.counts(lack)).items() if n < 1}:
+            if lent:
+                await body.stow(store, lent)
+            raise Failed("no tool for it: " + ", ".join(lack), "missing", lack)
     try:
         while got < count:
             body.say(f"gathering {want or what}: {got} of {count}")
@@ -27,9 +44,15 @@ async def run(body, what, count, want=None, near=None, radius=64, scout=0, store
             if a["kind"] == "time" and a.get("got"):
                 continue
             raise Failed(a["error"], a["kind"], answer=a)
+    except Failed as f:
+        if lent and f.kind not in ("died", "busy"):
+            await give_back()
+        raise
     finally:
         body.say("done gathering")
     if store:
         body.say("putting it in the store")
         await body.stow(store, gained)
+        if lent:
+            await give_back()
     return {"got": got}
