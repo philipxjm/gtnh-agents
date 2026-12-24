@@ -160,6 +160,8 @@ By source a Tinkers shovel of any level gets zinc gravel too.
     ./route.py --route mv            # this route and the one to MV
     ./route.py --agents 8 16 32      # how long it takes so many agents, who share the machines
 
-`mv.json` has the same form. `follows` names the route before it, whose milestones its own may come `after`. It holds
+`mv.json` has the same form, and says for the scheduler which machine each milestone brings: `machines` names the item
+placed for each `at`, with `kit` where one more is worth building, `gives` what a milestone opens up besides, `first`
+what must be built before it, and `in` the dimension a thing is gathered in. `follows` names the route before it, whose milestones its own may come `after`. It holds
 every item it uses, so that it can be read alone. Where both have a recipe for an item, the count takes its own as soon
 as the machines for it stand.

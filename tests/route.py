@@ -55,6 +55,18 @@ def check_route(file, page, until=None):
         check(x['at'] in route.STATIONS or x['at'] == 'hand', f'{x["id"]}: at {x["at"]}')
     for g in data['gather']:
         check(known(g['item']) and not re.search(r'-?\d+, *-?\d+', g['hint']), f'gather {g["item"]}')
+    # What a milestone leaves standing has to be known to the scheduler as the machine that recipes ask for.
+    if 'machines' in own:
+        stand = {k for m in data['milestones'] for k in m['keep']}
+        for at, x in own['machines'].items():
+            check(at in route.STATIONS and route.STATIONS[at] == x['item'], f'{file}: machine {at} is no {x["item"]}')
+            check(all(k in own['items'] for k in [x['item'], *x.get('kit', {})]), f'{file}: machine {at}: items missing')
+            check(x['item'] in stand, f'{file}: no milestone brings {at}')
+        for x in own['recipes']:
+            check(x['at'] in own['machines'] or x['at'] == 'hand', f'{file}: {x["id"]}: no machine {x["at"]}')
+        opened = {k for m in data['milestones'] for k in [*m.get('gives', {}), *m.get('first', {}).get('gives', {})]}
+        for g in own['gather']:
+            check(g.get('in') in (None, 'nether') or g['in'] in opened, f'gather {g["item"]}: nothing opens {g.get("in")}')
     kept = collections.Counter()
     for m in data['milestones']:
         for k in list(m['needs']) + list(m['keep']):
