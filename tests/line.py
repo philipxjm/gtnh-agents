@@ -251,7 +251,7 @@ async def part_scout(line, x, z, runner, memory):
     px, py, pz = (await line.order("state", name="Skye"))["pos"]
     console(*[f"setblock {int(px) + 112} {k} {int(pz)} minecraft:diamond_block" for k in range(60, 110)])
     go = routine(line, runner, "Skye")
-    r = await go("scout", seconds=150, what="minecraft:diamond_block", far=256)
+    r = await go("scout", seconds=150, what="minecraft:diamond_block", far=256, heading="east")
     check(f"scout: found what was out of sight ({r.get('seconds')} s)", r["state"] == "done" and abs(r["result"]["found"]["minecraft:diamond_block"][0] - int(px) - 112) < 2, r)
 
 

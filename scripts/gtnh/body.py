@@ -129,6 +129,10 @@ class Body:
         """Its place, health, food, what it carries ({id@meta: n}) and how many slots are free."""
         return (await self.line.order("pulse"))["agents"][self.name]
 
+    async def view(self):
+        """How many blocks round a body the server keeps the world (its view-distance); None from a mod that does not say."""
+        return (await self.line.order("pulse")).get("view")
+
     async def free_slots(self):
         return (await self.pulse())["free"]
 

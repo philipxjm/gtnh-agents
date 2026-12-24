@@ -4,7 +4,7 @@ import math
 from gtnh import Failed
 
 LOOK = 2  # (Seconds the eyes take to go round.)
-STEP = 128  # (A look reaches 96 blocks each way.)
+STEP = 128  # (A look reaches 96 blocks each way, or as far as the server has the world about a body: then less.)
 WAYS = {"north": (0, -1), "south": (0, 1), "east": (1, 0), "west": (-1, 0)}
 
 
@@ -17,7 +17,9 @@ async def run(body, what, far=512, heading=None, pin=False, y=None):
             raise Failed("heading: north, south, east, west, or two of them", "args")
     found, looked, missed = {}, 0, 0
     start = (await body.state())["pos"]
-    seen_from = body.memory("looked")  # {kind: [[cell x, cell z], ...]}, shared by all bodies and kept
+    view = await body.view()
+    step = STEP if view is None else max(32, min(STEP, 2 * view))
+    seen_from = body.memory("looked" if step == STEP else f"looked {step}")  # {kind: [[cell x, cell z], ...]}, shared by all bodies and kept
 
     async def look():
         for kind in list(left):
@@ -30,8 +32,8 @@ async def run(body, what, far=512, heading=None, pin=False, y=None):
         body.got(found=found, looked=looked)
 
     await look()
-    r = far // STEP
-    cx, cz = (math.floor(start[i] / STEP) for i in (0, 2))
+    r = far // step
+    cx, cz = (math.floor(start[i] / step) for i in (0, 2))
     cells = [(x, z) for x in range(cx - r, cx + r + 1) for z in range(cz - r, cz + r + 1)]
     if way:
         cells = [c for c in cells if (d := math.hypot(c[0] - cx, c[1] - cz)) and ((c[0] - cx) * way[0] + (c[1] - cz) * way[1]) / d / math.hypot(*way) > 0.9]
@@ -42,13 +44,13 @@ async def run(body, what, far=512, heading=None, pin=False, y=None):
             raise Failed(f"no {', '.join(left)} found within {far} blocks" + (f"; {missed} places could not be come to" if missed else ""), "unseen")
         pos = (await body.pulse())["pos"]
         # The nearest, and of those as near the ones by the start: a widening round, not a long line.
-        c = min(todo, key=lambda c: math.hypot((c[0] + .5) * STEP - pos[0], (c[1] + .5) * STEP - pos[2]) + 0.5 * math.hypot((c[0] + .5) * STEP - start[0], (c[1] + .5) * STEP - start[2]))
+        c = min(todo, key=lambda c: math.hypot((c[0] + .5) * step - pos[0], (c[1] + .5) * step - pos[2]) + 0.5 * math.hypot((c[0] + .5) * step - start[0], (c[1] + .5) * step - start[2]))
         # Told of on setting out, so that no other goes there meanwhile.
         for k in left:
             seen_from.setdefault(k, []).append(list(c))
-        body.say(f"looking for {', '.join(left)}: going to {(c[0] + .5) * STEP:.0f} {(c[1] + .5) * STEP:.0f} ({looked} places looked at)")
+        body.say(f"looking for {', '.join(left)}: going to {(c[0] + .5) * step:.0f} {(c[1] + .5) * step:.0f} ({looked} places looked at)")
         try:
-            a = await body.attempt("goto", to=[(c[0] + .5) * STEP, (c[1] + .5) * STEP], range=12)
+            a = await body.attempt("goto", to=[(c[0] + .5) * step, (c[1] + .5) * step], range=12)
             if a.get("ok") is False:
                 if a["kind"] == "busy":
                     raise Failed(a["error"], "busy")

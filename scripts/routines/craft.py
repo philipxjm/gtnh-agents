@@ -1,5 +1,9 @@
 """Make a thing by hand, with what the store holds for it; the thing made, what is left over and borrowed tools go back."""
+import time
+
 from gtnh import Failed
+
+TABLE = "minecraft:crafting_table"
 
 
 async def run(body, what, count=1, store=None, table=None, using=None, keep=False):
@@ -22,7 +26,7 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
             if put := [*dict.fromkeys([*(k for k in fetched if k in now), *more, *tools])]:
                 await body.stow(store, put)
 
-    made, e = {}, None
+    made, e, benched, lent = {}, None, {}, body.memory("tables")
     try:
         if store:
             await body.come_to(store)
@@ -46,6 +50,17 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
             e = Failed(a["error"], a["kind"], a["lacks"], a)
             if e.kind != "missing" or not e.lacks or not store:
                 raise e
+            if "takes a crafting table" in e.why and not benched:
+                # One out of the store, carried and brought back; those who craft beside us may have it for the moment.
+                for _ in range(10):
+                    if benched := await fetch({TABLE: 1}):
+                        lent[body.name] = time.time()
+                        break
+                    if not any(time.time() - t < 60 for who, t in lent.items() if who != body.name):
+                        break
+                    await body.sleep(2, "a crafting table")
+                if benched:
+                    continue
             body.say("fetching " + ", ".join(f"{n} {k}" for k, n in e.lacks.items()))
             got = await fetch(e.lacks)
             if table and got:
@@ -66,3 +81,4 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
         body.say("putting back what is left")
         if not (body.run and body.run.ending):
             await back([] if keep else made)
+        lent.pop(body.name, None)
