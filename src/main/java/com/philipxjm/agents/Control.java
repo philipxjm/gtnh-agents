@@ -474,7 +474,9 @@ final class Control {
         route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
         route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
-            m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
+            // 'what': every kind the words stand for (all that goes by an ore name), for a planner that counts stock.
+            if (q.has("what")) m.put("items", Machines.matching(new Spec(str(q, "what")), Math.max(1, Math.min(2000, num(q, "limit", 200).intValue()))));
+            else m.put("items", Machines.named(str(q, "like"), Math.max(1, Math.min(100, num(q, "limit", 20).intValue()))));
             return m;
         }));
         route("/recipes", q -> now(() -> {
