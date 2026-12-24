@@ -57,6 +57,7 @@ def start(enabled):
         time.sleep(0.5)
         try:
             if ask("agents").get("ok"):
+                time.sleep(5)  # (The game itself makes up for what its first ticks took too long.)
                 return p
         except OSError:
             if p.poll() is not None:
