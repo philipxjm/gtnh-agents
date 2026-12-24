@@ -90,6 +90,7 @@ public final class Agents {
             if (FEED.size() > 200) FEED.remove(0);
             FEED.notifyAll();
         }
+        Line.tell("ended", "name", a.name, "order", t.what, "answer", answer);
     }
 
     /** The tasks that ended after the one numbered so, waited for up to so many seconds. */
@@ -137,6 +138,7 @@ public final class Agents {
         }
         Board.tick();
         Party.tick();
+        Line.tick();
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {
@@ -152,6 +154,7 @@ public final class Agents {
                     // Kicked (by a command, by a mod): gone as a client would be.
                     AgentLog.info(a.name + " kicked: " + a.conn.closedBecause().getUnformattedText());
                     agents.remove(key(a.name));
+                    Line.tell("left", "name", a.name, "why", "kicked");
                     a.fail("kicked: " + a.conn.closedBecause().getUnformattedText());
                     a.handler.onDisconnect(a.conn.closedBecause());
                     continue;
@@ -180,6 +183,7 @@ public final class Agents {
         a.hurtBy = event.source.damageType;
         a.hurtAmount = event.ammount;
         a.hurtAt = event.entityLiving.worldObj.getTotalWorldTime();
+        Line.tell("hurt", "name", a.name, "by", a.hurtBy, "amount", Agent.r(a.hurtAmount), "health", Agent.r(event.entityLiving.getHealth()));
     }
 
     private static String key(String name) {
@@ -307,6 +311,7 @@ public final class Agents {
         }
         if (at != null) handler.setPlayerLocation(at[0], at[1], at[2], player.rotationYaw, player.rotationPitch);
         if (roster.add(name)) writeRoster();
+        Line.tell("joined", "name", name);
         AgentLog.info(name + " joined (" + id + ") in dimension " + player.dimension + " at " + Agent.r(player.posX) + " " + Agent.r(player.posY) + " " + Agent.r(player.posZ));
         return a;
     }
@@ -316,6 +321,7 @@ public final class Agents {
         // (Sent away, it is of the roster no more; the server stopping under it, it comes back with the server.)
         if (!stopping && roster.remove(a.name)) writeRoster();
         a.fail("left: " + why);
+        Line.tell("left", "name", a.name, "why", why);
         AgentLog.info(a.name + " left: " + why);
         try {
             a.handler.onDisconnect(new ChatComponentText(why));
