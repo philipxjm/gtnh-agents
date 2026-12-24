@@ -111,6 +111,8 @@ public final class Lab {
             if (!said.isEmpty()) m.put("last", said);
             m.put("corner", new int[] { x, y, z });
             if (running()) m.put("ticks", test.age);
+            List<String> here = LabFigure.on(this);
+            if (!here.isEmpty()) m.put("by", here);
             return m;
         }
     }
@@ -174,6 +176,7 @@ public final class Lab {
             if (p.running()) p.test.end("the server stopped");
             sleep(p);
         }
+        LabFigure.gone(null);
         plots.clear();
     }
 
@@ -225,6 +228,7 @@ public final class Lab {
     void remove(String name) {
         Plot p = free(name);
         WorldServer w = LabWorld.get();
+        LabFigure.gone(p);
         clear(w, p);
         for (int x = p.x - MARGIN; x < p.x + SIZE + MARGIN; x++) for (int z = p.z - MARGIN; z < p.z + SIZE + MARGIN; z++) for (int y = FLOOR; y < FLOOR + 6; y++) wipe(w, x, y, z);
         sleep(p);
@@ -332,7 +336,9 @@ public final class Lab {
             } else if (p.ticket != null && ticks > p.until) sleep(p);
         }
         WorldServer w = DimensionManager.getWorld(AgentsMod.labDimension);
-        if (w != null && LabWorld.is(w)) ((LabWorld.Provider) w.provider).rain = rain;
+        if (w == null || !LabWorld.is(w)) return;
+        ((LabWorld.Provider) w.provider).rain = rain;
+        LabFigure.tick(w);
     }
 
     boolean raining() {

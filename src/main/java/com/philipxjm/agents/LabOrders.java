@@ -48,8 +48,11 @@ final class LabOrders {
             return m;
         }));
         ALL.put("lab_reset", q -> now(() -> {
+            String by = LabFigure.by(q);
             Map<String, Object> m = Agent.yes();
-            m.putAll(Lab.INSTANCE.reset(str(q, "plot"), str(q, "to")).json());
+            Lab.Plot p = Lab.INSTANCE.reset(str(q, "plot"), str(q, "to"));
+            LabFigure.at(p, by);
+            m.putAll(p.json());
             return m;
         }));
         ALL.put("lab_remove", q -> now(() -> {
@@ -60,6 +63,7 @@ final class LabOrders {
         ALL.put("lab_see", q -> now(() -> {
             Lab.Plot p = Lab.INSTANCE.get(str(q, "plot"));
             Lab.INSTANCE.wake(p);
+            if (q.has("by")) LabFigure.at(p, LabFigure.by(q));
             WorldServer w = LabWorld.get();
             return q.has("at") ? LabHands.look(w, p, p.cell(q, "at")) : LabSave.blueprint(w, p);
         }));
@@ -97,11 +101,13 @@ final class LabOrders {
             if (o.has("rain")) throw new IllegalArgumentException("rain is for a test's steps");
             acts.add(o);
         }
+        String by = LabFigure.by(q);
         if (acts.isEmpty()) throw new IllegalArgumentException("do: nothing in it");
         Lab.Plot plot = now(() -> {
             Lab.Plot p = Lab.INSTANCE.get(str(q, "plot"));
             boolean was = p.awake();
             Lab.INSTANCE.free(p.name);
+            LabFigure.did(p, by, acts);
             return was ? p : null;
         });
         // (A plot just woken, or a machine just placed, takes nothing in for its first ticks.)
@@ -180,6 +186,7 @@ final class LabOrders {
                 if (p.test == null) throw new IllegalArgumentException("no test has been run on " + p.name + " since the server started: give 'expect'");
                 return p.test;
             }
+            String by = LabFigure.by(q);
             Lab.INSTANCE.free(p.name);
             LabTest n = new LabTest(p, q);
             String from = str(q, "from");
@@ -187,6 +194,7 @@ final class LabOrders {
                 Lab.INSTANCE.reset(p.name, from);
             }
             p.test = n;
+            LabFigure.at(p, by);
             Lab.INSTANCE.light(p, Lab.Light.RUNNING, "");
             return n;
         });
@@ -204,11 +212,11 @@ final class LabOrders {
     }
 
     static void tools() {
-        String plot = "plot:string!:the plot's name", cells = " Cells are [x, y, z] from the plot's corner: x east and z south 0 to 31, y 0 (on the floor) to 63.";
+        String plot = "plot:string!:the plot's name", by = "by:string:who does this (your agent's name, 16 letters at most): a figure of that name is seen at the work by players who visit", cells = " Cells are [x, y, z] from the plot's corner: x east and z south 0 to 31, y 0 (on the floor) to 63.";
         Tools.tool("lab", "The lab: a world of its own to try builds in, where everything is free and at once and nothing is anybody's. Lists its plots with their lights (idle, "
             + "running, passed, failed) and the builds saved. No agent is needed or let in; what leaves the lab is a blueprint and its list of materials ('lab_see'), never items.");
         Tools.tool("lab_reset", "An empty plot by this name: made if there is none, cleared if there is. With 'to', a saved build is put on it as it was saved, with what its machines held.",
-            "plot:string!:a name for the plot, 1 to 24 letters, digits, _ or -", "to:string:the saved build to put on it");
+            "plot:string!:a name for the plot, 1 to 24 letters, digits, _ or -", "to:string:the saved build to put on it", by);
         Tools.tool("lab_remove", "Give a plot up: all on it is gone (saved builds are kept).", plot);
         Tools.tool("lab_do", "Do things on a plot, in order, for nothing." + cells + " Each action is an object with one of these words. "
             + "{\"place\": \"id@damage\", \"at\"}: a block by its item (as 'items' tells it; \"air\" takes away), with \"to\" a whole box, \"facing\" for a GregTech machine's front and \"output\" for the side it gives out by, "
@@ -217,9 +225,9 @@ final class LabOrders {
             + "{\"use\": \"id@damage\" or \"hand\", \"at\", \"side\", \"sneak\", \"hit\": [x, y, z]}: a right click (a cover, a wrench, a lever). "
             + "{\"put\": \"id@damage\", \"count\", \"at\"}: items into a machine or chest, to where it takes them, or by \"side\", or into \"slot\" whatever it is. "
             + "{\"fluid\": name, \"count\": mB, \"at\"}. {\"eu\": volts, \"amps\", \"at\", \"side\"}: power for one tick, as from a cable (too high a voltage blows a machine up). "
-            + "{\"take\": kind as for 'find', \"count\", \"slot\", \"at\"}: items out, and gone. Sides are up, down, north, south, east, west.", plot, "do:array!:the actions");
+            + "{\"take\": kind as for 'find', \"count\", \"slot\", \"at\"}: items out, and gone. Sides are up, down, north, south, east, west.", plot, "do:array!:the actions", by);
         Tools.tool("lab_see", "What is on a plot: with 'at', one block, what it holds and a GregTech machine's own numbers; without, the blueprint of the whole (its blocks in the "
-            + "words 'lab_do' places them by) and what materials it takes." + cells, plot, "at:xyz:one cell");
+            + "words 'lab_do' places them by) and what materials it takes." + cells, plot, "at:xyz:one cell", by);
         Tools.tool("lab_save", "Keep a plot's build as it stands, under a name, for 'lab_reset' and 'lab_test'.", plot, "as:string:the name (the plot's unless given); one kept so before is replaced");
         Tools.tool("lab_test", "Run a test on a plot: its lamp goes yellow, then green or red. In 'ticks' ticks (20 a second) the 'steps' are done, each an action as in 'lab_do' (or "
             + "{\"rain\": true}, which rains on every plot) with \"tick\" (when, 0 unless given), \"every\" (again each so many ticks) and \"until\" (the last tick): so steam is fed by "
@@ -228,7 +236,7 @@ final class LabOrders {
             + "(mMachine, isActive), \"at\"}, or {\"block\": kind, \"at\"}, with \"min\" and \"max\" (min 1 with neither; true counts as 1). A build that exploded or lost a block fails. "
             + "The answer tells what was found, since which tick, and how much of each feed went in. With only 'plot': wait for the test there, or the last one's answer.", plot,
             "ticks:integer:how long (1200 unless given)", "steps:array:what is done meanwhile", "expect:array:what must be so at the end",
-            "from:string:a saved build to put on the plot first, so that a test run again begins the same", "loss:boolean:blocks may be lost and things blow up",
+            "from:string:a saved build to put on the plot first, so that a test run again begins the same", "loss:boolean:blocks may be lost and things blow up", by,
             "wait:number:seconds to wait for it before answering that it is still running (45 unless given)");
         Tools.tool("lab_stop", "End the test on a plot, not passed.", plot);
     }
@@ -243,7 +251,7 @@ final class LabOrders {
 
         @Override
         public String getCommandUsage(net.minecraft.command.ICommandSender s) {
-            return "/lab [list | go <plot> | back | stop <plot>]";
+            return "/lab [list | go <plot or agent> [player] | back [player] | stop <plot>]";
         }
 
         @Override
@@ -259,13 +267,14 @@ final class LabOrders {
                     case "list":
                         LabWorld.get();
                         if (Lab.INSTANCE.all().isEmpty()) say(s, "no plots yet");
-                        for (Lab.Plot p : Lab.INSTANCE.all()) say(s, p.name + ": " + p.light.name().toLowerCase(java.util.Locale.ROOT) + (p.said.isEmpty() ? "" : " (" + p.said + ")"));
+                        for (Lab.Plot p : Lab.INSTANCE.all()) say(s, p.name + ": " + p.light.name().toLowerCase(java.util.Locale.ROOT) + (p.said.isEmpty() ? "" : " (" + p.said + ")") + (LabFigure.on(p).isEmpty() ? "" : ", " + String.join(", ", LabFigure.on(p)) + " there"));
                         return;
                     case "go":
-                        Lab.INSTANCE.visit(player(s), Lab.INSTANCE.get(a.length > 1 ? a[1] : null));
+                        Lab.Plot to = LabFigure.where(a.length > 1 ? a[1] : null);
+                        Lab.INSTANCE.visit(a.length > 2 ? getPlayer(s, a[2]) : player(s), to != null ? to : Lab.INSTANCE.get(a.length > 1 ? a[1] : null));
                         return;
                     case "back":
-                        Lab.back(player(s));
+                        Lab.back(a.length > 1 ? getPlayer(s, a[1]) : player(s));
                         return;
                     case "stop": {
                         Lab.Plot p = Lab.INSTANCE.get(a.length > 1 ? a[1] : null);

@@ -282,7 +282,11 @@ stops (`until`), a pipe taken away (`{"place": "air"}`), `{"rain": true}` (on ev
 that blows up or loses a block fails whatever it made; a blast does not leave its plot. A plot's chunks are held loaded
 while it is used and for a minute after. The lab ticks as fast as the server does and no faster.
 
-An operator in the game goes to see with `/lab go <plot>` and returns with `/lab back`. The client needs no mod: it is
+Give the orders `"by": "Ada"` and whoever visits sees a figure by that name go from block to block with what it places in
+its hand, and stand by while its test runs (without `by` it is a "Lab hand"). It is a picture the clients are sent, not a
+player: it has no inventory and gets no quests. The work itself is done at once, so the figure goes over it just after.
+
+An operator in the game goes to see with `/lab go <plot or agent>` and returns with `/lab back`. The client needs no mod: it is
 told the lab is a surface world.
 
 Not written in a blueprint: covers, and what is set inside other mods' blocks (`notes` says where that is so). A saved

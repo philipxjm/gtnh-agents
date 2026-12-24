@@ -121,6 +121,19 @@ def power():
     check("the other plot was not touched", len(ask("lab_see", plot="t_a")["blocks"]) == 4, b)
 
 
+def figures():
+    def at():
+        return {p["plot"]: p.get("by", []) for p in ask("lab")["plots"]}
+    ask("lab_reset", plot="t_a", by="Ada")
+    ask("lab_reset", plot="t_b", by="Bob")
+    check("each is seen at their plot", at()["t_a"][-1:] == ["Ada"] and at()["t_b"][-1:] == ["Bob"], at())
+    ask("lab_do", plot="t_b", by="Ada", do=[{"place": "minecraft:stone", "at": [1, 0, 1]}])
+    check("and goes along to another", "Ada" not in at()["t_a"] and "Ada" in at()["t_b"], at())
+    check("no player and no agent comes of it", ask("players")["players"] == [] and ask("agents")["agents"] == [], ask("players"))
+    r = ask("lab_do", plot="t_b", by="a name much too long to show", do=[{"place": "minecraft:stone", "at": [1, 0, 1]}])
+    check("a name the game cannot show is refused", not r["ok"], r)
+
+
 def rain():
     ask("lab_reset", plot="t_b")
     do("t_b", {"place": "minecraft:stone", "at": [1, 0, 1]})
@@ -133,7 +146,7 @@ def rain():
 t = time.time()
 if not ask("lab").get("ok"):
     sys.exit("no lab on port %d" % PORT)
-for part in (plots, smelting, blueprint, power, rain):
+for part in (plots, smelting, blueprint, power, figures, rain):
     print("-- " + part.__name__)
     part()
 for p in ("t_a", "t_b"):
