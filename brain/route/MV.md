@@ -20,57 +20,81 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
-| 8 | 5 h 30 | 8 h 04 | 8 h 37 |
-| 12 | 4 h 52 | 6 h 52 | 7 h 26 |
-| 16 | 4 h 44 | 6 h 34 | 7 h 18 |
-| 24 or 32 | 4 h 44 | 6 h 32 | 7 h 18 |
+| 8 | 5 h 24 | 8 h 24 | 8 h 56 |
+| 12 | 4 h 36 | 6 h 38 | 7 h 12 |
+| 16 | 4 h 16 | 6 h 02 | 6 h 35 |
+| 24 | 3 h 58 | 5 h 43 | 6 h 16 |
+| 32 or 48 | 3 h 55 | 5 h 40 | 6 h 12 |
 
-steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > aluminium > MV
+steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
-1. **Steel is the wait, not hands.** The whole route takes 842 steel at four minutes each, and 93 of it was made for
-   LV. Past 16 agents the count gains nothing, because the longest chain is steel with the first 100 minutes before it.
-   It counts no carrying between machines and no tending of boilers, so 24 or 32 agents still have work, but it is that
-   work and not a faster route. What would use them is a second goal, such as storage or food.
-2. **Build sixteen blast furnaces.** See the table below. Their clay, gypsum and calcite is digging, which many agents
-   can share, and needs no metal.
+Differences of ten minutes are within the guesses. No carrying between machines and no tending of boilers is counted,
+so 24 to 32 agents have more to do than this shows.
+
+1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 860 steel at
+   four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
+   three or four agents walk. The others dig the clay, sand, gypsum and calcite of eight more pairs meanwhile, which
+   takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
+   costs half an hour with 32 agents.
+2. **Build twenty blast furnaces and no more.** See the table below.
 3. **Add steam machines first.** Three compressors, two extractors and two alloy smelters cost bronze, no steel, and
-   save over an hour. In one extractor the rubber of the first assembler alone takes an hour.
+   save an hour and a half. In one extractor the rubber of the first assembler alone takes an hour.
 4. **Assembler, reactor, centrifuge, in that order.** With molten rubber a cable takes one raw rubber dust, not six.
-5. **Begin early what waits by itself:** coke, lubricant (38 minutes in a distillery), alumina, and the search for
+5. **Begin early what waits by itself:** coke, lubricant (50 minutes in a distillery), alumina, and the search for
    mica, sphalerite, asbestos, gold and lapis, which wants no machine at all.
 6. **No steel for MV before the EBF has its share.** Its last ten boilers and the MV machines come after.
 
+Past 32 agents nothing gets quicker. What is left is the first 100 minutes, the wait for steel while the furnaces go up,
+and one machine after another. More agents want a second goal, such as storage.
+
 ## Where more machines save time
 
-Minutes until all is done, with 16 agents.
+Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging and building are counted.
+
+| Bricked blast furnaces | 16 agents | 24 | 32 |
+|---|---|---|---|
+| 4 | 1016 | 1016 | 1016 |
+| 8 | 600 | 596 | 596 |
+| 12 | 470 | 464 | 462 |
+| 16 | 414 | 400 | 398 |
+| **20** | 395 | 376 | 372 |
+| 24 | 400 | 379 | 372 |
+| 32 | 414 | 387 | 376 |
+| 48 | 532 | 434 | 376 |
+
+**Twenty is where more stop helping**, for any number of agents from 16 to 48. Later ones come too late to pay for
+their 3,400 clay, 240 gypsum and 240 calcite a set of four. Below 20 each set of four is well worth it.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Bricked blast furnaces | 16: 438 | 4: 998; 8: 609; 12: 490 | 20: 418 |
-| Coke ovens | 9: 438 | 3: 1,083; 6: 556 | 12: 439 |
-| Steam compressors, extractors, alloy smelters | 6, 3, 3: 438 | 3, 1, 1: 502 | four more alloy smelters: 438 |
-| LV wiremill and bender | 1 each: 438 | | 2 each: 436 |
-| Assemblers | 2: 438 | | 3: 438 |
-| Electrolyzers | 2: 438 | | 3: 438 |
-| Furnaces | 16: 438 | | 32: 438 |
+| Coke ovens | 9: 372 | 3: 1076; 6: 464 | 12: 372 |
+| Steam compressors, extractors, alloy smelters | 6, 3, 3: 372 | 3, 1, 1: 478 | 9, 4, 5: 360 |
+| Furnaces | 32: 372 | 16: 380 | 48: 369 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 372 | | one more: 406; 406; 404; 380 |
 
-Four more blast furnaces (20) still save 20 minutes for about 3,400 clay, 240 gypsum and 240 calcite.
-Build it if the digging is done early. One EBF is enough: it works 16 minutes on this route.
+This second table is for 32 agents. A second LV machine costs more in steel than it saves before MV. One EBF is
+enough: it works 16 minutes on this route.
+
+**Steel from the EBF does not hasten it.** The EBF stands when four fifths of the steel is made, and by then twenty
+blast furnaces make five a minute. It makes a steel in 5 seconds from cast iron dust, but with a bucket of oxygen, and
+an LV electrolyzer takes 100 seconds for that. Even with all steel for free from the moment the EBF stands, waiting for
+it would take 14 minutes longer than not waiting. After MV it is the way to go on.
 
 ## Order of work
 
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
+| Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to tenth | up to 32 | everything of the LV route |
 | Brick stock in | Six more coke ovens (`coke_ovens`, twice) | 8 | the rest of the LV route |
 | Bronze picks levelled | Mica, asbestos, sphalerite, gold and lapis, each its own search | 8 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
-| `ore_line` stands | Three compressors, two extractors, two alloy smelters, four boilers | 6 | |
-| Then, three times | Stock for two pairs of blast furnaces, then the pairs (`twin_blast_furnace`) | up to 24 | resin; clay for alumina |
+| `ore_line` stands | Three compressors, two extractors, two alloy smelters, four boilers, sixteen furnaces | 6 | |
+| Then, four times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power`) | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
 | 219 steel more | Second assembler, alloy smelter, two electrolyzers, mixer, forming press, distillery | 12 | lubricant, alumina and gallium the moment their machine stands |
-| 183 steel more | Second `lv_power`; coils, casings, hatches; the EBF (`electric_blast_furnace`) | 14 | phenolic boards |
+| 201 steel more | Second `lv_power`; coils, casings, hatches; the EBF (`electric_blast_furnace`) | 14 | phenolic boards |
 | EBF lit | One gallium arsenide, then eleven runs of aluminium | 1 | 182 steel; third `lv_power`, polarizer |
 | Last | MV circuits, turbine, electrolyzer, extruder | 8 | |
 
@@ -82,20 +106,20 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,952 | 16,328 |
-| Raw Brown Limonite Ore | 815 | 2,793 |
-| Raw Chalcopyrite Ore | 819 | 2,387 |
-| Sand | 641 | 1,979 |
-| Raw Coal Ore | 196 | 1,814 |
-| Cobblestone | 502 | 1,464 |
-| Raw Gypsum Ore | 240 | 960 |
-| Raw Calcite Ore | 240 | 960 |
-| Sticky Resin | 130 | 849 |
-| Gravel | 276 | 701 |
-| Raw Cassiterite Sand Ore | 245 | 577 |
+| Clay | 3,952 | 19,688 |
+| Raw Brown Limonite Ore | 815 | 3,034 |
+| Raw Chalcopyrite Ore | 819 | 2,406 |
+| Sand | 641 | 2,101 |
+| Raw Coal Ore | 196 | 1,852 |
+| Cobblestone | 502 | 1,776 |
+| Raw Gypsum Ore | 240 | 1,200 |
+| Raw Calcite Ore | 240 | 1,200 |
+| Sticky Resin | 130 | 860 |
+| Gravel | 276 | 799 |
+| Raw Cassiterite Sand Ore | 245 | 588 |
 | Logs | 173 | 441 |
-| Raw Redstone Ore | 39 | 414 |
-| Raw Sulfur Ore | 98 | 371 |
+| Raw Redstone Ore | 39 | 422 |
+| Raw Sulfur Ore | 98 | 376 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
 | Raw Gold Ore | 0 | 26 |
@@ -108,21 +132,25 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Realgar Ore | 0 | 2 |
 | Raw Silver Ore | 0 | 2 |
 | Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 93 | 842 |
+| Steel Ingot | 93 | 860 |
 
-About four fifths of the added clay is for blast furnaces, with all the added gypsum and calcite. Alumina takes 1,584
+More than four fifths of the added clay is for blast furnaces, with all the added gypsum and calcite. Alumina takes 1,584
 clay.
-The coal is what becomes coke. Boilers burn at least 340 more, by their power alone, and more while they heat or idle.
+The coal is what becomes coke. Boilers burn at least 370 more, by their power alone, and more while they heat or idle.
 
 ## Power
 
-- An EBF recipe here takes 120 EU a tick, and 133 with one maintenance issue open. An LV energy hatch takes 2 amps, 64
-  EU, before the loss in the cable, so it wants **three energy hatches and four turbines**, joined by 4x tin cable.
+- An EBF recipe here takes 120 EU a tick, and 133 with one maintenance issue open. **Four turbines give 128 only if
+  they touch the furnace,** each with its front against an energy hatch of its own. Every block of tin cable takes one
+  volt from each amp, so four amps through more than two blocks fall short. Steam goes to them in pipes, and the boilers
+  stand apart. All six repairs must be done, which one duct tape does.
 - A turbine takes 75 L of steam a tick for 32 EU. A high pressure coal boiler makes 15, so five keep one turbine.
-- `lv_power` is ten boilers and two turbines, 64 EU. Two of them carry the EBF, a third the workshop.
+- `lv_power` is ten boilers and two turbines, 64 EU. Two times that many carry the EBF, a third the workshop.
 - The MV turbine takes about 341 L for 128 EU, so 23 of the thirty boilers keep it.
-- The modules `lv_power` and `electric_blast_furnace` also hold battery buffers with batteries. **The route does not
-  count those.** With four turbines the furnace should run without them. With fewer it works in bursts from them.
+- The module `electric_blast_furnace` is built another way: batteries against three hatches, filled by one `lv_power`.
+  That saves ten boilers and two turbines before the EBF, but wants six batteries, for which this route fetches no
+  lead, antimony or filling, and it works at half the speed. **The route counts the way without batteries,** whose
+  module is still to be written. Three `lv_power` through up to twelve blocks of cable would do too.
 - A Railcraft boiler was left out: a big one takes about 100 minutes and nearly 1,000 coal to heat.
 
 ## Choices
@@ -134,8 +162,8 @@ The coal is what becomes coke. Boilers burn at least 340 more, by their power al
 - **The Twilight portal takes a Twilight Crystal,** a diamond and four LV circuits in the assembler. A bare diamond
   does nothing in this pack. Take a second one for the way home.
 - **Tin and glass are melted in the smeltery** and carried in buckets, so no fluid extractor is counted.
-- The EBF is counted with ten heat proof casings in its shell. The module has nine and an input hatch, which only
-  recipes with a fluid want.
+- **The EBF has four energy hatches,** nine heat proof casings and no input hatch, so it cannot make steel with oxygen
+  until one hatch gives way.
 
 ## Quests that help
 
@@ -152,7 +180,8 @@ An EBF does nothing until its maintenance hatch has been seen to, and duct tape 
 
 The most important first.
 
-1. The EBF runs a 120 EU recipe to the end on three LV energy hatches and four turbines, with no battery.
+1. Four LV turbines with their fronts against four energy hatches of an EBF, with no cable and no battery, carry a 120
+   EU recipe to the end.
 2. Ten alumina and five cryolite dust give four aluminium on cupronickel coils.
 3. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
 4. Pick levels: garnierite, cryolite, sphalerite, gold, mica, asbestos, realgar, silver, lapis.
