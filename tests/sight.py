@@ -55,11 +55,19 @@ me("despawn")
 # Deep in the rock under the world's spawn (those chunks are always loaded), where nobody has seen anything yet: a new
 # place each time, for what an earlier run saw is remembered.
 SX, SZ = (int(v) for v in sys.argv[3:5]) if len(sys.argv) > 4 else (134, -71)
-place = next(((SX + dx, y, SZ + dz) for y in (14, 26, 38) for dx in (0, 20, -20, 40, -40) for dz in (0, 16, -16, 32, -32)
-              if unseen(SX + dx - 6, y - 2, SZ + dz - 6, SX + dx + 16, y + 8, SZ + dz + 6)), None)
-if place is None:
+
+
+def fresh_place():
+    for y in (14, 26, 38):
+        for dx in (0, 20, -20, 40, -40):
+            for dz in (0, 16, -16, 32, -32):
+                x, z = SX + dx, SZ + dz
+                if unseen(x - 6, y - 2, z - 6, x + 16, y + 8, z + 6):
+                    return x, y, z
     sys.exit("no unseen place left under the spawn: use a fresh world")
-X, Y, Z = place
+
+
+X, Y, Z = fresh_place()
 print("the box is at", X, Y, Z)
 
 # The box, x -4..14, y 0..6, z -4..4 about X Y Z. The agent's cell is X, Y+1..Y+2, Z.
@@ -151,7 +159,7 @@ check("gather: digs to the ore it remembers", r["ok"] and r["broken"] == 1, r)
 def bore(x0, x1):
     """A tunnel dug eastward by hand, a body high, and walked into."""
     for x in range(x0, x1 + 1):
-        for y in (Y + 2, Y + 1):
+        for y in (Y + 1, Y + 2):  # (The lower first: what drops onto a ledge is climbed after, on a block put down.)
             if cell(x, y, Z) != "air":
                 r = me("break", at=[x, y, Z], wait=20)
                 if not r["ok"]:
@@ -181,6 +189,31 @@ r = me("break", at=hole, wait=20)
 check("break: left standing now, for the lava", not r["ok"] and "lava" in json.dumps(r), r)
 s = me("state")
 check("the agent lives", s["alive"] and s["deaths"] == deaths, [s["pos"], s.get("hurt")])
+me("despawn")
+
+print("-- a dark hall")
+X, Y, Z = fresh_place()
+END = (X + 13, Y + 1, Z)
+lines = []
+for x in range(-2, 16):
+    for y in range(-1, 5):
+        for z in range(-2, 3):
+            b = "minecraft:air" if 0 <= x <= 13 and y in (1, 2) and z == 0 else "minecraft:stone"
+            at = (X + x, Y + y, Z + z)
+            lines.append("setblock %d %d %d %s" % (*at, TREASURE if at == END else b))
+console(*lines)
+time.sleep(5)
+me("spawn")
+console("tp %s %d %d %d" % (NAME, X, Y + 1, Z))
+time.sleep(5)
+check("the agent stands in the hall", abs(me("state")["pos"][0] - X) < 1.5, me("state")["pos"])
+check("what is before its feet is seen", cell(X + 2, Y + 1, Z) == "air", cell(X + 2, Y + 1, Z))
+check("the middle of the hall is not", cell(X + 7, Y + 1, Z) == "unseen", cell(X + 7, Y + 1, Z))
+check("nor what is at its end", cell(*END) == "unseen", cell(*END))
+console("setblock %d %d %d minecraft:torch 5" % (X + 11, Y + 1, Z))
+time.sleep(4)
+check("by a torch there it is", cell(*END).startswith(TREASURE), cell(*END))
+check("and the hall before it is known to be open", cell(X + 7, Y + 2, Z) == "air", cell(X + 7, Y + 2, Z))
 me("despawn")
 print("%d failed" % len(failed) if failed else "all passed")
 sys.exit(bool(failed))
