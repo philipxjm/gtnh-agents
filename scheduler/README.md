@@ -31,8 +31,8 @@ when something is stuck. Needs only python3. The way it talks to routines is `sc
   and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
 - **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots nothing is dug but what all wait for, and
   a goal for more chests goes to the building team.
-- **Furnaces** within 16 blocks of each other are one bank, lit and emptied as one lot. So build banks of 8 to 16, more than
-  16 blocks apart: each then does a lot of its own.
+- **Furnaces** within 24 blocks of each other are one bank, lit and emptied as one lot. So build banks of 8 to 16, more than
+  24 blocks apart: each then does a lot of its own.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
