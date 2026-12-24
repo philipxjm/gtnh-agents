@@ -21,7 +21,8 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `electric_blast_furnace` | 5 x 5 x 5 | an Electric Blast Furnace with cupronickel coils and a battery buffer on each of its 3 energy hatches |
 | `electric_blast_furnace_steam` | 5 x 5 x 5 | the same furnace without cable or batteries: 4 turbines with their fronts on 4 energy hatches, no input hatch |
 | `steam_boilers` | 6 x 2 x 5 | 10 high pressure coal boilers, 150 L of steam a tick, for turbines that stand elsewhere |
-| `base_furnace` | one chunk | two of those and the furnace on steam, with a lot free |
+| `lv_power_direct` | 6 x 3 x 5 | the same with two turbines on the pipe and no battery: 64 EU a tick, or its steam for others |
+| `base_furnace` | one chunk | the furnace on steam, one of each of those two, and `lv_machines` |
 | `base_lv` | one chunk | the first four of these LV ones, joined by a power line |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)

@@ -61,7 +61,6 @@ kinds:
     flow: 120           # L a tick; holds 20 times that. Gas proof, as every metal pipe is (wooden ones leak)
     source: GT5U LoaderMetaPipeEntities.java (startId 5120, baseCapacity 120)
   large_bronze_pipe: {id: "gregtech:gt.blockmachines@5123", role: pipe, net: steam, flow: 240, source: the same}
-  large_steel_pipe: {id: "gregtech:gt.blockmachines@5133", role: pipe, net: steam, flow: 480, source: "the same (startId 5130, baseCapacity 240)"}
 
   # ---- items
   hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
