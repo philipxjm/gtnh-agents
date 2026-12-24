@@ -303,6 +303,10 @@ belong to the lab's own hand, so the net they use is one that no player has.
 An operator in the game goes to see with `/lab go <plot or agent>` and returns with `/lab back`. The client needs no mod: it is
 told the lab is a surface world.
 
+A multiblock is built block by block and forms by itself a moment after its last one: `{"field": "mMachine", "at": [..]}`
+tells whether it has. The larger ones look at themselves only some 100 ticks after they are loaded, so give a test from a
+saved build that long. What a maintenance hatch wants done is done with duct tape: `use` it on the hatch's front.
+
 Not written in a blueprint: covers, and what is set inside other mods' blocks (`notes` says where that is so). A saved
 build has all of it.
 

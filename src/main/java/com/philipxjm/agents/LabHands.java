@@ -43,7 +43,8 @@ final class LabHands {
     private LabHands() {}
 
     static final String[] WORDS = { "place", "connect", "face", "output", "use", "put", "fluid", "eu", "take", "rain" };
-    private static final GameProfile WHO = new GameProfile(UUID.nameUUIDFromBytes("gtnhagents:lab".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "[Lab]");
+    // (GregTech lets no hand but a player's at a maintenance hatch, unless it is called a robot's.)
+    private static final GameProfile WHO = new GameProfile(UUID.nameUUIDFromBytes("gtnhagents:lab".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "[Lab].robot");
 
     static String word(JsonObject o) {
         // (A block is placed with its pipes' holds told in the same breath.)
@@ -88,8 +89,14 @@ final class LabHands {
                 if (gt(te) == null) throw new IllegalArgumentException("no GregTech machine at " + where(p, at) + " (other blocks are turned by placing them with \"meta\")");
                 turn(te, word.equals("output"), side(o.get(word).getAsString()));
                 return 1;
-            case "put":
-                return put(inventory(te, p, at), LabLinks.let(stack(o.get("put").getAsString(), count(o, 1), o)), o);
+            case "put": {
+                IInventory inv = inventory(te, p, at);
+                int n = put(inv, LabLinks.let(stack(o.get("put").getAsString(), count(o, 1), o)), o);
+                // (Into a Bricked Blast Furnace nothing goes by a side, and a window's slots are not told apart from here.)
+                if (n == 0 && !o.has("slot") && !o.has("side") && inv instanceof ISidedInventory && !full(inv)) throw new IllegalStateException(
+                    "what stands at " + where(p, at) + " takes that in by none of its sides, though it has room: if a player would put it in by hand, name the \"slot\" (0 to " + (inv.getSizeInventory() - 1) + ")");
+                return n;
+            }
             case "take":
                 return take(inventory(te, p, at), new Spec(o.get("take").getAsString()), count(o, Integer.MAX_VALUE), o.has("slot") ? o.get("slot").getAsInt() : -1);
             case "fluid": {
@@ -334,6 +341,11 @@ final class LabHands {
         }
         inv.markDirty();
         return st.stackSize - left;
+    }
+
+    private static boolean full(IInventory inv) {
+        for (int i = 0; i < inv.getSizeInventory(); i++) if (inv.getStackInSlot(i) == null) return false;
+        return true;
     }
 
     private static boolean anySide(ISidedInventory inv, int slot, ItemStack st) {
