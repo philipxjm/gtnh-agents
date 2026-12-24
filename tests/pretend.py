@@ -14,7 +14,7 @@ BASE = [0, 64, 0]
 NAMES = {"minecraft:log@0": "Oak Wood", "minecraft:log@2": "Birch Wood", "minecraft:planks@0": "Oak Planks", "minecraft:planks@2": "Birch Planks", "minecraft:stick@0": "Stick",
          "minecraft:cobblestone@0": "Cobblestone", "minecraft:iron_ore@0": "Iron Ore", "minecraft:iron_ingot@0": "Iron Ingot", "minecraft:coal@0": "Coal", "minecraft:coal@1": "Charcoal",
          "minecraft:iron_block@0": "Iron Block", "gt:steel@0": "Steel Ingot", "gt:hammer@0": "Hammer", "gt:plate@32": "Iron Plate", "gt:plate@305": "Steel Plate", "gt:hull@0": "Hull",
-         "gt:ash@0": "Ash", "minecraft:chest@0": "Chest", "gt:orphan@0": "Orphan"}
+         "gt:ash@0": "Ash", "minecraft:chest@0": "Chest", "gt:orphan@0": "Orphan", "gt:head@0": "Pick Head", "gt:claycast@0": "Clay Cast"}
 ORES = {"ore:logWood": ["minecraft:log@0", "minecraft:log@2"], "ore:plankWood": ["minecraft:planks@0", "minecraft:planks@2"], "ore:craftingToolHardHammer": ["gt:hammer@0"],
         "ore:ingotIron": ["minecraft:iron_ingot@0"], "ore:plateIron": ["gt:plate@32"], "ore:plateSteel": ["gt:plate@305"]}
 # (what is made, how many, what it takes, the hammer?)
@@ -25,6 +25,8 @@ CRAFTS = [("minecraft:planks@0", 2, {"minecraft:log@0": 1}, 0), ("minecraft:plan
 SMELTS = {"minecraft:iron_ore@0": "minecraft:iron_ingot@0", "minecraft:log@0": "minecraft:coal@1", "minecraft:log@2": "minecraft:coal@1"}
 STEEL = {"machine": "primitiveblastfurnace", "makes": ["1 Steel Ingot [gt:steel@0]", "1 Ash [gt:ash@0] (50% of the time)"],
          "takes": ["1 Iron Ingot [minecraft:iron_ingot@0]", "4 Coal [minecraft:coal]"], "ticks": 7200, "eut": 0}
+HEAD = {"machine": "casting table", "makes": ["1 Pick Head [gt:head@0]"], "takes": ["1 Clay Cast [gt:claycast@0]", "288 mB iron.molten"], "ticks": 50, "eut": 0,
+        "note": "the metal is poured from a smeltery's drain by a faucet onto the casting table with the cast lying on it; 1 Iron Ingot [minecraft:iron_ingot@0] melts to 144 mB at 800\u00b0"}
 SPEED = {"ore:logWood": 6, "minecraft:log@0": 6, "minecraft:log@2": 6, "minecraft:iron_ore": 10, "minecraft:coal_ore": 12}
 
 
@@ -90,6 +92,8 @@ class Fake:
             a["furnace"] = burnt
         if fits("gt:steel@0") or fits("gt:ash@0"):
             a["machines"] = [STEEL]
+        if fits("gt:head@0"):
+            a["machines"] = [HEAD]
         return a
 
     def do_jobs(self, status=None):
@@ -238,6 +242,17 @@ class Fake:
     def at_machine(self, body, run, a):
         n = next(p["count"] for p in a["put"] if p["what"] == "minecraft:iron_ingot@0")
         self.load(body, a["machine"], a["at"], [(p["what"], p["count"]) for p in a["put"]], n * 360, {"gt:steel@0": n})
+
+    def at_cast(self, body, run, a):
+        if run["phase"] == 0:
+            assert sum(r["phase"] == 9 for r in self.runs.values()) == 0, "two at one smeltery"
+            if self.fetch(body, a["metal"], a["count"]) or self.fetch(body, a["cast"], 1):
+                return self.end(body, "missing: metal or cast")
+            run.update(phase=9, until=self.clock() + 40)
+            return
+        self.carried[body].clear()
+        self.carried[body][a["what"]] = 1
+        self.end(body)
 
     def at_collect(self, body, run, a):
         for key, (ready, makes) in list(self.loads.items()):

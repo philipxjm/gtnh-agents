@@ -3,12 +3,14 @@
 A *kind* is written as everywhere in the mod: "mod:name@meta" (one item), "mod:name" (any meta), "ore:logWood",
 several with | between, and here also "fluid:water" (in mB).
 """
-import hashlib, json, os, re
+import hashlib, json, math, os, re
 from dataclasses import dataclass, field
 
 from .world import Down
 
 HAND, FURNACE, GATHER, FILL = "hand", "furnace", "gather", "fill"
+# Where a casting is poured. One smeltery feeds them, one item at a time.
+CASTING = ("casting table", "casting basin")
 # What a craft gives back of what it took: the same few buckets go round.
 BACK = {"minecraft:water_bucket@0": "minecraft:bucket@0", "minecraft:lava_bucket@0": "minecraft:bucket@0", "minecraft:milk_bucket@0": "minecraft:bucket@0",
         "gregtech:gt.bucket.concrete@0": "minecraft:bucket@0"}
@@ -142,6 +144,11 @@ class Book:
 
     def load_route(self, d):
         ids = {k: tidy(v["id"]) for k, v in d.get("items", {}).items()}
+        melts = {}
+        for r in d.get("recipes", ()):
+            if r.get("at") == "smeltery" and len(r["in"]) == 1:
+                (item, n), (metal, mb) = *r["in"].items(), *r["out"].items()
+                melts.setdefault(metal, (ids.get(item) or tidy(item), mb / n))
         for k, tool in TOOLS.items():
             if k in ids:
                 self.kinds.learn("ore:craftingTool" + tool, ids[k])
@@ -154,6 +161,9 @@ class Book:
             for ore in v.get("ores", ()):
                 self.kinds.learn(ore if ore.startswith("ore:") else "ore:" + ore, ids[k])
         for r in d.get("recipes", ()):
+            if r.get("at") in CASTING:
+                self.route += self._cast(Recipe(r["at"], {kind(k): n for k, n in r["out"].items()}, {kind(k): n for k, n in r["in"].items()}, ticks=r.get("ticks") or 0, alt=bool(r.get("alt"))), melts)
+                continue
             self.add_recipe(dict(r, out={kind(k): n for k, n in r["out"].items()}, tools=[kind(k) for k in r.get("tools", ())],
                                  **{"in": {kind(k): n for k, n in r.get("in", {}).items()}}))
         for g in d.get("gather", ()):
@@ -168,6 +178,19 @@ class Book:
         if r.at != FURNACE:
             return [r]
         return [Recipe(r.at, r.out, {**r.takes, k: r.takes.get(k, 0) + n}, r.tools, r.ticks or 200, r.alt) for k, n in self.fuels]
+
+    @staticmethod
+    def _cast(r, melts):
+        """A casting, with what is melted for it in the metal's place: {metal: (item, mB one gives)}. None if nothing melts to it."""
+        metal, mb = next(((k, n) for k, n in r.takes.items() if k.startswith("fluid:")), (None, 0))
+        if metal not in melts:
+            return []
+        item, each = melts[metal]
+        cast = next((k for k in r.takes if k != metal), None)
+        count = math.ceil(mb / each - 1e-9)
+        # (How long a thing takes to melt is a guess: 20 s.)
+        return [Recipe(r.at, r.out, {item: count, **({cast: 1} if cast else {})}, r.tools, r.ticks + 400 * count, r.alt,
+                       {"metal": item, "count": count, "mb": mb, "into": r.at, **({"cast": cast or r.tools[0]} if cast or r.tools else {})})]
 
     # ---- what the mod says
 
@@ -337,5 +360,10 @@ class Book:
                     takes[k] = takes.get(k, 0) + n
                 else:
                     tools.append(k)
-            if out:
-                yield Recipe(r["machine"], out, takes, tuple(tools), r.get("ticks", 0))
+            made = Recipe(r["machine"], out, takes, tuple(tools), r.get("ticks", 0))
+            if r["machine"] in CASTING:
+                # (The mod says in words what melts to the metal, if one thing does.)
+                m = re.search(r"; 1 [^;]*\[([^\[\]]+)\] melts to (\d+) mB", r.get("note") or "")
+                yield from self._cast(made, {k: (m.group(1), int(m.group(2))) for k in takes if k.startswith("fluid:")} if m else {})
+            elif out:
+                yield made

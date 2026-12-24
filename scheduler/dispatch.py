@@ -6,7 +6,7 @@ board, so a scheduler may be stopped, started again, or run twice. Each round pl
 import json, math, time
 from collections import Counter
 
-from .book import FILL, FURNACE, GATHER, HAND, Book, narrow_first, tidy, whole
+from .book import CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, tidy, whole
 from .plan import Planner, Want, more_machines
 from .world import Down
 
@@ -413,6 +413,8 @@ class Scheduler:
             # The furnaces are lit and emptied together (the mod shares a lot out among those near). A lot is no more than
             # three minutes' work, or something pressing would wait long for its turn.
             size, most = 16 * s.machines[r.at], 0 if s.using[r.at] else 1
+        elif r.at in CASTING:
+            size, most = 1, 0 if any(s.using[c] for c in CASTING) else 1
         else:
             most = s.machines[r.at] - s.using[r.at]
             # (No more in one than its share of all that is to come: the others will be empty again before it is done.)
@@ -461,7 +463,7 @@ class Scheduler:
         else:
             wait = math.ceil(runs / s.machines[r.at]) * each if r.at == FURNACE else runs * each
             free = [p for p in s.places.get(r.at, ()) if (r.at, p) not in s.used]
-            d["machine"], leave = r.at, wait > 45
+            d["machine"], leave = r.at, wait > 45 and r.at not in CASTING
             d["at"] = place = free[0] if free else base
             if leave:
                 d["phase"], d["wait"] = "load", round(wait)
@@ -471,6 +473,8 @@ class Scheduler:
                 routine, args = "smelt", {"what": what, "count": takes[what], "store": base, "furnaces": place, "leave": leave}
                 if fuel:
                     args["fuel"] = fuel
+            elif r.at in CASTING:
+                routine, args = "cast", {"what": item, **r.args, "at": place, "store": base}
             else:
                 routine, args = "machine", {"machine": r.at, "at": place, "put": [{"what": k, "count": n} for k, n in takes.items()], "store": base, "leave": leave}
         top = max((w for w in s.wishes if w[0]["id"] in step.wants), key=lambda w: w[2], default=({},))[0]
@@ -547,7 +551,7 @@ class Scheduler:
 
     def does(self, r, runs):
         made = self.some({k: n * runs for k, n in r.out.items()})
-        return {GATHER: "Gather ", HAND: "Craft ", FURNACE: "Smelt ", FILL: "Fill "}.get(r.at, "Make in the %s: " % r.at) + made
+        return {GATHER: "Gather ", HAND: "Craft ", FURNACE: "Smelt ", **dict.fromkeys(CASTING, "Cast "), FILL: "Fill "}.get(r.at, "Make in the %s: " % r.at) + made
 
     # ------------------------------------------------------------------------------------------ for good
 

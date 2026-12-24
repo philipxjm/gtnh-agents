@@ -205,6 +205,32 @@ class Playing(unittest.TestCase):
         b = self.goal(fake, {"minecraft:stick@0": 2}, after=[a])
         self.play(fake, self.sched(fake), lambda: fake.all[b]["status"] == "done", each=lambda: self.assertFalse(fake.all[b]["status"] == "done" and fake.all[a]["status"] != "done"))
 
+    def test_casting(self):
+        fake = Fake(5, {"gt:claycast@0": 3})
+        world = self.world(machines={"casting table": {"at": [[3, 64, 3]]}})
+        id = self.goal(fake, {"gt:head@0": 3})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done")
+        self.assertEqual([], self.failures(fake))
+        self.assertEqual((3, 0, 0), (fake.chest["gt:head@0"], fake.chest["gt:claycast@0"], fake.chest["minecraft:iron_ingot@0"]))
+        job = next(j for j in fake.all.values() if j.get("routine") == "cast")
+        self.assertEqual({"what": "gt:head@0", "metal": "minecraft:iron_ingot@0", "count": 2, "mb": 288, "into": "casting table", "cast": "gt:claycast@0", "at": [3, 64, 3], "store": BASE}, job["args"])
+
+    def test_the_lv_route_plans(self):
+        """All but what no recipe of the route tells of; and the bronze heads are cast."""
+        with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:
+            d = json.load(f)
+        b = Book()
+        with open(os.path.join(ROOT, "scheduler", "gather.json"), encoding="utf-8") as f:
+            for g in json.load(f):
+                b.add_source(g)
+        kind = b.load_route(d)
+        machines = {r["at"]: 1 for r in d["recipes"]}
+        for m in d["milestones"]:
+            plan = Planner(b, machines).plan([Want(m["id"], {kind(k): n for k, n in m["needs"].items()})], {})
+            self.assertLessEqual(set(plan.missing.get(m["id"], ())), {"ore:platePaper", "ore:craftingToolShovel"}, m["id"])
+            if m["id"] == "better_pick":
+                self.assertEqual([3], [s.runs for s in plan.steps.values() if kind("bronze_pick_head") in s.recipe.out])
+
     def test_milestones(self):
         fake = Fake(4)
         d = {"milestones": [{"id": "b", "needs": {"minecraft:stick": 2}, "after": ["a"]}, {"id": "a", "needs": {"minecraft:chest@0": 1}, "stock": True, "shortcut": {"needs_person": True}}]}

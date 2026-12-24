@@ -49,8 +49,9 @@ chests. The others are held for whoever builds with them, and what comes after w
 
 ## What it does not know
 
-- Liquids and power: water is taken to be there, a machine to be fed. Molten metal is not planned: a goal that
-  needs a casting says so and waits.
+- Liquids and power: water is taken to be there, a machine to be fed.
+- Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
+  that melt to its metal; it needs `machine "casting table"` (or `basin`) to be told of.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses. It sees no faster way by building one more machine unless the
   goal's note says so ("more of these would save time"); that is for a planner to decide.
