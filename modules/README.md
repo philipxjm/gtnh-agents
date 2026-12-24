@@ -3,8 +3,8 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-The steam age ones, down to `base`, have passed all their tests in the lab on the full pack. The LV ones after them have
-not been built in the game yet, and say `status: untested` until their lamps are green. The figures are read from the source of
+Those that say `status: passed` have passed all their tests in the lab on the full pack. The others say `untested` until
+their lamps are green: `lv_machines`, `base_lv`, and the MV ones, `workshop` and after. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |

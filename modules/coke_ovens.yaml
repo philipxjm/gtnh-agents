@@ -1,6 +1,6 @@
 name: coke_ovens
 about: Three coke ovens in a row that share their walls, so 57 bricks do for 75. Each turns a coal into coal coke and 500 L of creosote in 90 s.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [7, 3, 4]
 
 legend:
