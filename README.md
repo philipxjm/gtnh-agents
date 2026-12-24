@@ -156,6 +156,8 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/quests {player?, like?, id?}` | the pack's quest book: what is open, what each quest wants, a quest's text |
 | `/base {near?, player?, radius?}` | what somebody has built about a place: chests, furnaces, tables, machines, beds, doors, fields; `{claim: [box], as}` keeps a place by word |
 | `/follow {player, range?}` | keep by a player wherever they walk, till stopped |
+| `/pin {label, at?, note?, color?}`, `/unpin {id}`, `/pins` | a place marked on the players' map (JourneyMap) for somebody to come and look at |
+| `/job {goal, done?, items?, area?, at?, who?, status?, note?}` or `{id, …}`, `/jobs {status?}` | the swarm's job board, which players see in the game |
 | `/players`, `/inbox {after, wait}` | who is in the world; what players have asked of the agents in chat |
 | `/give {to, what, count}` | carried things handed to a player: gone to, thrown at their feet |
 | `/ground {at?, radius?}` | the lie of the land: a map of heights, with water and things made marked |

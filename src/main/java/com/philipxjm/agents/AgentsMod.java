@@ -15,8 +15,8 @@ import cpw.mods.fml.common.event.FMLServerStoppingEvent;
 /**
  * GTNH Agents: players without an account or a client. An agent is a plain {@code EntityPlayerMP} whose connection
  * leads nowhere; the mod plays the part of its client, on the server, and holds it to what a client is held to (it
- * walks by the game's own physics, digs for as long as the block takes, reaches as far as a player's arm). Server
- * side only; clients without it can still join.
+ * walks by the game's own physics, digs for as long as the block takes, reaches as far as a player's arm). It runs
+ * on the server; clients without it can still join, and one that has it shows the agents' board ({@link Board}).
  */
 @Mod(modid = AgentsMod.MODID, name = "GTNH Agents", version = Tags.VERSION, acceptableRemoteVersions = "*")
 public class AgentsMod {
@@ -41,6 +41,9 @@ public class AgentsMod {
             .getConfigurationManager()
             .func_152596_g(p.getGameProfile());
     }
+
+    @cpw.mods.fml.common.SidedProxy(clientSide = "com.philipxjm.agents.client.PlayerGame", serverSide = "com.philipxjm.agents.GameSide")
+    public static GameSide side;
 
     private Control http;
 
@@ -68,6 +71,8 @@ public class AgentsMod {
         FMLCommonHandler.instance()
             .bus()
             .register(Agents.INSTANCE);
+        Wire.open();
+        side.init();
     }
 
     @Mod.EventHandler
@@ -75,6 +80,7 @@ public class AgentsMod {
         AgentLog.open();
         Agents.INSTANCE.serverStarted();
         Built.load();
+        Board.load();
         for (net.minecraft.world.WorldServer w : net.minecraft.server.MinecraftServer.getServer().worldServers) Built.watch(w);
         if (!httpEnabled) return;
         try {
