@@ -41,7 +41,7 @@ for x in data['recipes']:
         check(known(k), f'{x["id"]}: no item {k}')
     check(all(n > 0 for n in list(x['in'].values()) + list(x['out'].values())), f'{x["id"]}: amounts')
     check({'at', 'ticks', 'source', 'checked'} <= set(x), f'{x["id"]}: fields missing')
-    check(x['at'] in route.STATIONS or x['at'] in ('hand', 'casting table', 'casting basin'), f'{x["id"]}: at {x["at"]}')
+    check(x['at'] in route.STATIONS or x['at'] == 'hand', f'{x["id"]}: at {x["at"]}')
 for g in data['gather']:
     check(known(g['item']) and not re.search(r'-?\d+, *-?\d+', g['hint']), f'gather {g["item"]}')
 kept = collections.Counter()
@@ -55,12 +55,23 @@ order = r.order()
 raw, runs = r.totals()
 for k in raw:
     check(k in r.gather or k == 'fluid:water', f'nothing says how to get {k}')
-# What a milestone's machines make must be made by machines that stand by then.
+# What is made at a machine, or with a tool of iron, waits for one that stands or is carried by then.
+tools = {'HardHammer': 'hammer', 'File': 'file', 'Saw': 'saw', 'Wrench': 'wrench', 'Screwdriver': 'screwdriver',
+         'WireCutter': 'wire_cutter', 'Knife': 'knife', 'Mortar': 'mortar', 'SoftMallet': 'soft_mallet'}
+made = {x['id']: x for x in data['recipes']}
 for id, p in r.plan().items():
-    stand = {k for b in r.before(id) for k in r.milestones[b]['keep']}
-    for at in p['ticks']:
-        need = route.STATIONS.get(at)
-        check(need is None or need in stand or need == 'furnace', f'{id}: {at} is wanted before one stands')
+    before = r.before(id)
+    stand = {k for b in before for k in r.milestones[b]['keep']}
+    carried = {k for b in before | {id} for k in r.milestones[b]['needs']} | stand
+    for x in (made[i] for i in p['runs']):
+        need = route.STATIONS.get(x['at'])
+        check(need is None or need in stand or need == 'furnace', f'{id}: {x["id"]} wants a {need} before one stands')
+        for t in x.get('tools', []):
+            t = tools.get(t.replace('ore:craftingTool', ''), t)
+            check(t in carried, f'{id}: {x["id"]} wants a {t} before there is one')
+for g in data['gather']:
+    t = g.get('tool')
+    check(not t or t in items or any(v['id'].startswith(t + '@') for v in items.values()), f'gather {g["item"]}: tool {t}')
 # The steel laid by is the steel used: nothing over, nothing short.
 steel = sum(m['needs'].get('steel_ingot', 0) for m in data['milestones'])
 plan = r.plan()

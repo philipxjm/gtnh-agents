@@ -17,8 +17,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STATIONS = {'furnace': 'furnace', 'cauldron': 'cauldron', 'cokeoven': 'coke_oven_controller',
             'compressor': 'steam_compressor', 'macerator': 'steam_macerator', 'extractor': 'steam_extractor',
             'hammer': 'steam_forge_hammer', 'alloysmelter': 'steam_alloy_smelter',
-            'primitiveblastfurnace': 'bbf_controller', 'smeltery': 'smeltery_controller'}
-BUCKET_BACK = {'concrete_bucket', 'brick_block', 'grout', 'firebrick_casing'}   # crafts that give their buckets back
+            'primitiveblastfurnace': 'bbf_controller', 'smeltery': 'smeltery_controller',
+            'casting table': 'casting_table', 'casting basin': 'casting_basin'}
+BUCKET_BACK = {'concrete_bucket', 'brick_block', 'grout', 'firebrick_casing', 'paper'}   # crafts that give their buckets back
 
 
 def load(path=None):
