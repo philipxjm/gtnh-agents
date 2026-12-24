@@ -24,7 +24,7 @@ smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces >
    smeltery early and cast bronze heads in clay casts, which need no zinc.
 2. **Stone dust is slow.** One takes 40 seconds in a steam macerator, and the first furnace wants 36. Two macerators
    halve that. Feed them gravel before any ore.
-3. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
+3. **Coke makes steel in 4 minutes, coal in 6** (by source, untested), and takes 2 a steel in place of 4. Light the first coke oven within
    the first half hour. Three ovens keep four blast furnaces.
 4. **Light each blast furnace the moment it stands.** Use the first ingot for flint and steel, so that sulfur is
    fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
@@ -39,7 +39,7 @@ smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces >
 | | Iron hand tools, then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
 | Iron tools ready | The one-block smeltery, three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
-| Bronze picks ready | 3 boilers and 3 compressors; firebricks | 5 | |
+| Bronze picks ready | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
 | Next | `boiler_steam`: 3 boilers, forge hammer, alloy smelter, extractor | 5 | raw rubber, which needs no sulfur |
 | Diamonds in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
 | 36 casings | Blast furnace 1, lit; then 2 on a shared wall (`twin_blast_furnace`) | 4 | |
@@ -47,7 +47,7 @@ smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces >
 | Sulfur back | Cables, circuit, hull, turbine | 4 | stock for blast furnaces 3 and 4 |
 | Last | Wiremill, bender | 4 | |
 
-Names in `code` are the building modules. The compressors for firebricks are in none of them.
+Names in `code` are the building modules.
 
 ## How much
 
@@ -56,16 +56,16 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Material | To the turbine | With wiremill and bender |
 |---|---|---|
 | Clay | 2,272 | 3,952 |
-| Raw Chalcopyrite Ore | 483 | 759 |
-| Raw Brown Limonite Ore | 546 | 751 |
+| Raw Chalcopyrite Ore | 543 | 819 |
+| Raw Brown Limonite Ore | 612 | 817 |
 | Sand | 573 | 641 |
-| Gravel | 290 | 382 |
-| Cobblestone | 316 | 364 |
+| Gravel | 302 | 394 |
+| Cobblestone | 334 | 382 |
+| Raw Cassiterite Sand Ore | 191 | 245 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
-| Raw Cassiterite Sand Ore | 171 | 225 |
 | Raw Coal Ore | 50 | 196 |
-| Logs | 142 | 154 |
+| Logs | 160 | 172 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
 | Raw Redstone Ore | 10 | 39 |

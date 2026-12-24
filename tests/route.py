@@ -88,7 +88,7 @@ for n, k in names.items():
 if '--modules' in sys.argv:
     where = sys.argv[sys.argv.index('--modules') + 1]
     keys = {v['id']: k for k, v in items.items()}
-    for name in ('boiler_steam', 'ore_line', 'twin_blast_furnace'):
+    for name in ('boiler_steam', 'brickworks', 'ore_line', 'twin_blast_furnace'):
         blocks = json.dumps(json.load(open(os.path.join(where, name + '.json'))))
         want = collections.Counter()
         for m in data['milestones']:
