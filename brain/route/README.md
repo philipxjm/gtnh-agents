@@ -7,6 +7,8 @@ same route as data, `route.py` counts it, and `tests/route.py` checks that this 
 the end. The rest were read from the 2.9.0 sources, and those not found there say `"checked": false` in `lv.json`.
 Minutes are estimates.
 
+It starts with a flint pickaxe in hand. Making that is not counted: it takes three blank patterns (head, binding, rod).
+
 ## The goal
 
 1. A Basic Steam Turbine, the first LV machine: 24 steel.
@@ -75,7 +77,7 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Zinc Gravel Ore | 1 | 1 |
 | Steel Ingot | 24 | 93 |
 
-Also two blank patterns and about 101 buckets of water (161 for all), not counting the 16 that fill
+Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 101 buckets of water (161 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
 
 The second column includes a second pair of blast furnaces.
@@ -125,7 +127,7 @@ redstone at once, but not cassiterite or diamond until it is levelled by use. So
 | Pick levels wanted | cassiterite sand 1, redstone 2, cassiterite 3, small diamond 3, diamond 4 |
 | New Tinkers pickaxes | iron head level 2, bronze head level 3 |
 | Bronze pickaxe head | 144 mB, one ingot; the clay cast is used up |
-| Zinc gravel ore | one zinc ingot in a furnace, or 144 mB in a smeltery |
+| Zinc gravel ore | wants a pickaxe of level 1, though it is gravel; one zinc ingot in a furnace, or 144 mB in a smeltery |
 | Bricked Blast Furnace | 1 iron and 2 coal coke, 4800 ticks, 1 steel |
 | Two on a shared wall | both form and make steel; 52 casings for the pair, 32 for one alone, controllers not counted |
 | Seared stone | 360 mB in a casting basin; a stone or cobblestone melts to 18 mB, so 20 a block |
@@ -136,6 +138,8 @@ redstone at once, but not cassiterite or diamond until it is levelled by use. So
 Recipes not read or not found in source: sticks, iron block, cauldron, coke oven bricks (block) and
 controller, steel nuggets, seared bricks and channel, glass, and the power of the compressor for cast iron and wood
 plates.
+
+By source a Tinkers shovel of any level gets zinc gravel too.
 
 ## The data
 
