@@ -331,6 +331,7 @@ The tests drive a live server and are tied to the author's two test servers (see
                              # a player's building left whole (built, yard, camp, bystander, follow), and the
                              # Nether (cast, portal, nether: through a portal and back)
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
+    tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
     tests/route.py           # the route to LV in brain/route: the data holds together (needs no server)
     tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox

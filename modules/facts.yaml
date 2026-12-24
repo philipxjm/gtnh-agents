@@ -1,0 +1,103 @@
+# What the modules' blocks are and do, read from source at the versions GTNH 2.9.0 ships
+# (DreamAssemblerXXL releases/manifests/2.9.0.json). The lab has borne out what the passed modules use.
+#
+#   GT5U   GTNewHorizons/GT5-Unofficial   5.09.54.265   (src/main/java/gregtech/...)
+#   SD     GTNewHorizons/StorageDrawers   2.2.31-GTNH
+#   PACK   GTNewHorizons/GT-New-Horizons-Modpack   2.9.0   (config/...)
+#   CORE   GTNewHorizons/NewHorizonsCoreMod   2.9.99
+#
+# Units: L is mB. Steam and time are per tick (20 a second) unless a name says otherwise. 1 EU is 2 L of steam
+# (GT5U MetaTileEntity.fill halves what comes in; SteamOverclockDescriber.convertEUToSteam).
+
+kinds:
+  # ---- steam
+  small_coal_boiler:
+    id: gregtech:gt.blockmachines@100
+    role: boiler
+    steam: 6            # 120 L/s whenever it is above 100 degrees and has water, burning or not
+    water: 16000        # its tank; 160 L of steam from 1 L of water, so a full one lasts 21333 s
+    tank: 16000         # of steam; over that it vents down to 12000
+    max_heat: 500
+    heat_every: 12      # ticks a degree while it burns; it loses one every 46
+    cool_every: 46
+    fuel_slot: 2
+    hand_only: true     # fuel and buckets by hand: PACK GregTech/GregTech.cfg allowSmallBoilerAutomation=false
+    pollution: 20       # a second
+    source: GT5U MTEBoiler.java, MTEBoilerBronze.java; GTValues.STEAM_PER_WATER; PACK GregTech/Pollution.cfg
+    traps:
+      - Watered while hot and dry it explodes (canNotCreateSteam, onDangerousWaterLack).
+      - Steam goes out by every side but the front and the bottom, into any pipe there, an empty water pipe too.
+  steam_alloy_smelter: {id: "gregtech:gt.blockmachines@118", role: steam_machine, slots: 2, source: GT5U MTESteamAlloySmelterBronze.java}
+  steam_forge_hammer: {id: "gregtech:gt.blockmachines@112", role: steam_machine, slots: 1, source: GT5U MTESteamForgeHammerBronze.java}
+  steam_extractor: {id: "gregtech:gt.blockmachines@109", role: steam_machine, slots: 1, source: GT5U MTESteamExtractorBronze.java}
+  steam_macerator: {id: "gregtech:gt.blockmachines@106", role: steam_machine, slots: 1, source: GT5U MTESteamMaceratorBronze.java}
+  steam_furnace: {id: "gregtech:gt.blockmachines@103", role: steam_machine, slots: 1, source: GT5U MTESteamFurnaceBronze.java}
+  steam_compressor: {id: "gregtech:gt.blockmachines@115", role: steam_machine, slots: 1, source: GT5U MTESteamCompressorBronze.java}
+  bronze_pipe:
+    id: gregtech:gt.blockmachines@5122
+    role: pipe
+    net: steam
+    flow: 120           # L a tick; holds 20 times that. Gas proof, as every metal pipe is (wooden ones leak)
+    source: GT5U LoaderMetaPipeEntities.java (startId 5120, baseCapacity 120)
+
+  # ---- items
+  hopper: {id: "minecraft:hopper", role: hopper, source: "vanilla: 1 item every 8 ticks, from what is above it into what it points at"}
+  furnace: {id: "minecraft:furnace", role: furnace, source: "vanilla: 200 ticks a thing, coal does 8; slot 0 in, filled from above, 1 fuel, filled from the side, 2 out, emptied from below"}
+  chest: {id: "minecraft:chest", role: store, source: vanilla}
+  drawers_2:
+    id: StorageDrawers:fullDrawers2
+    role: drawers
+    kinds: 2
+    holds: 2048         # of each kind: 32 stacks (PACK StorageDrawers.cfg fulldrawers2 baseStorage)
+    source: SD ItemDrawers.java, StorageInventory.java; pipes fill it by any side, hands reach it only from the front
+  tin_item_pipe:
+    id: gregtech:gt.blockmachines@5592
+    role: pipe
+    net: item
+    step: 32768         # what it counts for in the way: a pipe serves the nearest place first
+    source: GT5U LoaderMetaPipeEntities.java (Tin, startId 5589, the large one), MTEItemPipe.java
+
+  # ---- the blast furnace
+  firebricks: {id: "gregtech:gt.blockcasings4@15", role: casing, source: GT5U MTEBrickedBlastFurnace.java}
+  bricked_blast_furnace:
+    id: gregtech:gt.blockmachines@140
+    role: controller
+    in_slots: [0, 1, 2]
+    out_slots: [3, 4, 5]
+    hand_only: true     # allowPutStack and allowPullStack are false for every side; its own tooltip says so too
+    pollution: 200      # a second
+    source: GT5U MTEBrickedBlastFurnace.java; PACK GregTech/Pollution.cfg
+    traps:
+      - Its lava stands under an open top. Keep wood and other things that burn away from above it.
+    # Layers from the bottom up, rows from the front back. F firebricks, C controller, . air or lava, o air.
+    structure:
+      - [FFF, FFF, FFF]
+      - [FCF, F.F, FFF]
+      - [FFF, F.F, FFF]
+      - [FFF, FoF, FFF]
+
+steam_machine:          # what all the bronze ones share (GT5U MTEBasicMachineBronze.java, MTEBasicMachine.java)
+  tank: 32000           # L
+  start: 1000           # L in it before it takes up a recipe
+  slow: 2               # a recipe takes twice its ticks, at the recipe's own EU
+  traps:
+    - Its front takes and gives nothing, neither items nor steam.
+    - After each recipe it lets steam off by its vent, and works no more while a block with a body stands there.
+    - Short of steam in the middle of a recipe it starts that recipe over, 100 ticks later, and what it burnt is lost.
+    - It takes whatever a hopper or a pipe brings, a thing it has no recipe for too, and is then stopped up (mDisableFilter is true to begin with; seen in the lab with stone dust in a furnace). A screwdriver used on its front while sneaking turns its filter on.
+    - It gives nothing out by itself. A hopper under it takes what it made.
+
+recipes:                # eu and ticks as the recipe says, before "slow"; "fixed" ones are set by the machine
+  bronze: {at: steam_alloy_smelter, takes: {copper ingot: 3, tin ingot: 1}, gives: {bronze ingot: 4}, eu: 15, ticks: 200, source: GT5U AlloySmelterRecipes.java}
+  iron_plate: {at: steam_forge_hammer, takes: {iron ingot: 3}, gives: {iron plate: 2}, eu: 16, ticks: 56, source: "GT5U ProcessingIngot.java; the ticks are the mass, 56 for iron (Element.java)"}
+  raw_rubber: {at: steam_extractor, takes: {rubber wood: 1}, gives: {raw rubber dust: 1}, eu: 2, ticks: 300, source: GT5U ExtractorRecipes.java}
+  crush_ore: {at: steam_macerator, takes: {raw ore: 1}, gives: {crushed ore: 2}, eu: 2, ticks: 400, source: GT5U ProcessingRawOre.java}
+  smelt_crushed: {at: steam_furnace, takes: {crushed copper ore: 1}, gives: {copper nugget: 10}, eu: 4, ticks: 256, fixed: true, source: GT5U ProcessingOreSmelting.java and MTESteamFurnaceBronze.java}
+  crush_gravel: {at: steam_macerator, takes: {gravel: 1}, gives: {stone dust: 1}, eu: 2, ticks: 400, source: GT5U LoaderGTBlockFluid.java}
+  crush_cobble: {at: steam_macerator, takes: {cobblestone: 1}, gives: {stone dust: 1}, eu: 4, ticks: 98, source: the lab thread's reading of the running pack's recipes; not found in GT5U's source}
+  press_fireclay: {at: steam_compressor, takes: {fireclay dust: 1}, gives: {compressed fireclay: 1}, eu: 4, ticks: 80, source: GT5U CompressorRecipes.java}
+  steel_coal: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal: 4}, gives: {steel ingot: 1}, eu: 0, ticks: 7200, fixed: true, source: GT5U BlastFurnaceRecipes.java and RecipeMaps.primitiveBlastRecipes}
+  steel_coke: {at: bricked_blast_furnace, takes: {iron ingot: 1, coal coke: 2}, gives: {steel ingot: 1}, eu: 0, ticks: 4800, fixed: true, source: the same (coke halves the fuel and takes a third off the time)}
+
+fuel:                   # a boiler gets a tenth of a thing's furnace ticks as heat, a degree each (MTEBoilerBronze.updateFuel)
+  coal: {item: "minecraft:coal", heat: 160}
