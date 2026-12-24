@@ -10,6 +10,7 @@ from collections import Counter
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from scheduler.book import Kinds
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = [0, 64, 0]
 NAMES = {"minecraft:log@0": "Oak Wood", "minecraft:log@2": "Birch Wood", "minecraft:planks@0": "Oak Planks", "minecraft:planks@2": "Birch Planks", "minecraft:stick@0": "Stick",
          "minecraft:cobblestone@0": "Cobblestone", "minecraft:iron_ore@0": "Iron Ore", "minecraft:iron_ingot@0": "Iron Ingot", "minecraft:coal@0": "Coal", "minecraft:coal@1": "Charcoal",
@@ -57,6 +58,7 @@ class Fake:
         self.loads = {}                 # {(machine, place): (ready, {item: n})}
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
         self.asked = Counter()
+        self.table, self.pos = True, {}      # a crafting table stands; {body: where it is}
         self.warp, self.held, self.clogs = 1, False, None     # so many times the usual pace; the metal left in the smeltery
 
     # ---- the mod's orders
@@ -70,14 +72,15 @@ class Fake:
         out = []
         for n in self.names:
             inv = [dict(stack(i, c), slot=k, **({"tool": {}} if "hammer" in i else {})) for k, (i, c) in enumerate(self.carried[n].items()) if c > 0]
-            out.append({"name": n, "alive": True, "task": "at it" if n in self.runs else None, "inventory": inv})
+            inv.append({"id": "TConstruct:pickaxe", "meta": 0, "count": 1, "slot": 35, "label": "Pickaxe", "tool": {"HarvestLevel": 1}})
+            out.append({"name": n, "alive": True, "task": "at it" if n in self.runs else None, "inventory": inv, **({"pos": self.pos[n]} if n in self.pos else {})})
         return {"ok": True, "agents": out}
 
     def do_store(self, name, near, radius):
         return {"ok": True, "holds": {k: n for k, n in self.chest.items() if n > 0}}
 
     def do_base(self, name, near, radius):
-        return {"ok": True, "built": [{"furnaces": self.furnaces, "stations": {"Bricked Blast Furnace": {"count": len(self.blast), "at": self.blast[:4]}}}]}
+        return {"ok": True, "built": [{"furnaces": self.furnaces, "stations": {"Bricked Blast Furnace": {"count": len(self.blast), "at": self.blast[:4]}, **({"Crafting Table": {"count": 1, "at": [[2, 64, 2]]}} if self.table else {})}}]}
 
     def do_time(self):
         return {"ok": True, "tick": round((self.clock() - 1e9) * 20 * self.warp) + 5000, "ticksPerSecond": 20 * self.warp, "now": "held" if self.held else "usual"}
@@ -90,7 +93,7 @@ class Fake:
         a = {"ok": True, "crafting": []}
         for out, n, takes, hammer in CRAFTS:
             if fits(out) and not machine:
-                a["crafting"].append({"makes": stack(out, n), "grid": "3x3", "takes": [words(k) for k, c in takes.items() for _ in range(c)] + [None] + ([words("ore:craftingToolHardHammer")] if hammer else [])})
+                a["crafting"].append({"makes": stack(out, n), "grid": "3x3", "table": sum(takes.values()) + hammer > 4, "takes": [words(k) for k, c in takes.items() for _ in range(c)] + [None] + ([words("ore:craftingToolHardHammer")] if hammer else [])})
         burnt = [{"makes": stack(o, 1), "of": words(i)} for i, o in SMELTS.items() if fits(o)]
         if burnt and not machine:
             a["furnace"] = burnt
@@ -157,6 +160,14 @@ class Fake:
             self.runs[body] = {"job": job, "until": self.clock() + 15, "phase": 0}
             self.log.append((self.clock(), body, j["routine"], j["goal"]))
             return {"ok": True, "run": "r"}
+
+    def stop(self, body, why):
+        with self.lock:
+            run = self.runs.pop(body, None)
+            if run:
+                self.do_job(id=run["job"], status="open", note=why)
+                self.log.append((self.clock(), body, "STOPPED", self.all[run["job"]]["goal"]))
+            return bool(run)
 
     # ---- the bodies at work
     def fetch(self, body, kind, n):

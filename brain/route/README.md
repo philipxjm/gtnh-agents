@@ -147,7 +147,11 @@ By source a Tinkers shovel of any level gets zinc gravel too.
 - `recipes`: `out`, `in`, `tools` (not used up), `at`, `ticks` for one run (in the bronze machine, twice the
   recipe's own), `steam` in L a run. `alt` marks a second way.
 - `gather`: what to break, the pick level, and how to look. Never where. `level_checked`: the level was seen in game.
-- `milestones`: `needs`, `keep` (machines it leaves standing), `after` (the only order), `agents` (the most that
+  `in`: another dimension.
+- `machines`: for each `at`, the item it is placed as; `kit`, what one more takes (with boilers for its steam), `gives`
+  how many that is (1), `build` guessed minutes. The scheduler builds more of those that would save time.
+- `milestones`: `needs`, `keep` (machines it leaves standing), `gives` (what else it opens up: pick
+  levels), `first` (what somebody has to build before it, here the way to the Nether), `after` (the only order), `agents` (the most that
   help), `long` (waiting, not work), `stock` (what it makes is laid by for later milestones), `overhead` (guessed
   minutes for finding, walking and building), `module` (the building module it places), `shortcut` (a quest that
   can help; `instead` says what it saves).

@@ -3,11 +3,11 @@
 Nothing is remembered here that matters. What is wanted, what is being done and how often it was tried stand on the
 board, so a scheduler may be stopped, started again, or run twice. Each round plans afresh from what is so now.
 """
-import json, math, time
+import json, math, re, time
 from collections import Counter
 
-from .book import CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, tidy, whole
-from .plan import Planner, Want, more_machines
+from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, pick, tidy, whole
+from .plan import IDLE, Planner, Want, more_machines
 from .world import Down
 
 GOING = ("open", "taken", "blocked")
@@ -15,9 +15,12 @@ GOING = ("open", "taken", "blocked")
 AGAIN = {"missing", "unreachable", "tool", "full", "died", "hungry", "time", "busy"}
 TRIES = 3
 FORGET = 1800           # seconds after which old failures of a step count no more
-STOCK = "stock"         # who wants what idle hands lay in
+STOCK = "stock "        # who wants what idle hands lay in: this and the kind
+APART = 16              # furnaces farther from each other than this are lit and emptied by themselves
+WALK = 4.3              # blocks a second
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
-LATER = -1000           # the urgency of what waits for other jobs: done only by hands with nothing better to do
+LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
+CHEST = "minecraft:chest@0"
 
 
 def data(job):
@@ -65,6 +68,7 @@ class Scheduler:
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
+        self.prio, self.weighed = {}, 0
 
     # ------------------------------------------------------------------------------------------ the board
 
@@ -133,7 +137,7 @@ class Scheduler:
     def rules(self):
         """scheduler.json as it is now, and the book that goes with it."""
         c = self.world.config()
-        told = json.dumps([c["gather"], c["routes"], c.get("fuels")])
+        told = json.dumps([c["gather"], c["routes"], c["kits"], c.get("fuels")])
         if told != self.told:
             book = Book(self.mod, "%s/recipes.json" % self.world.dir, **({"fuels": c["fuels"]} if c.get("fuels") else {}))
             for g in c["gather"]:
@@ -141,6 +145,7 @@ class Scheduler:
             for path in c["routes"]:
                 with open(path, encoding="utf-8") as f:
                     book.load_route(json.load(f))
+            book.kits.update({k: {"gives": 1, "build": 300, **v} for k, v in c["kits"].items()})
             self.book, self.told = book, told
         return c
 
@@ -160,11 +165,13 @@ class Scheduler:
         s.chest = Pool(self.book.kinds)
         for item, n in store["holds"].items():
             s.chest[whole(item)] += n
-        s.carried, s.tools = {}, {}
+        s.room = store.get("freeSlots")     # (None: a mod that does not say)
+        s.carried, s.tools, s.level, s.pos = {}, {}, {}, {a["name"]: a["pos"] for a in bodies if a.get("pos")}
         for a in bodies:
             s.carried[a["name"]], s.tools[a["name"]] = Pool(self.book.kinds), Pool(self.book.kinds)
             for st in a.get("inventory") or ():
                 if st.get("slot", 0) < 100:
+                    s.level[a["name"]] = max(s.level.get(a["name"], 0), int((st.get("tool") or {}).get("HarvestLevel") or 0))
                     (s.tools if st.get("tool") else s.carried)[a["name"]][whole("%s@%s" % (st["id"], st["meta"]))] += st["count"]
         busy = {j.get("who") for j in s.jobs if j["status"] == "taken"} | set(s.config["reserved"])
         s.free = [a["name"] for a in bodies if a["name"] not in busy and not a.get("task")]
@@ -174,6 +181,9 @@ class Scheduler:
                 s.free = [n for n in s.free if n in free]
         s.bodies = [a["name"] for a in bodies if a["name"] not in s.config["reserved"]]
         s.machines, s.places = self.machines(s, bodies[0]["name"])
+        for level in range(2, 1 + max(s.level.values(), default=0)):
+            s.machines[pick(level)] = sum(s.level.get(b, 0) >= level for b in s.bodies)
+        s.banks = banks(s.places.get(FURNACE) or [], s.machines.get(FURNACE, 0), s.config["base"])
         self.running(s)
         return s
 
@@ -184,6 +194,10 @@ class Scheduler:
             places[name] = list(m.get("at") or [])
             count[name] = m.get("count") or len(places[name])
         labels = {m["label"]: name for name, m in listed.items() if m.get("label")}
+        # (A crafting table that stands serves everybody; else one is carried there from the chests.)
+        labels.setdefault("Crafting Table", BENCH)
+        places.setdefault(BENCH, [])
+        count.setdefault(BENCH, 0)
         if FURNACE not in count or labels:
             for site in self.need("base", name=body, near=s.config["base"], radius=max(8, s.config["radius"])).get("built", ()):
                 if FURNACE not in listed:
@@ -198,20 +212,24 @@ class Scheduler:
 
     def running(self, s):
         """What the jobs under way have taken and will bring; which machines they hold."""
+        s.idly = Counter()
         s.coming, s.held, s.using, s.used = Counter(), Pool(self.book.kinds), Counter(), []
         for j in s.jobs:
             d = data(j)
             cooking = d.get("phase") == "load" and j["status"] == "done" and not d.get("next")
-            if not (j["status"] == "taken" and "step" in d or cooking or d.get("phase") == "collect" and j["status"] in GOING):
+            own = j["status"] == "taken" and j.get("routine") and d.get("needs")
+            if not (own or j["status"] == "taken" and "step" in d or cooking or d.get("phase") == "collect" and j["status"] in GOING):
                 continue
-            s.coming.update(d.get("makes") or {})
+            (s.idly if IDLE in (d.get("step") or "") else s.coming).update(d.get("makes") or {})
+            if s.room is not None and j["status"] == "taken":
+                s.room -= self.slots(s, d.get("makes") or {})
             if d.get("machine"):
                 s.using[d["machine"]] += 1
                 s.used.append((d["machine"], d.get("at")))
             who = j.get("who")
             if j["status"] != "taken" or who not in s.carried:
                 continue
-            mine, takes = s.carried[who], d.get("takes") or {}
+            mine, takes = s.carried[who], {tidy(k): n for k, n in d["needs"].items()} if own else d.get("takes") or {}
             if any(mine.have(k) for k in takes):
                 self.fetched.add(j["id"])
             elif j["id"] not in self.fetched and s.now - j["updated"] / 1000 < 120:
@@ -229,18 +247,22 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ thinking
 
     def wishes(self, s):
-        """What the teams want of the stock, the most urgent first: goals, and jobs of theirs that need things."""
-        status = {j["id"]: j["status"] for j in s.jobs}
+        """What the teams want of the stock: goals, and jobs of theirs that need things. [(job, the jobs and milestones it
+        still waits for, whether it is not its time yet)]"""
+        going = {j["id"]: j["id"] for j in s.jobs if j["status"] in GOING}
+        names = {data(j)["milestone"]: j["id"] for j in s.jobs if data(j).get("milestone") and j["status"] in GOING}
+        over = {data(j).get("milestone") for j in s.jobs if j["status"] not in GOING} | set(s.config["reached"])
         out = []
         for j in s.jobs:
             d = data(j)
-            if j["status"] not in GOING or "step" in d or not (d.get("needs") or j.get("routine")):
+            if j["status"] not in GOING or "step" in d or not (d.get("needs") or d.get("lay") or d.get("gives") or d.get("keep") or j.get("routine")):
                 continue
-            if j.get("routine") and j["status"] != "open":
+            if j.get("routine") and j["status"] != "open" and not d.get("gives"):
                 continue
-            waits = any(status.get(i) in GOING for i in d.get("after") or ()) or d.get("ready", 0) > s.tick
-            out.append((j, waits, d.get("urgency", 0) + (LATER if waits else 0)))
-        return sorted(out, key=lambda w: (-w[2], w[0].get("created", 0)))
+            # (A milestone may be named before its team has put it on the board. A job that the board has forgotten is over.)
+            waits = [going.get(a) or names.get(a) or a for a in d.get("after") or () if a in going or a in names or a not in over and not re.match(r"j\d+$", a)]
+            out.append((j, waits, d.get("ready", 0) > s.tick))
+        return sorted(out, key=lambda w: w[0].get("created", 0))
 
     def think(self, s):
         stock, tools = Counter(s.chest), Counter()
@@ -248,20 +270,33 @@ class Scheduler:
             stock.update(s.carried[name])
             tools.update(s.tools[name])
         stock.update(s.coming)
-        banned = {data(j)["step"] for j in s.jobs if j["status"] == "blocked" and "step" in data(j)}
-        s.wishes = self.wishes(s)
-        # (What cannot be counted would be gathered for ever.)
-        levels = {tidy(k): n for k, n in s.config["levels"].items() if self.book.members(tidy(k))}
-        s.planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"])
-        return s.planner.plan([Want(j["id"], {tidy(k): n for k, n in (data(j).get("needs") or {}).items()}, urgency, data(j).get("then", 0), bool(data(j).get("lay")))
-                               for j, _, urgency in s.wishes] + [Want(STOCK, levels, 2 * LATER)], stock, tools)
+        banned = {data(j)["step"].replace(IDLE, "") for j in s.jobs if j["status"] == "blocked" and "step" in data(j)}
+        s.wishes, wants = self.wishes(s), []
+        for j, waits, early in s.wishes:
+            d = data(j)
+            # (What a body is busy with needs no more things; but others wait for what it will leave standing.)
+            needs = {} if j.get("routine") and j["status"] == "taken" else {tidy(k): n for k, n in (d.get("needs") or {}).items()}
+            wants.append(Want(j["id"], needs, d.get("urgency", 0) + (LATER if early else 0), d.get("then", 0), bool(d.get("lay")), tuple(waits), d.get("gives") or {}))
+        # (What cannot be counted would be gathered for ever. And nobody lays in what there is no room for.)
+        s.cramped = s.room is not None and s.room < max(27, 2 * len(s.bodies))
+        levels = {} if s.cramped else {tidy(k): n * math.ceil(len(s.bodies) / 8) for k, n in s.config["levels"].items() if self.book.members(tidy(k))}
+        s.planner = Planner(self.book, s.machines, len(s.bodies), banned, s.config["pins"], prio=self.prio)
+        # (Each level by itself: with no way to one, the others are laid in all the same.)
+        plan = s.planner.plan(wants + [Want(STOCK + k, {k: n}, 2 * LATER, idle=True) for k, n in levels.items()], stock, tools, s.idly)
+        # (Only whose turn comes first hangs on it: without it the first round takes them as they come.)
+        self.prio = {w: p - s.planner.urgency[w] * Planner.URGENT for w, p in plan.prio.items()}
+        return plan
 
     # ------------------------------------------------------------------------------------------ what came of the jobs
 
     def settle(self, jobs):
         """Failures tried again or left to their team, bodies lost, loads that are to be collected."""
+        self.rules()
         (tick, pace), now, by = self.ticks(), self.clock(), {j["id"]: j for j in jobs}
         alive = {a["name"]: a for a in self.need("agents")["agents"] if a.get("alive", True)}
+        over = {data(j)["milestone"] for j in jobs if data(j).get("milestone") and j["status"] not in GOING} - set(self.world.config()["reached"])
+        if over:
+            self.world.change(lambda c: c.update(reached=c.get("reached", []) + sorted(over)))
         free = self.runner.free() if self.runner else None
         self.fetched &= {j["id"] for j in jobs if j["status"] == "taken"}
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
@@ -281,11 +316,14 @@ class Scheduler:
                 kind, words = why(j)
                 if kind == "unseen":
                     self.scout(j, by)
+                elif kind == "full" and ours and d.get("phase") != "collect":
+                    # (Nothing is wrong with the way. It is begun afresh when there is room.)
+                    self.post(id=j["id"], status="dropped", expect="blocked", note="there was no room: begun again when there is")
                 elif kind in AGAIN and d.get("tries", 0) + 1 < TRIES and not d.get("claim"):
                     self.again(j, "%s: %s" % (kind, words), "blocked")
             elif j["status"] == "done" and d.get("machine_new"):
-                m = d.pop("machine_new")
-                self.world.change(lambda c: c.setdefault("machines", {}).setdefault(m["name"], {}).setdefault("at", []).append(m["at"]))
+                new = d.pop("machine_new")
+                self.world.change(lambda c: stand(c, new if isinstance(new, list) else [new]))
                 self.post(id=j["id"], data=d)
             elif j["status"] == "done" and d.get("every") and not d.get("next"):
                 # (What grows again: come back when it has.)
@@ -300,18 +338,18 @@ class Scheduler:
                                 data={k: v for k, v in {**d, "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
                 self.post(id=j["id"], data={**d, "next": new["id"]})
 
-    def again(self, j, note, was):
+    def again(self, j, note, was, team=None):
         d = {**data(j), "tries": data(j).get("tries", 0) + 1}
         if d.get("phase") == "collect":
             d["ready"] = self.ticks()[0] + 600
         self.log("%s again (%d): %s" % (j["id"], d["tries"], note))
-        self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d)
+        self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d, **({"team": team} if team else {}))
 
     def scout(self, j, by):
         """Nobody has seen any of it: two go to look, each where nobody has, till it is found or there is nowhere left."""
         d = data(j)
         what = (j.get("args") or {}).get("what")
-        if j.get("routine") == "scout" or not what or d.get("claim"):
+        if j.get("routine") == "scout" or not what:
             return
         out = [by[i] for i in d.get("scouts") or () if i in by]
         if any(o["status"] == "done" for o in out):
@@ -325,14 +363,15 @@ class Scheduler:
                 # (Where it was found, those who gather it later go too; till there is none left there either.)
                 self.world.change(lambda c: c.setdefault("found", {}).update({what: d["near"]}))
                 self.post(id=j["id"], args={**j["args"], "near": d["near"]})
-            return self.again({**j, "data": {**{k: v for k, v in d.items() if k not in ("scouts", "near")}, "tries": 0}}, "it has been found", "blocked")
+            return self.again({**j, "data": {**{k: v for k, v in d.items() if k not in ("scouts", "near", "claim", "team")}, "tries": 0}}, "it has been found", "blocked", d.get("team"))
         going = [o for o in out if o["status"] in ("open", "taken")]
         gone = set(self.world.searched(what)) | {"%(heading)s %(far)d" % o["args"] for o in going}
         left = [(h, far) for far in (256, 512) for h in HEADINGS if "%s %d" % (h, far) not in gone]
-        new = [self.post(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h}, team="scouting", data={"then": 1e5, "for": [j["id"]]})["id"]
+        idle = IDLE in (d.get("step") or "")
+        new = [self.post(goal=("Find %s, going %s" % (what, h))[:200], routine="scout", args={"what": what, "far": far, "heading": h}, team="scouting", data={"for": [j["id"]], **({"urgency": 2 * LATER, "idle": True} if idle else {"then": 1e5})})["id"]
                for h, far in left[:2 - len(going)]]
         if new:
-            self.post(id=j["id"], team="scouting", data={**d, "scouts": [o["id"] for o in going] + new})
+            self.post(id=j["id"], team="scouting", data={**d, "team": d.get("team") or j.get("team") or "director", "scouts": [o["id"] for o in going] + new})
 
     # ------------------------------------------------------------------------------------------ handing out
 
@@ -345,16 +384,22 @@ class Scheduler:
         for j in sorted(s.jobs, key=lambda j: j["updated"]):
             if "step" in data(j) and s.now - j["updated"] / 1000 < FORGET:
                 s.tried[data(j)["step"]] = 0 if j["status"] == "done" else data(j).get("tries", 0)
-        s.posted = 0
+        s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
         self.stow(s, plan)
+        self.enlarge(s, plan)
+        self.laid(s)
 
-        # Everything that may be begun or that keeps things back, the longest chain first.
-        line = [(step.rank, 1, step) for step in plan.steps.values()]
+        # Everything that may be begun or that keeps things back, the longest chain first. For the stock nothing is made
+        # that could not be ended, nor anything that takes from the chests while there is a goal.
+        goals = any(not t.idle for t in plan.steps.values()) or any(w[0].get("routine") != "scout" and not w[2] for w in s.wishes)
+        s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
+        line = [(step.rank, 1, step) for step in plan.steps.values() if not step.idle or not (step.wants <= set(plan.missing) or goals and step.recipe.takes)]
         for j in s.jobs:
             if j["status"] == "open" and data(j).get("phase") == "collect" and data(j).get("ready", 0) <= s.tick:
                 line.append((data(j).get("rank", 0), 2, j))
-        for j, waits, urgency in s.wishes:
-            line.append((urgency * Planner.URGENT + data(j).get("then", 0), 0, (j, waits)))
+        for j, waits, early in s.wishes:
+            if not (j.get("routine") and j["status"] == "taken"):
+                line.append((plan.base[j["id"]], 0, (j, waits, early)))
         for rank, what, x in sorted(line, key=lambda l: (-l[0], -l[1])):
             if what == 1:
                 self.begin(s, x)
@@ -365,8 +410,65 @@ class Scheduler:
         for js in s.left.values():
             for j in js:
                 self.post(id=j["id"], status="dropped", expect="open", note="not needed any more, or not to be begun yet")
+        if s.waiting and self.runner:
+            # Work for a goal, and nobody free: those who only lay in stock are called off it.
+            for j in s.jobs:
+                if s.waiting > 0 and j["status"] == "taken" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect":
+                    self.log("%s is called off: %s" % (j["who"], j["goal"]))
+                    self.runner.stop(j["who"], "there is work for a goal")
+                    s.waiting -= 1
 
-    def wish(self, s, plan, j, waits):
+    def laid(self, s):
+        """What is only laid by is met once it is all there, though those it is for have their hands on it already."""
+        s.lays, left = {}, []
+        for j, waits, early in s.wishes:
+            needs = {tidy(k): n for k, n in (data(j).get("needs") or {}).items()}
+            if data(j).get("lay") and not early and not j.get("routine"):
+                if s.chest.fits(needs):
+                    self.post(id=j["id"], status="done", note="all there")
+                    self.log("%s is met: %s" % (j["id"], j["goal"]))
+                    continue
+                s.lays[j["id"]] = (j, needs)
+            left.append((j, waits, early))
+        s.wishes = left
+
+    def drawn(self, s, step, takes):
+        """What a step uses up of what is still being laid by for it need not be laid by again."""
+        for id, (j, needs) in s.lays.items():
+            if not any(id in s.planner.over.get(w, ()) and id != w for w in step.wants):
+                continue
+            less = {k: max(0, n - sum(m for t, m in takes.items() if t == k or self.book.kinds.match(k, t))) for k, n in needs.items()}
+            if less != needs:
+                needs.update(less)
+                self.post(id=id, data={**data(j), "needs": {k: n for k, n in less.items() if n}})
+
+    def enlarge(self, s, plan):
+        """Goals of the scheduler's own, for the building team: one more of a machine that all wait for, and more chests."""
+        own = Counter(data(j)["extra"] for j in s.jobs if data(j).get("extra") and j["status"] in GOING)
+        if s.cramped and not own["room"]:
+            self.post(goal="More chests: only %d slots are free" % s.room, team="building", data={"needs": {CHEST: 8}, "keep": True, "extra": "room", "urgency": 1})
+        for j in s.jobs:
+            m = data(j).get("extra")
+            if m and m != "room" and j["status"] in GOING and not j.get("routine") and not plan.machines.get(m):
+                self.post(id=j["id"], status="dropped", note="there is nothing left for it to do")
+        s.more = {}
+        if s.now - self.weighed < 60 or not s.config["extras"]:
+            return
+        self.weighed = s.now
+        s.more = more_machines(plan, s.planner, self.book.kits)
+        # (A few at a time, those that save most first; and more of the same only once those asked for stand.)
+        room = max(1, len(s.bodies) // 8) - sum(own.values()) + own["room"]
+        for m, (n, saved) in sorted(s.more.items(), key=lambda x: -x[1][1]):
+            kit = self.book.kits[m]
+            if own[m] or not s.machines.get(m):
+                continue
+            for _ in range(min(n, s.config["extras"], room)):
+                room -= 1
+                self.log("one more %s would save about %s" % (m, span(saved)))
+                self.post(goal="One more %s" % m if kit["gives"] == 1 else "%d more %s" % (kit["gives"], m), team="building", note="all would end about %s sooner with %d more" % (span(saved), n * kit["gives"]),
+                          data={"needs": kit["needs"], "keep": True, "extra": m, "gives": {m: kit["gives"]}, "then": kit["build"]})
+
+    def wish(self, s, plan, j, waits, early):
         """A goal is met, or a team's own job can begin, when all it needs is there; till then what is there is kept for it."""
         needs = {tidy(k): n for k, n in (data(j).get("needs") or {}).items()}
         near = Pool(self.book.kinds, s.chest)
@@ -376,7 +478,8 @@ class Scheduler:
         there = near.fits(needs)
         for k in narrow_first(needs):
             s.chest.take(k, needs[k])
-        if waits:
+        # (What is only laid by is met when it is there, whatever else is not over yet.)
+        if early or waits and not (data(j).get("lay") and there):
             return
         if j.get("routine"):
             if there:
@@ -394,11 +497,8 @@ class Scheduler:
             status, note = "blocked", "missing: %s: %s%s" % (self.name(k), reason, " (and %d more)" % (len(lost) - 1) if len(lost) > 1 else "")
         else:
             first = [t for t in plan.order() if j["id"] in t.wants]
-            most = max(first, key=lambda t: t.seconds, default=None)
-            status, note = "taken", "about %s; %d kinds of step%s" % (span(plan.eta.get(j["id"], 0)), len(first), ", the longest: " + self.does(most.recipe, most.runs) if most else "")
-            more = more_machines(plan, s.planner)
-            if more:
-                note += "; more of these would save time: " + ", ".join("%s (%d, not %d)" % (m, n, s.machines[m]) for m, n in more.items())
+            most = max(first, key=lambda t: s.planner.seconds(t.recipe, t.part[j["id"]]), default=None)
+            status, note = "taken", "about %s; %d kinds of step%s" % (span(plan.eta.get(j["id"], 0)), len(first), ", the longest: " + self.does(most.recipe, most.part[j["id"]]) if most else "")
         note = note[:300]
         if status != j["status"] or note != j.get("note") and s.now - self.noted.get(j["id"], 0) > 30:
             self.noted[j["id"]] = s.now
@@ -407,6 +507,8 @@ class Scheduler:
     def begin(self, s, step):
         """Post as much of a step as there are things for, cut into jobs for the hands and machines there are."""
         r = step.recipe
+        if not s.planner.stands(r):
+            return      # (Its things are not kept back: whoever can use them now may.)
         solid = {k: q for k, q in r.takes.items() if not k.startswith("fluid:")}
         if r.at == GATHER and all(k.startswith("fluid:") for k in r.out):
             return
@@ -420,15 +522,21 @@ class Scheduler:
         each = r.ticks / 20
         # (Not a trip for every ingot; but what takes minutes a piece is begun with the first.)
         least = 1 if r.at in (GATHER, FILL) else 4 if r.back else 16 if r.at == HAND else max(1, math.ceil(60 / max(each, 0.1)))
-        go = ready if ready >= min(step.runs, least) else 0
+        # (Nor does the first who wants some of it wait till there is enough for the others too.)
+        go = ready if ready >= min(min(step.part.values()), least) else 0
         if r.at == GATHER:
-            size, most = r.batch, step.runs
+            # As many as can go at once, if it is worth the way: twenty seconds' work each at least.
+            hands = max(1, len(s.free) // max(1, s.digs))
+            for k in s.planner.tools(r):
+                hands = min(hands, max(1, int(s.chest.have(k)) + sum(s.tools[b].have(k) > 0 for b in s.free)))
+            size, most = min(r.batch, max(math.ceil(20 / max(each, 0.01)), math.ceil(step.runs / hands))), step.runs
         elif r.at in (HAND, FILL):
             size, most = max(1, int(1200 / max(1, sum(solid.values())))), step.runs
         elif r.at == FURNACE:
-            # The furnaces are lit and emptied together (the mod shares a lot out among those near). A lot is no more than
-            # three minutes' work, or something pressing would wait long for its turn.
-            size, most = 16 * s.machines[r.at], 0 if s.using[r.at] else 1
+            # Those standing together are lit and emptied together (the mod shares a lot out among those near). A lot is no
+            # more than three minutes' work, or something pressing would wait long for its turn.
+            free = [n for at, n in s.banks if (FURNACE, at) not in s.used]
+            size, most = 16 * max(free, default=0), len(free)
         elif r.at in CASTING:
             size, most = 1, 0 if any(s.using[c] for c in CASTING) or self.fouled(s, r) else 1
         else:
@@ -445,6 +553,11 @@ class Scheduler:
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size)))))
 
+    @staticmethod
+    def slots(s, makes):
+        """How many slots of the chests goods will fill that are free now. (Stacks of 64: tools and the like take more.)"""
+        return sum(math.ceil((s.chest[k] % 64 + n) / 64) - (s.chest[k] % 64 > 0) for k, n in makes.items())
+
     def fouled(self, s, r):
         """Whether another metal is left in the smeltery that there is still use for. The lowest runs out first, whatever is
         wanted, so that one is used up before. (With no use for it left, the routine finds it there and says so.)"""
@@ -457,11 +570,14 @@ class Scheduler:
     def step(self, s, step, runs, solid, each):
         """One job of a step: posted, and given to a body if one is free. False when no more of it is to be posted now."""
         r = step.recipe
-        old = s.left.get(r.key) or []
+        old, tools = s.left.get(step.key) or [], s.planner.tools(r)
         if not s.free and s.posted >= self.ahead:
             return False
-        bodies = list(s.free)
-        for k in r.tools:
+        level = next((n for n in range(9, 1, -1) if r.gate == pick(n)), 0)
+        bodies = [b for b in s.free if s.level.get(b, 0) >= level]
+        if level and not bodies:
+            return False
+        for k in tools:
             if s.chest.have(k) < 1:
                 bodies = [b for b in bodies if s.tools[b].have(k)]
                 if not bodies:
@@ -470,13 +586,18 @@ class Scheduler:
         if not s.chest.fits(takes):
             return False
         makes = {k: runs * q for k, q in (*r.out.items(), *r.back.items()) if not k.startswith("fluid:")}
-        d = {"step": r.key, "for": sorted(step.wants)[:8], "takes": takes, "makes": makes, "tries": s.tried.get(r.key, 0), "rank": round(step.rank)}
+        d = {"step": step.key, "for": sorted(step.wants)[:8], "takes": takes, "makes": makes, "tries": s.tried.get(step.key, 0), "rank": round(step.rank)}
         if r.spill:
             d["spill"] = r.spill
-        if r.tools:
-            d["tools"] = list(r.tools)
-        item = next(iter(makes))
+        if tools:
+            d["tools"] = list(tools)
+        item, fills = next(iter(makes)), 0
         base = s.config["base"]
+        if s.room is not None:
+            # (What is brought from outside has to leave room for what is made of it: less of it for what all wait for.)
+            fills = self.slots(s, makes)
+            if s.room - fills < (0 if r.at != GATHER else 9 if step.rank >= 0.9 * s.top else 27):
+                return False
         if r.at == GATHER:
             routine, args = "gather", {**r.args, "count": runs, "store": base}
             if r.tools:
@@ -489,9 +610,12 @@ class Scheduler:
                                                   {"order": "stow", "what": [item], "near": base}]}
         elif r.at == HAND:
             routine, args = "craft", {"what": item, "count": int(makes[item]), "store": base}
+            if r.table and s.places.get(BENCH):
+                args["table"] = s.places[BENCH][0]
         else:
-            wait = math.ceil(runs / s.machines[r.at]) * each if r.at == FURNACE else runs * each
-            free = [p for p in s.places.get(r.at, ()) if (r.at, p) not in s.used]
+            bank = max((b for b in s.banks if (FURNACE, b[0]) not in s.used), key=lambda b: b[1], default=(base, 1))
+            wait = math.ceil(runs / bank[1]) * each if r.at == FURNACE else runs * each
+            free = [bank[0]] if r.at == FURNACE else [p for p in s.places.get(r.at, ()) if (r.at, p) not in s.used]
             d["machine"], leave = r.at, wait > 45 and r.at not in CASTING
             d["at"] = place = free[0] if free else base
             if leave:
@@ -506,7 +630,7 @@ class Scheduler:
                 routine, args = "cast", {"what": item, **r.args, "at": place, "store": base}
             else:
                 routine, args = "machine", {"machine": r.at, "at": place, "put": [{"what": k, "count": n} for k, n in takes.items()], "store": base, "leave": leave}
-        top = max((w for w in s.wishes if w[0]["id"] in step.wants), key=lambda w: w[2], default=({},))[0]
+        top = max((w for w in s.wishes if w[0]["id"] in step.wants), key=lambda w: s.planner.urgency[w[0]["id"]], default=({},))[0]
         q = dict(goal=self.does(r, runs)[:200], routine=routine, args=args, data=d, team=top.get("team") or "production", at=d.get("at") or base,
                  done=("%s in the chests at %s" % (self.some(makes), " ".join(map(str, base))))[:300])
         if takes:
@@ -519,11 +643,14 @@ class Scheduler:
             j = self.post(**q)
         if j is None:
             return False
+        self.drawn(s, step, takes)
         for k in narrow_first(takes):
             s.chest.take(k, takes[k])
-        for k in r.tools:
+        for k in tools:
             if s.chest.have(k) >= 1:
                 s.chest.take(k, 1)
+        if s.room is not None:
+            s.room -= fills
         if d.get("machine"):
             s.using[r.at] += 1
             s.used.append((r.at, d["at"]))
@@ -532,7 +659,10 @@ class Scheduler:
 
     def assign(self, s, j, bodies=None):
         """Give an open job to a free body; it stays open, for the next one free, when there is none."""
-        for body in list(s.free if bodies is None else bodies):
+        bodies = self.near(s, j, s.free if bodies is None else bodies)
+        if bodies is None:
+            return False
+        for body in bodies:
             if self.runner:
                 a = self.runner.start(body, j["id"])
                 got = a.get("ok")
@@ -553,7 +683,24 @@ class Scheduler:
                 self.log("%s: %s %s" % (body, j["id"], j["goal"]))
                 return True
         s.posted += 1
+        s.waiting += not (s.free or IDLE in (data(j).get("step") or "") or data(j).get("idle"))
         return False
+
+    def near(self, s, j, bodies):
+        """Those bodies, the one with the shortest way first; None to wait for one who will be free there sooner than any of
+        them could walk. Who has no place to go to, nor anything to fetch, digs where he is: the farthest out goes first."""
+        args, base = j.get("args") or {}, s.config["base"]
+        place = args.get("near") or args.get("at") or j.get("at") or base
+        if not isinstance(place, list) or len(place) != 3 or not all(isinstance(v, (int, float)) for v in place):
+            place = base
+        walk = lambda b: math.dist(s.pos[b], place) / WALK if b in s.pos else 0
+        if j.get("routine") == "gather" and not args.get("near") and all(s.tools[b].have(k) for k in args.get("tools") or () for b in bodies):
+            return sorted(bodies, key=lambda b: -walk(b))
+        bodies = sorted(bodies, key=walk)
+        if bodies and walk(bodies[0]) > 30:
+            if any(k["status"] == "taken" and k.get("routine") in ("craft", "smelt", "collect", "machine") and k.get("who") in s.pos and walk(k["who"]) < 10 for k in s.jobs):
+                return None
+        return bodies
 
     def stow(self, s, plan):
         """What a free body still carries is of no use to the others: what is needed goes in the chests first."""
@@ -561,7 +708,7 @@ class Scheduler:
         for body in list(s.free):
             what = [i for i, n in s.carried[body].items() if n > 0 and any(self.book.kinds.match(k, i) for k in needed)]
             key = "stow " + body
-            if not what or any(data(j).get("step") == key and j["status"] == "blocked" for j in s.jobs):
+            if not what or s.room == 0 or any(data(j).get("step") == key and j["status"] == "blocked" for j in s.jobs):
                 continue
             base, old = s.config["base"], s.left.pop(key, None)
             q = dict(goal=("%s puts away %s" % (body, self.some({i: s.carried[body][i] for i in what})))[:200], routine="rounds", team="production",
@@ -598,6 +745,21 @@ class Scheduler:
             time.sleep(max(0.25, rest * min(1, 20 / self.pace)) if down is None else 5)
 
 
+def banks(places, count, base):
+    """[(where, how many)]: the furnaces in groups that stand together."""
+    if not places:
+        return [(base, count)] if count else []
+    left, out = [list(p) for p in places], []
+    while left:
+        group = [left.pop(0)]
+        for p in group:
+            near = [q for q in left if math.dist(p, q) <= APART]
+            left = [q for q in left if q not in near]
+            group += near
+        out.append((group[0], len(group)))
+    return out
+
+
 def cost(takes, runs):
     return {k: math.ceil(runs * q - 1e-9) for k, q in takes.items()}
 
@@ -605,3 +767,14 @@ def cost(takes, runs):
 def span(seconds):
     m = round(seconds / 60)
     return "%d s" % seconds if seconds < 60 else "%d min" % m if m < 60 else "%d h %02d min" % divmod(m, 60)
+
+
+def stand(config, machines):
+    """Write down machines [{name, at}] that stand now; without a place (the way to another dimension) it is only there."""
+    for m in machines:
+        known = config.setdefault("machines", {}).setdefault(m["name"], {})
+        if m.get("at"):
+            known.setdefault("at", [])
+            known["at"] += [m["at"]] if m["at"] not in known["at"] else []
+        else:
+            known["count"] = 1

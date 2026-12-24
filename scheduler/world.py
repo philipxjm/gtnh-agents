@@ -55,7 +55,7 @@ class Runner:
                     self.sock.close()
                 self.sock = None
                 # (A `start` that may have arrived is not sent twice.)
-                if not again or name == "start":
+                if not again or name in ("start", "stop"):
                     raise Down("runner: %s" % e) from e
 
     def start(self, body, job):
@@ -67,6 +67,10 @@ class Runner:
         if not a.get("ok"):
             raise Down("runner: %s" % a.get("error"))
         return {name for name, b in a["bodies"].items() if b["free"]}
+
+    def stop(self, body, why):
+        """Call a body off what it is at; its job is open again."""
+        return self.order("stop", body=body, why=why).get("ok")
 
     def found(self, job):
         """What a scout's run found, {kind: place}: that is not on the board."""
@@ -80,7 +84,9 @@ class World:
     """A world's own directory: what the scheduler was told (scheduler.json), the recipes read, and the lock."""
 
     NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {},
-           # What idle hands lay in, up to so many.
+           # Milestones that are over (the board forgets old jobs); how many more of a machine may be under way at once, and their kits.
+           "reached": [], "extras": 4, "kits": {},
+           # What idle hands lay in, up to so many for every eight agents.
            "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:coal@0": 32, "any:food": 32}}
 
     def __init__(self, path):

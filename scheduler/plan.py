@@ -3,15 +3,19 @@
 `Planner(book, machines).plan(wants, stock)` works in three passes:
   1. `_explore` + `_costs`: the ways to come by everything wanted, down to what is gathered, and what each costs;
   2. `_need`: how many runs of which way, stock and leftovers used up first;
-  3. `_rank`: how long there is still to go from the start of each step to the end of what it is for.
+  3. `_rank`: how long there is still to go from the start of each step to the end of all that waits for it, through
+     every goal after its own.
 """
-import math
+import math, sys
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .book import FILL, GATHER, HAND, narrow_first
+from .book import BENCH, FILL, GATHER, HAND, TABLE, narrow_first
 
 INF = float("inf")
+# What a unit costs more that is made where nothing stands yet: only what no standing machine can make waits for one.
+COMING = 1e5
+IDLE = "+stock"     # goes after the id of a step that is for the stock
 DEAD = 1e9          # what a thing costs that there is no way to: a plan goes through one only if every way does
 
 
@@ -23,6 +27,9 @@ class Want:
     urgency: float = 0
     then: float = 0             # seconds of work that wait for it
     lay: bool = False           # laid by for the wants after it, which may use it up
+    after: tuple = ()           # the wants (by id) that must be over before what is built with it
+    gives: dict = field(default_factory=dict)       # {machine or gate: how many} that will stand once it is over
+    idle: bool = False          # for hands with nothing else to do: its steps are kept apart from those of the goals
 
 
 @dataclass
@@ -30,20 +37,31 @@ class Step:
     recipe: object
     runs: int = 0
     wants: set = field(default_factory=set)
-    users: set = field(default_factory=set)     # the steps (by id) that wait for what this one makes
+    part: dict = field(default_factory=dict)    # {want: how many runs till it has its share; the first asked for come first}
+    users: dict = field(default_factory=dict)   # {want: the steps (by id) that wait for what this one makes}
     rank: float = 0                             # seconds from its start to the end of the longest chain it is in, urgency on top
     seconds: float = 0
+    idle: bool = False
 
     @property
     def id(self):
-        return self.recipe.id
+        return self.recipe.id + IDLE * self.idle
+
+    @property
+    def key(self):
+        """Short enough for the board."""
+        return self.recipe.key + IDLE * self.idle
 
 
 @dataclass
 class Plan:
     steps: dict = field(default_factory=dict)
     missing: dict = field(default_factory=dict)     # {want: {kind: why there is no way to it}}
-    eta: dict = field(default_factory=dict)         # {want: seconds}
+    eta: dict = field(default_factory=dict)         # {want: seconds till its things are there}
+    ends: dict = field(default_factory=dict)        # {want: seconds till it is over, and what it comes after}
+    base: dict = field(default_factory=dict)        # {want: seconds to go once its things are there, urgency on top}
+    prio: dict = field(default_factory=dict)        # {want: the same from the start of its longest chain}
+    limits: list = field(default_factory=list)      # the longest chain of all: [(want, step's id or None, seconds)]
     machines: dict = field(default_factory=dict)    # {machine: seconds of work for it}
 
     def gathered(self):
@@ -61,22 +79,40 @@ class Plan:
 class Planner:
     URGENT = 1e7        # what one point of urgency is worth, in seconds: more than any chain is long
 
-    def __init__(self, book, machines=None, agents=8, banned=(), pins=None, reach=4000):
-        """`machines` {name: how many stand}; `banned` keys of recipes not to be used; `pins` {kind: part of a recipe's id}."""
+    def __init__(self, book, machines=None, agents=8, banned=(), pins=None, reach=4000, prio=None):
+        """`machines` {name: how many stand}; `banned` keys of recipes not to be used; `pins` {kind: part of a recipe's id};
+        `prio`: that of the plan before, which says whose turn at the stock comes first."""
         self.book, self.machines, self.agents = book, {HAND: 1, FILL: 1, **(machines or {})}, max(1, agents)
-        self.banned, self.pins, self.reach = set(banned), pins or {}, reach
-        self._ways = {}
+        self.banned, self.pins, self.reach, self.before = set(banned), pins or {}, reach, prio or {}
+        self._ways, self.coming, self.givers = {}, {}, {}
 
     # ------------------------------------------------------------------------------------------ what a way costs
 
+    def places(self, r):
+        """What has to stand (or be had) for a recipe."""
+        return [p for p in (None if r.at == GATHER else r.at, r.gate) if p]
+
+    def stands(self, r):
+        return all(self.machines.get(p) for p in self.places(r))
+
+    def tools(self, r):
+        """What a recipe takes and does not use up: a crafting table too, where none stands."""
+        # (Where nobody can tell how a table is made, there is one, or the craft will say so.)
+        return r.tools + (TABLE,) if r.table and not self.machines.get(BENCH) and TABLE not in r.out and self.book.ways(TABLE) else r.tools
+
+    def many(self, name):
+        return max(1, self.machines.get(name) or self.coming.get(name) or 1)
+
     def ways(self, kind):
         if kind not in self._ways:
-            every = self.book.ways(kind, tuple(m for m, n in self.machines.items() if n))
-            ways = [r for r in every if r.key not in self.banned and (r.at == GATHER or self.machines.get(r.at))]
+            every = self.book.ways(kind, tuple(m for m, n in {**self.machines, **self.coming}.items() if n))
+            every = [r for r in every if r.key not in self.banned and all(self.machines.get(p) or self.coming.get(p) for p in self.places(r))]
             pin = self.pins.get(kind)
             if pin:
-                ways = [r for r in ways if pin in r.id] or ways
-            self._ways[kind] = [r for r in ways if not r.alt] or ways
+                every = [r for r in every if pin in r.id] or every
+            now = [r for r in every if self.stands(r)]
+            later = [r for r in every if not self.stands(r)]
+            self._ways[kind] = ([r for r in now if not r.alt] or now) + ([r for r in later if not r.alt] or later)
         return self._ways[kind]
 
     @staticmethod
@@ -94,13 +130,14 @@ class Planner:
             return self.work(recipe, runs) / min(self.agents, max(1, math.ceil(runs / recipe.batch)))
         if recipe.at in (HAND, FILL):
             return self.work(recipe, runs)
-        return 40 + math.ceil(runs / min(runs, self.machines[recipe.at])) * recipe.ticks / 20
+        return 40 + math.ceil(runs / min(runs, self.many(recipe.at))) * recipe.ticks / 20
 
     def _price(self, r):
         # (Per run in the long run. A machine's time counts for less than a body's, for bodies are free meanwhile.)
+        late = 0 if self.stands(r) else COMING
         if r.at in (GATHER, HAND, FILL):
-            return max(0.001, r.ticks / 20 if r.at == GATHER else 1)
-        return 1 + 0.2 * r.ticks / 20 / self.machines[r.at]
+            return max(0.001, r.ticks / 20 if r.at == GATHER else 1) + late
+        return 1 + 0.2 * r.ticks / 20 / self.many(r.at) + late
 
     def _explore(self, kinds):
         seen, layer = {}, list(kinds)
@@ -111,7 +148,7 @@ class Planner:
                     continue
                 seen[kind] = self.ways(kind)
                 for r in seen[kind]:
-                    below += [k for k in (*r.takes, *r.tools) if k not in seen]
+                    below += [k for k in (*r.takes, *self.tools(r)) if k not in seen]
             layer = below
         return seen
 
@@ -122,7 +159,7 @@ class Planner:
             changed = False
             for kind, r, made in ways:
                 # (A tool counts whole: dear, but then no thing can be cheapest by way of itself.)
-                c = (self._price(r) + sum(n * cost.get(k, DEAD) for k, n in r.takes.items()) + sum(cost.get(k, DEAD) for k in r.tools if not self._owned(k))) / made
+                c = (self._price(r) + sum(n * cost.get(k, DEAD) for k, n in r.takes.items()) + sum(cost.get(k, DEAD) for k in self.tools(r) if not self._owned(k))) / made
                 if c < cost[kind] - 1e-9:
                     cost[kind], changed = c, True
             if not changed:
@@ -132,15 +169,29 @@ class Planner:
 
     # ------------------------------------------------------------------------------------------ what is to be made
 
-    def plan(self, wants, stock, tools=None):
-        """`stock` {item: how many}: all that is had or being made. `tools`: of it (or besides), what is not to be used up."""
-        self.pool, self.tools = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {})
+    def plan(self, wants, stock, tools=None, idly=None):
+        """`stock` {item: how many}: all that is had or being made. `tools`: of it (or besides), what is not to be used up.
+        `idly`: what is being laid in for the stock. A goal does not wait for that."""
+        self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
         self._ways.clear()
+        self._of, self._order_of = {}, None
         out = self.out = Plan()
-        wants = sorted(wants, key=lambda w: -w.urgency)
+        self.coming, self.givers = {}, {}
+        for w in wants:
+            for name, n in w.gives.items():
+                self.coming[name] = self.coming.get(name, 0) + n
+                self.givers.setdefault(name, []).append(w.id)
+        self.gives = {w.id: w.gives for w in wants}
+        wants = self._order(wants)
         self.cost = self._costs(self._explore([k for w in wants for k in w.needs]))
         for w in wants:
-            self.want = w.id
+            if w.idle and idly:
+                for item, n in idly.items():
+                    self.pool[item] += n
+                idly = None
+            self.want, self.idle = w.id, w.idle
+            # (What is to be built with it cannot be made in what will only stand when that is built.)
+            self.shut = {name for name, by in self.givers.items() if not self.machines.get(name) and all(w.id in self.over[g] for g in by)}
             for kind in narrow_first(w.needs):
                 self._need(kind, w.needs[kind], (), None)
                 if w.lay and kind not in out.missing.get(w.id, ()):
@@ -148,14 +199,47 @@ class Planner:
         self._rank(wants)
         return out
 
+    def _order(self, wants):
+        """Whose turn at the stock comes first: the urgent, then those with most to go; but none before what it comes after,
+        which is as urgent as itself. Fills `over` {want: itself and all it comes after} and `next` {want: those right after it}."""
+        by = {w.id: w for w in wants}
+        self.over, self.next, self.urgency = {}, {w.id: [] for w in wants}, {w.id: w.urgency for w in wants}
+
+        def over(id, on=()):
+            if id not in self.over:
+                self.over[id] = {id}.union(*[over(a, on + (id,)) for a in by[id].after if a in by and a not in on])
+            return self.over[id]
+
+        for w in wants:
+            for a in w.after:
+                if a in by:
+                    self.next[a].append(w.id)
+        prio = {w.id: self.before.get(w.id, 0) for w in wants}
+        for w in sorted(wants, key=lambda w: -len(over(w.id))):
+            for a in w.after:
+                if a in by:
+                    self.urgency[a] = max(self.urgency[a], self.urgency[w.id])
+                    prio[a] = max(prio[a], prio[w.id])
+        return sorted(wants, key=lambda w: (-self.urgency[w.id], -prio[w.id], len(self.over[w.id])))
+
+    def _items(self, kind):
+        """The items of the pool that go by a kind. (What comes into the pool new is looked at once for each kind.)"""
+        seen, items = self._of.get(kind, (0, []))
+        if seen < len(self.pool):
+            if self._order_of is None or len(self._order_of) != len(self.pool):
+                self._order_of = list(self.pool)
+            items += [i for i in self._order_of[seen:] if self.book.kinds.match(kind, i)]
+            self._of[kind] = len(self.pool), items
+        return items
+
     def _have(self, kind):
-        return sum(n for item, n in self.pool.items() if n > 0 and self.book.kinds.match(kind, item))
+        return sum(self.pool[i] for i in self._items(kind) if self.pool[i] > 0)
 
     def _owned(self, kind):
-        return any(n > 0 and self.book.kinds.match(kind, item) for item, n in self.tools.items()) or self._have(kind) >= 1
+        return any(n > 0 and self.book.kinds.match(kind, item) for item, n in self.kept.items()) or self._have(kind) >= 1
 
     def _take(self, kind, n):
-        for item in sorted((i for i, c in self.pool.items() if c > 0 and self.book.kinds.match(kind, i)), key=lambda i: -self.pool[i]):
+        for item in sorted((i for i in self._items(kind) if self.pool[i] > 0), key=lambda i: -self.pool[i]):
             got = min(n, self.pool[item])
             self.pool[item] -= got
             n -= got
@@ -168,11 +252,17 @@ class Planner:
         kinds = self.book.kinds
         while n > 1e-9:
             best, least = None, INF
-            for r in self.ways(kind):
-                if next(iter(r.out)) in path:
+            ways = self.ways(kind)
+            for r in ways:
+                if next(iter(r.out)) in path or self.shut and not self.shut.isdisjoint(self.places(r)):
                     continue
-                c = self._price(r) + sum(q * self.cost.get(k, DEAD) for k, q in r.takes.items() if self._have(k) < q)
-                c = (c + sum(self.cost.get(k, DEAD) for k in r.tools if not self._owned(k))) / r.yields(kinds, kind)
+                if len(ways) == 1:
+                    best = r
+                    break
+                # (What is had is not free, for something else will want it: at half its price. Or a heap of logs is burnt for
+                # want of coal, and more logs are felled for the heap.)
+                c = self._price(r) + sum(q * (self.cost.get(k, DEAD) if self._have(k) < q else self.cost.get(k, 0) / 2 if self.cost.get(k, 0) < DEAD else 0) for k, q in r.takes.items())
+                c = (c + sum(self.cost.get(k, DEAD) for k in self.tools(r) if not self._owned(k))) / r.yields(kinds, kind)
                 if c < least:
                     best, least = r, c
             if best is None:
@@ -180,34 +270,51 @@ class Planner:
                 return
             made = best.yields(kinds, kind)
             runs = math.ceil(n / made - 1e-9)
-            if best.back:
-                # (A few at a time, for what comes back does for the next ones.)
-                runs = min(runs, 4)
             # As long as what is at hand for it lasts; then it is asked again which way is best.
             for k, q in best.takes.items():
                 if q and self._have(k) >= q:
                     runs = min(runs, max(1, int(self._have(k) / q + 1e-9)))
+            # (What the first four give back does for the next four, and so on: it is there again before it is asked for.)
+            early = max(0, runs - 4)
+            for item, q in best.back.items() if early else ():
+                self.pool[item] += early * q
             self._make(best, runs, path, user)
-            for item, q in (*best.out.items(), *best.back.items()):
+            for item, q in best.out.items():
                 self.pool[item] += runs * q
+            for item, q in best.back.items():
+                self.pool[item] += (runs - early) * q
             n = self._take(kind, n)
 
     def _make(self, r, runs, path, user):
-        step = self.out.steps.setdefault(r.id, Step(r))
+        step = Step(r, idle=self.idle)
+        step = self.out.steps.setdefault(step.id, step)
         step.runs += runs
         step.wants.add(self.want)
+        step.part[self.want] = step.runs
         if user:
-            step.users.add(user)
+            step.users.setdefault(self.want, set()).add(user)
         path = path + (next(iter(r.out)),)
-        for k in r.tools:
-            if any(n > 0 and self.book.kinds.match(k, item) for item, n in self.tools.items()):
-                continue
-            self._need(k, 1, path, r.id)
-            # (Whatever goes by the name now is kept: `_need` took it from the pool.)
-            self.tools[k] += 1
+        for k in self.tools(r):
+            if not self._kept(k):
+                self._need(k, 1, path, step.id)
+                # (Whatever goes by the name now is kept: `_need` took it from the pool.)
+                self.kept[k] += 1
+            if r.at == GATHER and not self.idle and not self.more:
+                # Where one tool is had, more hands could dig with more of them. Of n, digging takes work / n and making
+                # them cost * n shared by all hands: together least at the root.
+                self.digging[k] += self.work(r, runs)
+                most = min(self.agents, math.ceil(self.digging[k] / 20), int(math.sqrt(self.digging[k] * self.agents / max(5, self.cost.get(k, DEAD)))))
+                self.more = True
+                while self._kept(k) < most:
+                    self._need(k, 1, (), None)
+                    self.kept[k] += 1
+                self.more = False
         for k in narrow_first(r.takes):
             q = r.takes[k]
-            self._need(k, math.ceil(runs * q - 1e-9), path, r.id)
+            self._need(k, math.ceil(runs * q - 1e-9), path, step.id)
+
+    def _kept(self, kind):
+        return sum(n for item, n in self.kept.items() if n > 0 and self.book.kinds.match(kind, item))
 
     def _why(self, kind, path):
         if kind.startswith("fluid:"):
@@ -216,57 +323,159 @@ class Planner:
         if not every:
             hint = self.book.hints.get(kind)
             return hint or "no recipe makes it and nobody has said how to gather it"
-        idle = sorted({r.at for r in every if r.at != GATHER and not self.machines.get(r.at)})
+        idle = sorted({p for r in every for p in self.places(r) if not self.machines.get(p) and (p in self.shut or not self.coming.get(p))})
         if any(r.key in self.banned for r in every):
             return "the way to it is blocked: see the blocked jobs"
         if idle:
-            return "needs a machine that does not stand yet: " + ", ".join(idle[:4])
+            return "needs what does not stand yet: " + ", ".join(idle[:4])
         return "it can only be made out of itself (" + " < ".join(path[-3:]) + ")"
 
     # ------------------------------------------------------------------------------------------ what comes first
 
     def _rank(self, wants):
-        steps, base = self.out.steps, {w.id: w.urgency * self.URGENT + w.then for w in wants}
-        done, feeds = {}, {}
+        """Every want has its own share of a step, and that share its own chain: twenty ingots for the first machine do not
+        wait for the seventy of the next one."""
+        steps, out, by = self.out.steps, self.out, {w.id: w for w in wants}
+        sys.setrecursionlimit(max(20000, sys.getrecursionlimit()))
+        feeds, at, tails, bases, starts, overs = {}, {}, {}, {}, {}, {}
         for s in steps.values():
             s.seconds = self.seconds(s.recipe, s.runs)
             if s.recipe.at not in (HAND, FILL, GATHER):
-                self.out.machines[s.recipe.at] = self.out.machines.get(s.recipe.at, 0) + s.runs * s.recipe.ticks / 20
-            for u in s.users:
-                feeds.setdefault(u, set()).add(s.id)
+                out.machines[s.recipe.at] = out.machines.get(s.recipe.at, 0) + s.runs * s.recipe.ticks / 20
+            for w, users in s.users.items():
+                for u in users:
+                    feeds.setdefault((u, w), []).append(s.id)
+            for w in s.part:
+                for p in self.places(s.recipe):
+                    at.setdefault(p, []).append((s.id, w))
+        # (Chains may close to a ring: two things made of each other, each out of stock; a machine for whose kit another
+        # one like it is used. A ring is cut where it closes.)
+        open = set()
 
-        def tail(sid, on=()):
-            if sid not in done:
-                s = steps[sid]
-                # (Two things made of each other, each out of stock, may stand in a ring: cut where it closes.)
-                after = [tail(u, on + (sid,)) for u in s.users if u not in on and u != sid]
-                done[sid] = s.seconds + max([base[w] for w in s.wants] + after)
-            return done[sid]
+        def once(memo, key, how):
+            if key in memo:
+                return memo[key]
+            if (id(memo), key) in open:
+                return None
+            open.add((id(memo), key))
+            memo[key] = how()
+            open.discard((id(memo), key))
+            return memo[key]
 
-        for sid in steps:
-            steps[sid].rank = tail(sid)
-        ends = {}
+        most = lambda values: max((v for v in values if v is not None), default=0)
+        span = lambda sid, w: self.seconds(steps[sid].recipe, steps[sid].part[w])
 
-        def end(sid, on=()):
-            if sid not in ends:
-                ends[sid] = steps[sid].seconds + max([end(f, on + (sid,)) for f in feeds.get(sid, ()) if f not in on and f != sid] or [0])
-            return ends[sid]
+        def tail(sid, w):
+            return once(tails, (sid, w), lambda: span(sid, w) + most([base(w)] + [tail(u, w) for u in steps[sid].users.get(w, ()) if u != sid]))
+
+        def base(w):
+            def how():
+                # (What at least doubles a machine goes before all that is to be done in it; less shortens it by its share.)
+                turns = [min(1, 2 * n / (n + self.machines.get(m, 0))) * (tail(*sw) or 0) for m, n in by[w].gives.items() for sw in at.get(m, ()) if sw[1] != w and self.urgency[sw[1]] >= 0]
+                return by[w].then + most([base(d) for d in self.next[w]] + turns)
+            return once(bases, w, how)
+
+        def start(sid, w):
+            def how():
+                waits = [min([e for e in (over(g) for g in self.givers.get(p, ())) if e is not None], default=0) for p in self.places(steps[sid].recipe) if not self.machines.get(p)]
+                return most([(start(f, w) or 0) + span(f, w) for f in feeds.get((sid, w), ()) if f != sid] + waits)
+            return once(starts, (sid, w), how)
+
+        def over(w):
+            return once(overs, w, lambda: by[w].then + most([out.eta.get(w) or ready(w)] + [over(a) for a in by[w].after if a in by]))
+
+        mine = {}
+        for s in steps.values():
+            for w in s.part:
+                mine.setdefault(w, []).append(s.id)
+
+        def ready(w):
+            return most([(start(sid, w) or 0) + span(sid, w) for sid in mine.get(w, ())])
 
         for w in wants:
-            mine = [s for s in steps.values() if w.id in s.wants]
-            chain = max([end(s.id) for s in mine] or [0])
+            top = self.urgency[w.id] * self.URGENT
+            out.base[w.id] = base(w.id) + top
+            out.prio[w.id] = most([base(w.id)] + [tail(sid, w.id) for sid in mine.get(w.id, ())]) + top
+        for s in steps.values():
+            s.rank = max(tail(s.id, w) + self.urgency[w] * self.URGENT for w in s.part)
+        for w in wants:
+            out.ends[w.id] = over(w.id)
             # (Never sooner than all hands together get through the work.)
-            self.out.eta[w.id] = max(chain, sum(self.work(s.recipe, s.runs) for s in mine) / self.agents)
+            out.eta[w.id] = max(ready(w.id), sum(self.work(steps[sid].recipe, steps[sid].runs) for sid in mine.get(w.id, ())) / self.agents)
+        self._starts, self._tails = starts, tails
+        self._limits(wants, steps, by, feeds, mine, start, over, ready, span)
+
+    def _limits(self, wants, steps, by, feeds, mine, start, over, ready, span):
+        """What all of it waits for, from the last thing back to the first."""
+        real, chain, seen = [w.id for w in wants if self.urgency[w.id] >= 0], self.out.limits, set()
+        if not real:
+            return
+        w, sid = max(real, key=over), None
+        while (w, sid) not in seen:
+            seen.add((w, sid))
+            if sid is None:
+                if by[w].then:
+                    chain.append((w, None, by[w].then))
+                befores = [a for a in by[w].after if a in by]
+                a = max(befores, key=over, default=None)
+                last = max(mine.get(w, ()), key=lambda s: start(s, w) + span(s, w), default=None)
+                if a is not None and over(a) >= ready(w):
+                    w = a
+                elif last:
+                    sid = last
+                else:
+                    break
+            else:
+                chain.append((w, sid, span(sid, w)))
+                fed = max((f for f in feeds.get((sid, w), ()) if f != sid), key=lambda f: start(f, w) + span(f, w), default=None)
+                gates = [g for p in self.places(steps[sid].recipe) if not self.machines.get(p) for g in self.givers.get(p, ())]
+                g = min(gates, key=over, default=None)
+                if g is not None and (fed is None or over(g) >= start(fed, w) + span(fed, w)):
+                    w, sid = g, None
+                elif fed:
+                    sid = fed
+                else:
+                    break
+        chain.reverse()
 
 
-def more_machines(plan, planner, build=600):
-    """Where one more machine saves more time than the `build` seconds it costs: {machine: how many there should be}."""
-    out = {}
+def last_out(load, begins):
+    """When machines that begin at those times are through with a load together."""
+    begins, done = sorted(begins), INF
+    for i in range(1, len(begins) + 1):
+        done = min(done, max(begins[i - 1], (load + sum(begins[:i])) / i))
+    return done
+
+
+def more_machines(plan, planner, kits, most=4, worth=150):
+    """Where more machines, their kits made first, would end all of it sooner: {machine: (how many more, seconds saved)}.
+    One more has to save `worth` seconds, for it takes hands and things too. `kits` as in Book.kits."""
+    out, end = {}, max([e for w, e in plan.ends.items() if planner.urgency[w] >= 0], default=0)
     for name, load in plan.machines.items():
-        have = n = planner.machines[name]
-        runs = max(s.runs for s in plan.steps.values() if s.recipe.at == name)
-        while n < runs and load / n - load / (n + 1) > build:
-            n += 1
-        if n > have:
-            out[name] = n
+        kit = kits.get(name)
+        runs = [(s, w) for s in plan.steps.values() if s.recipe.at == name for w in s.part if planner.urgency[w] >= 0]
+        if not kit or not runs:
+            continue
+        load = sum(max(s.part[w] for w in s.part if planner.urgency[w] >= 0) * s.recipe.ticks / 20 for s in {s.id: s for s, _ in runs}.values())
+        begins = [0] * planner.machines.get(name, 0)
+        for g in planner.givers.get(name, ()):
+            begins += [plan.ends[g]] * next(n for m, n in planner.gives[g].items() if m == name)
+        # How long all else could wait for this machine before the end moved.
+        slack = max(0, end - max(planner._starts[s.id, w] + planner._tails[s.id, w] for s, w in runs))
+        now = last_out(load, begins)
+        if not begins or slack > worth or sum(s.runs for s in {s.id: s for s, _ in runs}.values()) <= len(begins):
+            continue
+        best = (0, 0)
+        for n in range(1, most + 1):
+            p = Planner(planner.book, {**{m: planner.many(m) for m in planner.coming}, **planner.machines}, planner.agents, planner.banned, planner.pins)
+            sub = p.plan([Want("kit", {k: q * n for k, q in kit["needs"].items()})], {})
+            if sub.missing:
+                break
+            waits = [min(plan.ends[g] for g in planner.givers[s.recipe.at]) for s in sub.steps.values() if s.recipe.at in planner.givers and not planner.machines.get(s.recipe.at)]
+            there = max([0] + waits) + sub.eta["kit"] + kit["build"]
+            saved = now - last_out(load, begins + [there] * (n * kit["gives"]))
+            if saved - worth * n > best[1] - worth * best[0]:
+                best = (n, saved)
+        if best[0]:
+            out[name] = (best[0], round(best[1]))
     return out

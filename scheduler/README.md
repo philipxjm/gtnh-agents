@@ -18,14 +18,27 @@ when something is stuck. Needs only python3. The way it talks to routines is `sc
   nothing else that matters, so it can be stopped, started again or run twice.
 - Every two seconds it looks at the stock and the board and **plans afresh**. Steps that are no longer needed and not yet
   begun are dropped. A step is posted once its things are in the chests, or enough of them to be worth a trip.
-- **The longest chain goes first**: a step's rank is the time from its start to the end of the goal. `--urgency` goes
-  before length. What waits `--after` other jobs, and then the stock levels (`level`), are for hands with nothing else.
+- **The longest chain goes first**: a step's rank is the time from its start to the end of everything that waits for it,
+  through all goals that come `--after` its own. `--urgency` goes before length, and what an urgent goal waits for is as
+  urgent. What a goal waiting for others needs is made meanwhile; it is only handed over when they are over.
+- **Machines still to come are planned with** (`gives`): what no standing machine can make waits for them, and the rest of
+  the chain is done already. The same holds for pick levels (seen on the picks the agents carry) and for the Nether.
+- **One more machine** is asked for when all would end sooner with it, its parts and building counted: a goal for the
+  building team, for machines with a kit in the route's `machines` (`extras 0` turns it off).
+- **More hands get more tools** where digging would end sooner so, and large lots are shared out among who is free. The
+  one with the shortest way goes; who is far away is left alone when somebody near is free in a moment.
+- **Stock comes last.** `level`s are kept apart from the goals' steps, take nothing from the chests while there is a goal,
+  and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
+- **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots nothing is dug but what all wait for, and
+  a goal for more chests goes to the building team.
+- **Furnaces** within 16 blocks of each other are one bank, lit and emptied as one lot. So build banks of 8 to 16, more than
+  16 blocks apart: each then does a lot of its own.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
   Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
 - **Failures** (`died`, `time`, `missing`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
-  has been to (`searched`). Anything else, and what fails three times, stays `blocked` with the team whose goal it was
+  has been to (`searched`), and the job goes back to its team when they have found it, claimed or not. Anything else, and what fails three times, stays `blocked` with the team whose goal it was
   for. Meanwhile another way is taken if there is one.
 - **Several planners at once**: every change is made under one lock for the world and with the board's `expect`. An LLM
   that changes jobs with the bare `job` order should give `expect` too.
@@ -37,29 +50,37 @@ A job on the board with a `routine` is started as soon as someone is free. In it
 | | |
 |---|---|
 | `needs` {kind: n} | made or gathered first; the job begins when they are in the chests. Without a `routine` this is a goal |
-| `after` [ids] | not before those are over |
+| `after` [ids or milestones] | not before those are over; a milestone may be named before it is on the board |
+| `gives` {machine: n} | what will stand (or be had) once it is over; others plan with it already |
 | `urgency`, `then` | goes before others; seconds of work that wait for it |
 | `lay` | a goal laid by for others, which may use it up: it is not counted twice |
 | `keep` | a goal's things are held for the planner until `release` |
 | `ready`, `every` | not before that tick of the game; again so many seconds (20 ticks each) after it was done |
-| `machine_new` {name, at} | when it is done, that machine stands there and is used |
+| `machine_new` [{name, at}] | when it is done, those machines stand there and are used |
 
-`route FILE --post` puts a route's milestones up as goals. Those marked `stock` are met when the things lie in the
-chests. The others are held for whoever builds with them, and what comes after waits for their `release ID`; say with
-`machine` where the new machine stands. A milestone's `shortcut` is for a person and is not scheduled.
+`route FILE --post` puts a route's milestones up as goals, each to its team: what leaves machines standing to building, the
+rest to production (`--team` says otherwise, `"team"` in the file too). `--only ID ...` posts some, so five teams can post theirs in
+any order and at once. None is posted twice, also not when the board has forgotten it (`reached` in scheduler.json). Those
+marked `stock` are met when the things lie in the chests. The others are held for whoever builds with them, and what comes
+after waits for `release ID`; give `--machine NAME X Y Z` with it for each machine that stands now. Or turn the goal
+into the building job itself, its things still kept for it: `begin ID build ARGS --machine NAME X Y Z`. A milestone's
+`shortcut` is for a person and is not scheduled.
+
+`limits` tells what all of it waits for, link by link, and which machines are the busiest. `reserve NAME` keeps an agent
+for yourself, `free NAME` gives it back.
 
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
 ## What it does not know
 
-- Liquids and power: water is taken to be there, a machine to be fed.
+- Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it, but
+  nobody checks that the steam does.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
   that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
   it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
-- How long gathering takes: `gather.json` holds guesses. It sees no faster way by building one more machine unless the
-  goal's note says so ("more of these would save time"); that is for a planner to decide.
+- How long gathering takes: `gather.json` holds guesses.
 - Tools that wear out. A hammer in the chests counts as good.
 - An older mod's `items` does not take `what`. Then ore names are known only as far as recipes show them, and stock
   levels for such names are left alone.
