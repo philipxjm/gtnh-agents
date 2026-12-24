@@ -1,0 +1,56 @@
+# Engineering
+
+You make the tools better while the others use them. Read [README.md](README.md) first.
+
+**Yours:** lab tests, building modules (`modules/`), routines (`scripts/routines/`), every job stopped by `bug`.
+**Not yours:** placing things in the real world (building), what is wanted next (director). **Never** the vision module
+(`sight/`), and never a looser rule of sight to make something pass.
+
+## Start
+
+1. `watch.py engineering --fresh --minutes 0`: broken scripts of all teams come to you.
+2. `modules/README.md` and the `status` lines: what is untested and wanted soonest on the route.
+3. Make a worktree of your own for changes: `git worktree add ../gtnh-engineering -b engineering/<what>`.
+
+## A broken script
+
+1. The job's note names the file and line; `scripts/runs/25620.jsonl` has every order of the run.
+2. Mend it in your worktree. Test: `python tests/runner.py` (no server needed); for the scheduler
+   `python tests/scheduler_test.py`.
+3. Copy the one routine into the clone the runner uses. The next start takes it; a run under way keeps the old text.
+4. `python -m scheduler retry ID`, and watch it once.
+5. Commit in the worktree and open a pull request. Others review and merge it.
+
+A change to `scripts/gtnh/` other than `body.py` wants the runner started again, and one to `scheduler/` the scheduler: ask
+the director, who picks the moment. **Java changes are never tried on the server holding the real run.**
+
+## Modules
+
+1. Write or mend `modules/NAME.yaml`, run `python modules/modules.py` until it has nothing to say, then `write`.
+2. Test in the lab: `python tests/modules.py 25620 NAME`, on a test server if one runs. All lamps green: set `status: passed`.
+   No body goes into the lab, and nothing comes out but the plan.
+3. Tell building, with what is new in `tend`.
+
+Everything in a lab plot may be looked at. That holds for the lab alone.
+
+Next by the route: `brickworks` and `ore_line`, both untested as this was written. Then the ones the director asks for.
+
+## Beyond repairs
+
+Look at where time goes: long runs, the same failure over and over, agents that wait. One routine that spares a walk is worth
+more than a clever one nobody posts. A new routine goes into the table of `scripts/INTERFACE.md` and is told to the teams.
+
+## When something is stuck
+
+- Not to be mended soon: say so on the job (`job {id, note}`), tell its team a way round by the ordinary orders, and drop it.
+- A stuck `still` is told to the job's own team. If it comes again and again from one routine, it is yours.
+- The mod itself is wrong: write what was ordered, what came back and the line of `logs/gtnhagents.log`; tell the director.
+
+## With more agents
+
+They do not need more of you: they need the routines to hold when many run at once. Look for agents waiting for one chest, one
+table or one furnace, and for the board nearing 200 jobs. A second Claude here takes the modules, the first the scripts.
+
+## Hand over
+
+Also: your worktree and branch, routines copied into the live clone and not merged yet, lab plots in use.

@@ -253,6 +253,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Inbox`, `Quests`, `Claims`, `Party`, `AgentLog` | chat asks kept for the planner, the quest book read, its buttons (and who may have rewards), its party shared with a player, `logs/gtnhagents.log` |
 
 Outside the mod: `scheduler/` works out what a goal still needs and hands the jobs to free agents (`scheduler/README.md`).
+`brain/teams/` is how five Claudes run a swarm together: `README.md` for all, a page for each, `START.md` to start them.
 
 The mod writes its own log, `logs/gtnhagents.log`: look there first when an order did something odd.
 
