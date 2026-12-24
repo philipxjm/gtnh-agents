@@ -28,13 +28,15 @@ the director, who picks the moment. **Java changes are never tried on the server
 ## Modules
 
 1. Write or mend `modules/NAME.yaml`, run `python modules/modules.py` until it has nothing to say, then `write`.
-2. Test in the lab: `python tests/modules.py 25620 NAME`, on a test server if one runs. All lamps green: set `status: passed`.
-   No body goes into the lab, and nothing comes out but the plan.
+2. Test in the lab of a **test server**: `python tests/modules.py PORT NAME`, with that server's own control port. Lab and module
+   tests never run on the server holding the real run. If no test server is up, ask the director for one and go on with
+   something else. All lamps green: set `status: passed`. No body goes into the lab, and nothing comes out but the plan.
 3. Tell building, with what is new in `tend`.
 
 Everything in a lab plot may be looked at. That holds for the lab alone.
 
-Next by the route: `brickworks` and `ore_line`, both untested as this was written. Then the ones the director asks for.
+The first set (`boiler_steam`, `twin_blast_furnace`, `brickworks`, `storage`, `ore_line`, `base`) has passed on the full pack. Next
+are the ones after it on the route that still say `untested`, then what the director asks for.
 
 ## The first of a kind
 
