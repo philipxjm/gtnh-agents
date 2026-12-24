@@ -78,7 +78,8 @@ Never assume a vanilla recipe or a vanilla way. Look it up:
   few ids with a number: dusts, ingots, plates, raw ores are all `gregtech:gt.metaitem.0x@nnnn`.
 - `find {what: "~iron"}`: blocks by what they are called, of those an agent has seen: nothing buried is known of.
   An ore is found by going where it shows (caves, cliffs, ravines) or by digging for it; rock dug blind may have
-  lava behind it, so carry blocks to shut the hole with. `block {at, machine: true}`: what a machine or a crop
+  lava behind it, so carry blocks to shut the hole with. In the dark an agent sees 3 blocks: `place` torches as it
+  goes through a cave, or it finds nothing there. `block {at, machine: true}`: what a machine or a crop
   keeps (progress, water, heat, growth).
 - `craft` works the way out itself from what is carried, through the things between, and says what is missing.
   Tools a recipe uses (hammer, mortar, saw, file, wrench) must be carried; they wear out.

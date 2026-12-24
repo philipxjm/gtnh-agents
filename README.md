@@ -196,7 +196,9 @@ reckoning of ways, on foot or dug, read that map and not the world. What was nev
 through it, and a tunnel takes it for rock and finds out what it is by digging. What was seen is remembered as it was
 then, by all the agents together, and kept with the world (`gtnhagents-seen.dat`). A machine's numbers are told only to
 one who has it in sight. What lives is heard within 16 blocks through walls; farther off, and dropped things, must be in
-sight. The dark is not reckoned with, and an agent is held to look all round itself. The config's `sight` section sets
+sight. How far off a thing is seen goes by the light on it: 3 blocks in
+the pitch dark, 32 by the moon, all the way from light 7 up; so a cave wants torches placed (one in the hand gives no
+light), and night vision does without. An agent is held to look all round itself. The config's `sight` section sets
 the ranges. That package is the referee: it is not loosened to make something work.
 
 ## Finding the way
