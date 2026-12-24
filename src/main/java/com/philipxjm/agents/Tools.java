@@ -152,6 +152,12 @@ final class Tools {
             + "the how and why of the pack). Read only.", NAME, "player:string:whose book (a player in the world); the agent's own unless given",
             "like:string:words to look for in the quests' names and texts", "id:string:a quest's id (as listed) for its full text",
             "limit:integer:how many quests to list (10 unless given)");
+        tool("tick", "Tick the box of an open quest in the quest book (a quest that wants only \"(checkbox)\": something to read or to know). Counts for the whole party.", NAME,
+            "id:string!:the quest's id (as 'quests' lists it)");
+        tool("handin", "Hand in to an open quest what it takes (\"(handed in)\" in what it wants): taken out of what the agent carries, and gone. Part of it may be handed in now and "
+            + "the rest later, by any member of the party. Also has the book look again at what is carried, for a quest that wants things only shown.", NAME, "id:string!:the quest's id (as 'quests' lists it)");
+        tool("claim", "Claim the reward of a done quest. Only the one agent the config names may; every other is refused. With no id: the quests whose rewards wait for it, and what each gives.", NAME,
+            "id:string:the quest's id", "choice:integer:where the reward is \"one of\" several: the number of the one wanted");
         tool("party", "The agent's party in the quest book, whose members share the quests they get done: who is in it, and which parties have invited the agent. "
             + "With 'accept' an invitation is accepted. That wipes the quests the agent did alone; the party's quests count as done for it, their rewards as claimed. "
             + "Seldom needed: where the config names a player, the agents are taken into that player's party by themselves.", NAME,
@@ -294,6 +300,8 @@ final class Tools {
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled); a full bucket is "
                 + "emptied against the face clicked (lava or water put into the cell on that side of the block)",
+            "sneak:boolean:with 'at' or 'on': click it crouching (a chest or a machine is not opened but built against; a GregTech screwdriver, wrench or "
+                + "soldering iron does its other work)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
                 + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, never the "

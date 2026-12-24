@@ -131,6 +131,64 @@ def power():
     check("the other plot was not touched", len(ask("lab_see", plot="t_a")["blocks"]) == 4, b)
 
 
+def multiblock():
+    """A Bricked Blast Furnace: 3 by 3 and 4 high of firebricks, hollow, its front one up on the north side."""
+    ask("lab_reset", plot="t_a")
+    brick, front = "gregtech:gt.blockcasings4@15", [5, 1, 4]
+    r = do("t_a", {"place": brick, "at": [4, 0, 4], "to": [6, 3, 6]}, {"place": "air", "at": [5, 1, 5], "to": [5, 3, 5]}, {"place": GT + "140", "at": front, "facing": "north"})
+    check("a Bricked Blast Furnace is built", r["ok"], r)
+    r = ask("lab_test", plot="t_a", ticks=40, steps=[], expect=[{"field": "mMachine", "at": front}])
+    check("it forms", r.get("passed") is True, r)
+    r = do("t_a", {"put": "minecraft:iron_ingot", "at": front})
+    check("it takes nothing by a side, and that is said", not r["ok"] and "slot" in r["failed"][0]["error"], r)
+    r = do("t_a", {"put": "minecraft:iron_ingot", "at": front, "slot": 0}, {"put": "minecraft:coal", "count": 8, "at": front, "slot": 1})
+    check("by its slots it does", r["ok"] and [d["wentIn"] for d in r["did"]] == [1, 8], r)
+    ask("lab_save", plot="t_a", **{"as": "t_bbf"})
+    r = ask("lab_test", plot="t_a", ticks=60, steps=[], expect=[{"field": "mProgresstime", "at": front, "min": 5}], **{"from": "t_bbf"})
+    check("a saved one forms again and burns", r.get("passed") is True, r)
+    r = ask("lab_test", plot="t_a", ticks=60, steps=[{"place": "air", "at": [4, 0, 4], "tick": 5}], expect=[{"field": "mMachine", "at": front, "max": 0}], **{"from": "t_bbf"})
+    check("with a brick out it does not stand", r.get("passed") is True, r)
+
+
+def electric():
+    """An Electric Blast Furnace with its hatches: repaired by duct tape, and an ingot of annealed copper made in it."""
+    ask("lab_reset", plot="t_e")
+    front, heatproof, coil = [5, 0, 4], "gregtech:gt.blockcasings@11", "gregtech:gt.blockcasings5@0"
+    r = do("t_e", {"place": heatproof, "at": [4, 0, 4], "to": [6, 0, 6]}, {"place": coil, "at": [4, 1, 4], "to": [6, 2, 6]}, {"place": "air", "at": [5, 1, 5], "to": [5, 2, 5]},
+           {"place": heatproof, "at": [4, 3, 4], "to": [6, 3, 6]}, {"place": GT + "91", "at": [5, 3, 5], "facing": "up"},
+           *({"place": GT + n, "at": at, "facing": to} for n, at, to in (("90", [4, 0, 5], "west"), ("71", [6, 0, 5], "east"), ("81", [5, 0, 6], "south"), ("51", [6, 0, 4], "north"),
+                                                                        ("41", [4, 0, 6], "west"), ("41", [6, 0, 6], "east"), ("1000", front, "north"))))
+    check("an Electric Blast Furnace is built", r["ok"], r)
+    feed = [{"put": "gregtech:gt.metaitem.01@2035", "at": [6, 0, 5]}, {"put": "gregtech:gt.integrated_circuit@11", "at": [6, 0, 5]}, {"fluid": "oxygen", "count": 1000, "at": [6, 0, 4]}]
+    power = [{"eu": 32, "at": at, "every": 1} for at in ([4, 0, 6], [6, 0, 6]) for _ in range(2)]
+    ingot = {"item": "gregtech:gt.metaitem.01@11345", "at": [5, 0, 6]}
+    r = ask("lab_test", plot="t_e", ticks=300, steps=feed + power, expect=[{"field": "mMachine", "at": front}, {"field": "mMaxProgresstime", "at": front, "max": 0}])
+    check("it forms, and out of repair it does not work", r.get("passed") is True, r)
+    r = do("t_e", {"use": "gregtech:gt.metaitem.01@32764", "at": [4, 0, 5], "side": "west"})
+    check("duct tape is taken by its maintenance hatch", r["ok"] and r["did"][0].get("answered"), r)
+    # (Turned on again only once the power runs: it would use up what the hatches hold and go off for want of more.)
+    mallet = {"use": "gregtech:gt.metatool.01@14", "at": front, "side": "north", "tick": 5}
+    r = ask("lab_test", plot="t_e", ticks=700, steps=power + [mallet], expect=[ingot])
+    check("then, turned on by a soft mallet, it makes annealed copper", r.get("passed") is True, r)
+
+
+def layout():
+    """GregTech's own plan of a Bricked Blast Furnace, and of an electric one with its hatches."""
+    ask("lab_reset", plot="t_a")
+    front = [5, 1, 4]
+    r = do("t_a", {"place": GT + "140", "at": front, "facing": "north"}, {"layout": 1, "at": front})
+    check("a Bricked Blast Furnace is laid out from its controller", r["ok"], r)
+    r = ask("lab_test", plot="t_a", ticks=40, steps=[], expect=[{"field": "mMachine", "at": front}])
+    check("and forms", r.get("passed") is True, r)
+    r = do("t_a", {"place": GT + "140", "at": [20, 1, 0], "facing": "south"}, {"layout": 1, "at": [20, 1, 0]})
+    check("one that would reach off the plot is refused, and told where to", not r["ok"] and "reach off the plot" in r["failed"][0]["error"], r)
+    b = [x["at"] for x in ask("lab_see", plot="t_a")["blocks"] if x["at"][0] > 10]
+    check("and nothing of it is set", b == [[20, 1, 0]], b)
+    check("nor of what stood there lost", len(ask("lab_see", plot="t_a")["blocks"]) == 34, b)
+    r = do("t_a", {"layout": 1, "at": [4, 0, 4]})
+    check("what is no controller has no plan", not r["ok"] and "controller" in r["failed"][0]["error"], r)
+
+
 def figures():
     def at():
         return {p["plot"]: p.get("by", []) for p in ask("lab")["plots"]}
@@ -281,12 +339,12 @@ def links():
 t = time.time()
 if not ask("lab").get("ok"):
     sys.exit("no lab on port %d" % PORT)
-for part in (plots, smelting, blueprint, power, figures, rain, links):
+for part in (plots, smelting, blueprint, power, multiblock, electric, layout, figures, rain, links):
     if sys.argv[3:] and part.__name__ not in sys.argv[3:]:
         continue
     print("-- " + part.__name__)
     part()
-for p in ("t_a", "t_b"):
+for p in ("t_a", "t_b", "t_e"):
     ask("lab_remove", plot=p)
 check("the plots are given up", not [p for p in ask("lab")["plots"] if p["plot"].startswith("t_")])
 print("%s in %.0f s" % ("all good" if not failed else "%d FAILED" % len(failed), time.time() - t))
