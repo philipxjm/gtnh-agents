@@ -80,6 +80,17 @@ final class Control {
             Agents.INSTANCE.leave(agent(q), "despawned");
             return Agent.yes();
         }));
+        route("/load", q -> now(() -> {
+            // How much of a tick goes where ("anew": and count from now on). "think", "view" (the server's
+            // view-distance, never over its own setting: an agent sees no farther than what is loaded), "eyes" (sight.micros, never over what the config gives) and "look" (that of all together) try another setting till the server starts again.
+            if (q.has("think")) Load.think(Math.max(0, Math.min(40, num(q, "think", 15).intValue())));
+            if (q.has("view")) net.minecraft.server.MinecraftServer.getServer()
+                .getConfigurationManager()
+                .func_152611_a(Math.max(3, Math.min(Load.view(), num(q, "view", 8).intValue())));
+            if (q.has("look")) Load.look(Math.max(0, Math.min(40, num(q, "look", 10).intValue())));
+            if (q.has("eyes")) Load.eyes(num(q, "eyes", 700).intValue());
+            return Load.told(flag(q, "anew"));
+        }));
         route("/state", q -> now(() -> agent(q).state()));
         route("/block", q -> now(() -> {
             int[] at = ints(q, "at", 3);

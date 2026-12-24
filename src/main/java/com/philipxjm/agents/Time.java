@@ -30,7 +30,7 @@ public final class Time {
 
     /** The orders that only look: any other ends a hold, for a planner that acts has done its thinking (and none may act in no time). */
     private static final Set<String> LOOKS = new HashSet<>(
-        Arrays.asList("time", "agents", "state", "block", "region", "ground", "entities", "inbox", "next", "wait", "players", "made", "pins", "jobs", "quests", "recipes", "items", "find", "lab", "lab_see"));
+        Arrays.asList("time", "load", "agents", "state", "block", "region", "ground", "entities", "inbox", "next", "wait", "players", "made", "pins", "jobs", "quests", "recipes", "items", "find", "lab", "lab_see"));
 
     /** Set at the loop's first turn: the mixin is in place. */
     private static volatile boolean hooked;
