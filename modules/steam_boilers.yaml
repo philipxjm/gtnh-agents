@@ -1,6 +1,6 @@
 name: steam_boilers
 about: Ten high pressure coal boilers on one pipe, 150 L of steam a tick. It is lv_power without its turbines, for turbines that stand elsewhere.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [6, 2, 5]
 
 legend:
