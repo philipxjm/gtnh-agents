@@ -479,6 +479,8 @@ class Scheduler:
         base = s.config["base"]
         if r.at == GATHER:
             routine, args = "gather", {**r.args, "count": runs, "store": base}
+            if r.tools:
+                args["tools"] = list(r.tools)
             if s.config["found"].get(args["what"]):
                 args["near"] = s.config["found"][args["what"]]
         elif r.at == FILL:

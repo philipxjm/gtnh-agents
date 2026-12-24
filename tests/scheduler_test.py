@@ -282,6 +282,13 @@ class Playing(unittest.TestCase):
         self.play(fake, s, lambda: "release" in (fake.all[b].get("note") or ""))
         self.assertEqual("done", fake.all[a]["status"])
 
+    def test_a_tool_for_gathering_is_named(self):
+        fake = Fake(2, {"gt:hammer@0": 1})
+        world = self.world(gather=[{**GATHER[0], "tools": ["ore:craftingToolHardHammer"]}])
+        id = self.goal(fake, {"minecraft:iron_ore@0": 4})
+        self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done")
+        self.assertEqual([["ore:craftingToolHardHammer"]], [j["args"].get("tools") for j in fake.all.values() if j.get("routine") == "gather"])
+
     def test_failures_are_tried_again(self):
         fake = Fake(6)
         fake.breaks = {"craft": ["died: fell", "hungry: nothing to eat"], "gather": ["time: too slow"]}

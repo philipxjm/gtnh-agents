@@ -48,6 +48,9 @@ A job on the board with a `routine` is started as soon as someone is free. In it
 chests. The others are held for whoever builds with them, and what comes after waits for their `release ID`; say with
 `machine` where the new machine stands. A milestone's `shortcut` is for a person and is not scheduled.
 
+A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
+that. Whoever posts the job does, and only for a field our own agents planted.
+
 ## What it does not know
 
 - Liquids and power: water is taken to be there, a machine to be fed.
