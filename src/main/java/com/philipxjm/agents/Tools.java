@@ -313,6 +313,8 @@ final class Tools {
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled); a full bucket is "
                 + "emptied against the face clicked (lava or water put into the cell on that side of the block)",
+            "sneak:boolean:with 'at' or 'on': click it crouching (a chest or a machine is not opened but built against; a GregTech screwdriver, wrench or "
+                + "soldering iron does its other work)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
                 + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, never the "
