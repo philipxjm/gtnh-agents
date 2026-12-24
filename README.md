@@ -229,7 +229,9 @@ the ranges. That package is the referee: it is not loosened to make something wo
 mod's machine need no names), `Pathfinder` searches places a body can stand, float or cling (A*, a few milliseconds
 of each tick, 40000 places at most; a search cut short by that or by what nobody has seen yet gives the part of the way
 found, and the rest is searched from its end), and `Navigate` walks it with a player's keys, opening doors by hand
-and searching again when the world is not as planned. An answer says how long it took (`ticks`), how much of that
+and searching again when the world is not as planned. Over open ground nobody has seen it
+guesses that a way goes on, walks only as far as is seen, looks, and searches again: it learns of the ground by
+looking, never beforehand, and gives the guessing up when it leads nowhere or far round (`tests/walk.py`). An answer says how long it took (`ticks`), how much of that
 was search (`thought`), and, when there is no way, the nearest place a body gets to.
 
 Where no way goes on foot, `Burrow` searches over whole cells whose steps may break what is in the way (a tunnel, a
@@ -350,6 +352,7 @@ The tests drive a live server and are tied to the author's two test servers (see
     tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
     tests/route.py           # the routes to LV and MV in brain/route: the data holds together (needs no server)
     tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
+    tests/walk.py            # out of mud and shallow water, and trips over unseen land (Forge and the mod are enough)
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
