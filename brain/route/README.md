@@ -3,8 +3,11 @@
 From a flint pickaxe to the first LV machines in GT New Horizons 2.9.0, for a swarm on Peaceful. `lv.json` is the
 same route as data, `route.py` counts it, and `tests/route.py` checks that this page and the data agree.
 
-**Nothing here has been run in the game.** Recipes and amounts were read from the 2.9.0 sources. Those not found
-there say `"checked": false` in `lv.json` and are listed at the end. Minutes are estimates.
+**The route has not been played.** Its main recipes and pick levels were checked in the running game and are listed at
+the end. The rest were read from the 2.9.0 sources, and those not found there say `"checked": false` in `lv.json`.
+Minutes are estimates.
+
+It starts with a flint pickaxe in hand. Making that is not counted: it takes three blank patterns (head, binding, rod).
 
 ## The goal
 
@@ -13,18 +16,19 @@ there say `"checked": false` in `lv.json` and are listed at the end. Minutes are
 
 ## What decides the time
 
-The longest chain is about 3 h 5 min to the turbine and 4 h 30 min to the bender. The first 110 minutes rest on
-guesses at how long finding things takes; the steel waits after that are read from the recipes.
+The longest chain is about 2 h 50 min to the turbine and 4 h 10 min to the bender. The first 100 minutes rest on
+guesses at how long finding things takes; the steel waits after that are counted from the recipes.
 
 smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces > steel > turbine
 
-1. **Diamonds are the hidden gate.** A firebrick casing wants concrete, concrete wants stone dust, and stone dust was
-   found only as a macerator's product. A steam macerator takes two diamonds. A flint or new
-   iron pick does not break diamond ore; by source a new bronze head breaks the small ore. So build the one-block
-   smeltery early and cast bronze heads in clay casts, which need no zinc.
-2. **Stone dust is slow.** One takes 40 seconds in a steam macerator, and the first furnace wants 36. Two macerators
-   halve that. Feed them gravel before any ore.
-3. **Coke makes steel in 4 minutes, coal in 6** (by source, untested), and takes 2 a steel in place of 4. Light the first coke oven within
+1. **Diamonds are the hidden gate.** A firebrick casing wants concrete, concrete wants stone dust, and no practical way
+   to stone dust was found without a macerator. A steam macerator takes two diamonds. A flint or new iron pick (level
+   2) does not break diamond ore; a new bronze one (level 3) breaks the small ore. So build the one-block smeltery
+   early and cast bronze heads in clay casts, which need no zinc.
+2. **Make stone dust from cobblestone, not gravel.** One takes 10 seconds in a steam macerator, against 40 from
+   gravel. The first furnace wants 36: 6 minutes in one macerator. So the first two diamonds are enough to start, and
+   stone dust goes before any ore.
+3. **Coke makes steel in 4 minutes, coal in 6**, and takes 2 a steel in place of 4. Light the first coke oven within
    the first half hour. Three ovens keep four blast furnaces.
 4. **Light each blast furnace the moment it stands.** Use the first ingot for flint and steel, so that sulfur is
    fetched while the furnaces go on. No sulfur means no rubber, no cable and no circuit.
@@ -59,8 +63,8 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Raw Chalcopyrite Ore | 543 | 819 |
 | Raw Brown Limonite Ore | 610 | 815 |
 | Sand | 573 | 641 |
-| Gravel | 304 | 396 |
-| Cobblestone | 334 | 382 |
+| Cobblestone | 394 | 502 |
+| Gravel | 244 | 276 |
 | Raw Cassiterite Sand Ore | 191 | 245 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
@@ -73,7 +77,7 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 | Zinc Gravel Ore | 1 | 1 |
 | Steel Ingot | 24 | 93 |
 
-Also two blank patterns and about 101 buckets of water (161 for all), not counting the 16 that fill
+Also two blank patterns for the brick forms (five from nothing, with the three for the flint pickaxe) and about 101 buckets of water (161 for all), not counting the 16 that fill
 each boiler. Water in the open is finite, so work by a large lake.
 
 The second column includes a second pair of blast furnaces.
@@ -100,8 +104,9 @@ bring fuel and water and carry off the steel. A boiler that ran dry while hot ex
 
 ## Quests that help
 
-The route needs none of these, and nothing is taken off the amounts for them. Agents can not hand in, tick or claim
-a quest, so **a person has to do each one**. Rewards go to each player, not once to the party.
+The route needs none of these, and nothing is taken off the amounts for them. Rewards go to each player, not once to
+the party. By Richie's decision only Richie and one agent claim them, so **count on two of each reward at most**. The
+order that lets the agent claim is still being built; until it is in, a person has to do each quest.
 
 | Quest | Gives | Without it |
 |---|---|---|
@@ -110,37 +115,42 @@ a quest, so **a person has to do each one**. Rewards go to each player, not once
 | *Gypsum*; *Lapis, Lazurite, Sodalite, Calcite* | 16 gypsum or 16 calcite dust each | mine 16 more |
 | *Time to Get Some Steel*; *Lit Way to Get Charred*; *Obzinite* | 32 coke; 2 steel; 8 steel, by choice | make them |
 
-If a player is on, the first two are worth asking for at the start. In `lv.json` they are the `shortcut` of
-`better_pick` and `zinc`, marked `needs_person`. The iron head must be levelled by use before it breaks what a new
-bronze one does, but it can start as soon as it is given. It is one pick where the route casts three.
+The first two are worth doing at the start. In `lv.json` they are the `shortcut` of `better_pick` and `zinc`, marked
+`needs_person`, with `claimers` for how many can have the reward. A new pick with the iron head is level 2: it breaks
+redstone at once, but not cassiterite or diamond until it is levelled by use. So it does not replace the bronze heads.
 
-## To check in the running game
+## Checked in the running game
 
-First the ones that could change the route:
+| What | Result |
+|---|---|
+| Stone dust | cobblestone, stone and gravel macerate to one each: 98 ticks at 4 EU/t, gravel 400 at 2 (a steam macerator takes twice as long). No practical way without a macerator was found, though not every machine was looked through |
+| Pick levels wanted | cassiterite sand 1, redstone 2, cassiterite 3, small diamond 3, diamond 4 |
+| New Tinkers pickaxes | iron head level 2, bronze head level 3 |
+| Bronze pickaxe head | 144 mB, one ingot; the clay cast is used up |
+| Zinc gravel ore | wants a pickaxe of level 1, though it is gravel; one zinc ingot in a furnace, or 144 mB in a smeltery |
+| Bricked Blast Furnace | 1 iron and 2 coal coke, 4800 ticks, 1 steel |
+| Two on a shared wall | both form and make steel; 52 casings for the pair, 32 for one alone, controllers not counted |
+| Seared stone | 360 mB in a casting basin; a stone or cobblestone melts to 18 mB, so 20 a block |
+| Casting table | 1 seared stone, 4 seared bricks blocks, 2 seared brick items |
 
-1. `recipes` for stone dust: is there any way without a macerator? Does cobblestone macerate to it, as the quest says?
-2. What pick level cassiterite sand, cassiterite, redstone, diamond and small diamond ore want. Source says 1, 3, 2, 4
-   and 3; the playbook says level 1 breaks tin veins. And what level a new bronze and a new iron
-   head have, and reach.
-3. A bronze pickaxe head from a clay cast: what it costs, and that zinc gravel smelts to zinc.
-4. A Bricked Blast Furnace with 1 iron and 2 coke: 4800 ticks?
-5. A second blast furnace on a shared wall: 20 new casings, and both form?
-6. The block of seared stone that a casting table wants, cast in a basin: how much seared stone does one stone melt to?
+## Still to check
 
-Then the recipes not read or not found in source: sticks, iron block, cauldron, coke oven bricks (block) and
+Recipes not read or not found in source: sticks, iron block, cauldron, coke oven bricks (block) and
 controller, steel nuggets, seared bricks and channel, glass, and the power of the compressor for cast iron and wood
 plates.
+
+By source a Tinkers shovel of any level gets zinc gravel too.
 
 ## The data
 
 - `items`: a key, its name and its id. `kinds`: which item stands for a kind such as `ore:sand` in the counts.
 - `recipes`: `out`, `in`, `tools` (not used up), `at`, `ticks` for one run (in the bronze machine, twice the
   recipe's own), `steam` in L a run. `alt` marks a second way.
-- `gather`: what to break, the pick level, and how to look. Never where.
+- `gather`: what to break, the pick level, and how to look. Never where. `level_checked`: the level was seen in game.
 - `milestones`: `needs`, `keep` (machines it leaves standing), `after` (the only order), `agents` (the most that
   help), `long` (waiting, not work), `stock` (what it makes is laid by for later milestones), `overhead` (guessed
   minutes for finding, walking and building), `module` (the building module it places), `shortcut` (a quest that
-  a person can do in its place).
+  can help; `instead` says what it saves).
 
     ./route.py                       # everything
     ./route.py --until steam_turbine

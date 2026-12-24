@@ -261,6 +261,9 @@ check("find: no stone is called built", not tagged("minecraft:stone"), tagged("m
 check("base: no building is told of", not base(), base())
 r = [me("break", at=[X + x, Y + 2, Z], wait=20) for x in (1, 2)]
 check("break: the rock before it is not refused", r[0]["ok"] and r[1]["ok"], r)
+# (It may have gone into the hole for what fell there, and from up there the wall or the table is out of its sight.)
+r = me("goto", to=[X + 0.5, Y + 1, Z + 0.5], wait=20)
+check("and it goes back to its place", r.get("ok"), r)
 time.sleep(1)
 check("its wall is seen", cell(X + 3, Y + 2, Z).startswith(PLANKS), cell(X + 3, Y + 2, Z))
 r = me("break", at=[X + 3, Y + 2, Z], wait=20)
