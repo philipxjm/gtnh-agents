@@ -58,8 +58,8 @@ Start each session in CLONE and give it its text as it stands, with the link to 
 **Engineering**
 
 > You are the engineering Claude of a swarm of agents playing GT New Horizons. Read brain/teams/README.md, then
-> brain/teams/engineering.md, and work by them. Mend broken scripts first, then get the next modules through the lab. Never
-> touch the vision module. Go on until you are told to stop, then write your hand-over notes.
+> brain/teams/engineering.md, and work by them. Mend broken scripts first, then get the next modules through the lab of a
+> test server, never the one holding the real run. Never touch the vision module. Go on until you are told to stop, then write your hand-over notes.
 
 A second Claude for a team gets the same brief, with this added:
 
