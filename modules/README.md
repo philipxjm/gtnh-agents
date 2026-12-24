@@ -24,6 +24,9 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `lv_power_direct` | 6 x 3 x 5 | the same with two turbines on the pipe and no battery: 64 EU a tick, or its steam for others |
 | `base_furnace` | one chunk | the furnace on steam, one of each of those two, and `lv_machines` |
 | `base_lv` | one chunk | the first four of these LV ones, joined by a power line |
+| `workshop` | 7 x 3 x 5 | the 13 LV machines of the way to MV on one cable; pumps bring rubber and lubricant into the assemblers beside |
+| `storage_wall`, `storage_parts` | 8 x 5 x 3 | 18 drawers for 36 kinds each, one for raw materials and one for parts, sorted as `storage` is |
+| `base_mv` | two chunks | 30 boilers on one steam line, so that furnace and workshop run together, and the two walls. One lot is free |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
@@ -32,7 +35,10 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
     tests/modules.py 25620 boiler_steam   build it in the lab of a running server and run its tests
 
 `lab/*.json` holds what the lab is sent, with exact ids and the plot's cells: `do` is a list for `lab_do`, and each of
-`tests` has the `ticks`, `steps` and `expect` of a `lab_test`.
+`tests` has the `ticks`, `steps` and `expect` of a `lab_test`. A test with a `first` begins with that one: its steps are done
+once, and `tests/modules.py` looks every 200 ticks whether what it expects is so. Only then, on the same plot and without a
+reset, does the test itself run. So a furnace is loaded when its batteries are ready and not at a guessed tick. The `ticks` of
+`first` are the longest it waits.
 
 ## What the source says that shapes them
 
@@ -82,7 +88,8 @@ Pipes and cables hold to their own kind and to what they `join`, and to nothing 
 
 A chunk is four lots of 8 by 7 and a corridor two wide between them (z 7 and 8). Lots north of it take a module as
 drawn. Lots south of it take the module turned half about. So a module's south side is always to the corridor and its
-north side to the way round the outside, where bodies walk.
+north side to the way round the outside, where bodies walk. The chunk to the east
+has the same lots with a 2 to their names, and the corridor and its lines go on into it.
 
 A line runs along the corridor at its type's own height, and a port for a pipe is on the south side at that height:
 steam 0, items 1, power 2, other fluids 3. Joining two ports is then a straight pipe from each to the corridor and one
