@@ -24,7 +24,7 @@ class Mod:
             try:
                 return dict(json.loads(e.read().decode()), ok=False, code=e.code)
             except ValueError:
-                raise Down("%s: %s" % (order, e)) from e
+                return {"ok": False, "code": e.code, "error": "%s: %s" % (order, e)}
         except (OSError, ValueError) as e:
             raise Down("%s: %s" % (order, e)) from e
 
@@ -79,7 +79,7 @@ class Runner:
 class World:
     """A world's own directory: what the scheduler was told (scheduler.json), the recipes read, and the lock."""
 
-    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "speed": 1, "found": {},
+    NEW = {"base": None, "radius": 16, "machines": {}, "gather": [], "pins": {}, "reserved": [], "routes": [], "found": {},
            # What idle hands lay in, up to so many.
            "levels": {"ore:logWood": 64, "minecraft:cobblestone@0": 128, "minecraft:gravel@0": 32, "minecraft:coal@0": 32, "any:food": 32}}
 

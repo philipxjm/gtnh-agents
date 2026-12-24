@@ -63,6 +63,7 @@ class Scheduler:
     def __init__(self, mod, world, runner=None, ahead=8, clock=time.time, log=print):
         """`runner` None: bodies are only written on the board (`who`), for whoever carries the jobs out."""
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
+        self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
 
     # ------------------------------------------------------------------------------------------ the board
@@ -89,10 +90,25 @@ class Scheduler:
             raise Down("the mod is older than the scripts' interface: its board keeps no data with a job")
         return a["job"]
 
+    def ticks(self):
+        """(The game's tick, how many run in a second now.) What a furnace takes is counted in these: time may be warped."""
+        a = self.mod("time")
+        if a.get("ok"):
+            self.held = a.get("now") == "held"
+            return a["tick"], a.get("ticksPerSecond") or 20
+        if a.get("code") != 404:
+            raise Down("time: %s" % a.get("error"))
+        # (A mod from before `time`: its ticks run by the clock.)
+        return self.clock() * 20, 20
+
     # ------------------------------------------------------------------------------------------ one round
 
     def tick(self):
         """Look, plan and hand out once. Answers with the plan."""
+        self.ticks()
+        if self.held:
+            # (A planner has stopped time to think. A job posted now would let it go on.)
+            return None
         with self.world.lock():
             self.settle(self.jobs())
         seen = self.look()
@@ -137,6 +153,7 @@ class Scheduler:
         s.mark = self.mark(s.jobs)
         bodies = [a for a in self.need("agents")["agents"] if a.get("alive", True)]
         s.now = self.clock()
+        s.tick, self.pace = self.ticks()
         if not bodies:
             return None
         store = self.need("store", name=bodies[0]["name"], near=s.config["base"], radius=s.config["radius"])
@@ -221,7 +238,7 @@ class Scheduler:
                 continue
             if j.get("routine") and j["status"] != "open":
                 continue
-            waits = any(status.get(i) in GOING for i in d.get("after") or ()) or d.get("ready", 0) > s.now
+            waits = any(status.get(i) in GOING for i in d.get("after") or ()) or d.get("ready", 0) > s.tick
             out.append((j, waits, d.get("urgency", 0) + (LATER if waits else 0)))
         return sorted(out, key=lambda w: (-w[2], w[0].get("created", 0)))
 
@@ -243,14 +260,14 @@ class Scheduler:
 
     def settle(self, jobs):
         """Failures tried again or left to their team, bodies lost, loads that are to be collected."""
-        now, by = self.clock(), {j["id"]: j for j in jobs}
+        (tick, pace), now, by = self.ticks(), self.clock(), {j["id"]: j for j in jobs}
         alive = {a["name"]: a for a in self.need("agents")["agents"] if a.get("alive", True)}
         free = self.runner.free() if self.runner else None
         self.fetched &= {j["id"] for j in jobs if j["status"] == "taken"}
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             d, idle = data(j), now - j["updated"] / 1000
-            ours = "step" in d
+            ours, ended = "step" in d, tick - idle * pace      # (the tick it changed at, as near as can be told)
             if j["status"] == "taken" and j.get("routine") and idle > 60:
                 who = j.get("who")
                 if who not in alive or free is not None and who in free and not alive[who].get("task"):
@@ -272,21 +289,21 @@ class Scheduler:
                 self.post(id=j["id"], data=d)
             elif j["status"] == "done" and d.get("every") and not d.get("next"):
                 # (What grows again: come back when it has.)
-                new = self.post(**{k: j[k] for k in ("goal", "done", "routine", "args", "team", "at", "area") if k in j}, data={**d, "ready": j["updated"] / 1000 + d["every"], "tries": 0})
+                new = self.post(**{k: j[k] for k in ("goal", "done", "routine", "args", "team", "at", "area") if k in j}, data={**d, "ready": round(ended + 20 * d["every"]), "tries": 0})
                 self.post(id=j["id"], data={**d, "next": new["id"]})
             elif j["status"] == "done" and d.get("phase") == "load" and not d.get("next"):
                 # (What comes only now and then is not waited for; it stays where it is.)
                 sure = {k: int(n) for k, n in d["makes"].items() if n == int(n)} or {k: max(1, int(n)) for k, n in list(d["makes"].items())[:1]}
-                late = j["updated"] / 1000 + d["wait"]
+                late = round(ended + 20 * d["wait"])
                 new = self.post(goal="Collect %s" % self.some(d["makes"]), routine="collect", team=j.get("team"),
-                                args={"what": "|".join(sure), "count": sum(sure.values()), "from": d["at"], "store": self.rules()["base"]}, note="ready about " + time.strftime("%H:%M", time.localtime(late)),
+                                args={"what": "|".join(sure), "count": sum(sure.values()), "from": d["at"], "store": self.rules()["base"]}, note="done in about %s of the game's time" % span(max(0, late - tick) / 20),
                                 data={k: v for k, v in {**d, "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
                 self.post(id=j["id"], data={**d, "next": new["id"]})
 
     def again(self, j, note, was):
         d = {**data(j), "tries": data(j).get("tries", 0) + 1}
         if d.get("phase") == "collect":
-            d["ready"] = self.clock() + 30
+            d["ready"] = self.ticks()[0] + 600
         self.log("%s again (%d): %s" % (j["id"], d["tries"], note))
         self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d)
 
@@ -320,8 +337,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
-        kinds, base = self.book.kinds, s.config["base"]
-        s.left = {}
+        s.left, s.steps = {}, list(plan.steps.values())
         for j in s.jobs:
             if j["status"] == "open" and "step" in data(j) and data(j).get("phase") != "collect":
                 s.left.setdefault(data(j)["step"], []).append(j)
@@ -335,7 +351,7 @@ class Scheduler:
         # Everything that may be begun or that keeps things back, the longest chain first.
         line = [(step.rank, 1, step) for step in plan.steps.values()]
         for j in s.jobs:
-            if j["status"] == "open" and data(j).get("phase") == "collect" and data(j).get("ready", 0) <= s.now:
+            if j["status"] == "open" and data(j).get("phase") == "collect" and data(j).get("ready", 0) <= s.tick:
                 line.append((data(j).get("rank", 0), 2, j))
         for j, waits, urgency in s.wishes:
             line.append((urgency * Planner.URGENT + data(j).get("then", 0), 0, (j, waits)))
@@ -401,7 +417,7 @@ class Scheduler:
                 ready = half
             else:
                 over = half
-        each = r.ticks / 20 / s.config["speed"]
+        each = r.ticks / 20
         # (Not a trip for every ingot; but what takes minutes a piece is begun with the first.)
         least = 1 if r.at in (GATHER, FILL) else 4 if r.back else 16 if r.at == HAND else max(1, math.ceil(60 / max(each, 0.1)))
         go = ready if ready >= min(step.runs, least) else 0
@@ -414,7 +430,7 @@ class Scheduler:
             # three minutes' work, or something pressing would wait long for its turn.
             size, most = 16 * s.machines[r.at], 0 if s.using[r.at] else 1
         elif r.at in CASTING:
-            size, most = 1, 0 if any(s.using[c] for c in CASTING) else 1
+            size, most = 1, 0 if any(s.using[c] for c in CASTING) or self.fouled(s, r) else 1
         else:
             most = s.machines[r.at] - s.using[r.at]
             # (No more in one than its share of all that is to come: the others will be empty again before it is done.)
@@ -428,6 +444,15 @@ class Scheduler:
         # What there is of its things but cannot be used yet is kept for its next turn.
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size)))))
+
+    def fouled(self, s, r):
+        """Whether another metal is left in the smeltery that there is still use for. The lowest runs out first, whatever is
+        wanted, so that one is used up before. (With no use for it left, the routine finds it there and says so.)"""
+        last = max((j for j in s.jobs if j.get("routine") == "cast" and j["status"] in ("done", "blocked")), key=lambda j: j["updated"], default=None)
+        if last is None or not (data(last).get("spill") or last["status"] == "blocked"):
+            return False
+        metal = last["args"]["metal"]
+        return metal != r.args["metal"] and any(t.recipe.args.get("metal") == metal for t in s.steps)
 
     def step(self, s, step, runs, solid, each):
         """One job of a step: posted, and given to a body if one is free. False when no more of it is to be posted now."""
@@ -446,6 +471,8 @@ class Scheduler:
             return False
         makes = {k: runs * q for k, q in (*r.out.items(), *r.back.items()) if not k.startswith("fluid:")}
         d = {"step": r.key, "for": sorted(step.wants)[:8], "takes": takes, "makes": makes, "tries": s.tried.get(r.key, 0), "rank": round(step.rank)}
+        if r.spill:
+            d["spill"] = r.spill
         if r.tools:
             d["tools"] = list(r.tools)
         item = next(iter(makes))
@@ -565,7 +592,8 @@ class Scheduler:
                 if str(e) != down:
                     self.log("waiting: %s" % e)
                 down = str(e)
-            time.sleep(rest if down is None else 5)
+            # (With time warped more happens in a second.)
+            time.sleep(max(0.25, rest * min(1, 20 / self.pace)) if down is None else 5)
 
 
 def cost(takes, runs):
