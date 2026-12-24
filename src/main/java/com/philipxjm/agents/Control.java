@@ -478,6 +478,9 @@ final class Control {
             } else who = agent(q).player.getUniqueID();
             return Quests.told(who, q.has("like") ? str(q, "like") : null, q.has("id") ? str(q, "id") : null, Math.max(1, Math.min(40, num(q, "limit", 10).intValue())));
         }));
+        route("/tick", q -> now(() -> Claims.tick(living(q), str(q, "id"))));
+        route("/handin", q -> now(() -> Claims.handIn(living(q), str(q, "id"))));
+        route("/claim", q -> now(() -> Claims.claim(living(q), str(q, "id"), q.has("choice") ? num(q, "choice", -1).intValue() : null)));
         route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
         route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
