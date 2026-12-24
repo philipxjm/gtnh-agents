@@ -140,7 +140,8 @@ final class Tools {
             + "its box, whether the agent is inside it, its chests (and what the agents remember each to hold), furnaces, crafting tables and machines by "
             + "name, beds, doors, and its fields (tilled earth, what grows, how much is ripe). Use it on arriving where a player lives, and before choosing "
             + "where to dig, build or farm: all inside a box is the player's. With 'claim' a box is added by word to what is kept (a garden, a wall of plain "
-            + "earth); 'unclaim' gives one up.", NAME, "near:pos:[x, y, z] to look about, if not where the agent stands", "player:string:or: about where this player stands",
+            + "earth); 'unclaim' gives one up. \"homes\" are the agents' own: a dozen blocks or more that they put down with a chest, a table or a furnace among them, "
+            + "with the ground under them. No order breaks those without \"built\": true, which there needs no player's word: give it to alter the home, not to gather.", NAME, "near:pos:[x, y, z] to look about, if not where the agent stands", "player:string:or: about where this player stands",
             "radius:integer:how far to look, 96 at most (48 unless given)", "claim:array:[x0, y0, z0, x1, y1, z1]: keep this box as somebody's, at a player's word",
             "as:string:the claim's name (\"Phil's orchard\")", "by:string:the player who asked for the claim", "unclaim:string:the name of a claim to give up");
         tool("follow", "Keep by a player: the agent comes after them wherever they walk and stands by when they stand, till it is stopped ('stop') or the time is "
@@ -254,7 +255,7 @@ final class Tools {
             + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "near:pos:[x, y, z] of the store, if not where the agent stands",
             "radius:integer:chests within so many blocks of the place (16 unless given)", "in:string:what counts as a chest (chests of every sort unless given)", WAIT);
-        tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room. "
+        tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room; all full, and a chest carried, that is put down beside them and filled. "
             + "With no 'what' (or \"all\") everything that stacks goes, and tools, buckets and books are kept.", NAME,
             "what:string:the kind to put away (as for 'find'), or an array of kinds", "except:string:a kind to keep back",
             "near:pos:[x, y, z] of the store, if not where the agent stands", "radius:integer:chests within so many blocks of the place (16 unless given)",
@@ -303,7 +304,7 @@ final class Tools {
             + "item), and what any furnace has done taken out on the way. With 'stay' the agent waits by them and brings the lot out; without, they are left "
             + "burning (\"burning\"), and a later 'smelt' with no 'what' fetches what all the furnaces near have made.", NAME,
             "what:string:the kind of item to smelt, as for 'find' (none: only fetch what is done)", "count:integer:how many (all carried unless given)",
-            "fuel:string:the kind of item to burn (minecraft:coal, which is charcoal too, unless given; \"ore:logWood\", \"any:fuel\")", "stay:boolean:wait for it and bring it out",
+            "fuel:string:the kind of item to burn (unless given minecraft:coal, which is charcoal too, or with none carried logs; \"ore:logWood\", \"any:fuel\")", "stay:boolean:wait for it and bring it out",
             "near:pos:[x, y, z] of the furnaces, if they are not where the agent stands (with none within 'radius', the nearest within 64 blocks is gone to)",
             "radius:integer:how far to look for furnaces (16 unless given)", "ticks:integer:give up waiting after this many ticks (14400 unless given)", WAIT);
         tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
