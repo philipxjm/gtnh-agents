@@ -39,7 +39,7 @@ runs:                   # by the batch: the time each works, taken over the day
 tend:
   - Build the wiremill and the bender first, as the route does. The others have their places kept.
   - Wiremill, bender and coils want an integrated circuit set to the recipe's number in the circuit slot. It is not used up. With none they do nothing and say nothing.
-  - The electric furnace takes 10 heatproof casings and 16 coils, 60 invar plates and 10 frames, 128 double wires of cupronickel and 4608 L of molten tin among them.
+  - The electric furnace takes 9 heatproof casings and 16 coils: 54 invar plates and 9 frames, 128 double wires of cupronickel and 4608 L of molten tin among them, and 192 aluminosilicate wool.
   - Give the electrolyzer a water cell and two empty ones. It gives a cell of oxygen, a thousand litres, in 100 s, and the hydrogen leaves in its own cells. Left as a gas the hydrogen fills the machine and stops it.
   - All five at once draw about 100 EU a tick. The boilers give 64, and batteries the rest.
 
