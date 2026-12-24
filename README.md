@@ -147,7 +147,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
-| `/use {at, side?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak`; `told` is what the game said to it in chat |
+| `/use {at, side?, toward?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak`; `told` is what the game said to it in chat |
 | `/use {release?}` | use what is in hand (eat, draw a bow) |
 | `/select {slot}` | the hotbar slot in hand |
 | `/click {slot, button, mode}`, `/close` | the open window, as a mouse does (slot -999: outside) |
@@ -184,7 +184,7 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/craft {what, count, using?}` | made from what is carried: the way worked out through the things between, laid out by hand in the grid or at a crafting table |
 | `/tend {at, take?, put?, then?}` | one visit to a chest, furnace, machine or table of parts: things taken out and put in by slot or by kind |
 | `/smelt {what, count?, fuel?, stay?}` | what is carried shared between the furnaces near, each with the fuel for its share |
-| `/use {at or on, with, times?, area?, sneak?}` | a carried thing used on a block, on the nearest blocks of a kind (buckets filled at water sources), or on every block of a kind in a box (a field tilled, sown) |
+| `/use {at or on, with, side?, toward?, times?, area?, sneak?}` | a carried thing used on a block (with `toward`, where GregTech's wrenches and cutters take it for that side), on the nearest blocks of a kind (buckets filled at water sources), or on every block of a kind in a box (a field tilled, sown) |
 | `/fetch`, `/stow`, `/store` | the chests about a place as a store: what the agents saw in them is remembered by all |
 | `/mend {what?, with?}` | worn Tinkers tools mended at a Tool Station near |
 | `/queue {orders:[…]}` | orders one after another as one task (`"anyway": true` to go on past one that fails) |

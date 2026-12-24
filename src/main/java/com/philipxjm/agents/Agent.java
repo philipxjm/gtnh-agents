@@ -312,6 +312,17 @@ final class Agent {
         return hit;
     }
 
+    /** The same, where GregTech takes the click for a side ({@link #grid}). */
+    MovingObjectPosition aim(int x, int y, int z, int side, int toward) {
+        String[] why = new String[1];
+        if (!Sight.known(player.worldObj, x, y, z)) throw new IllegalArgumentException(unseen(x, y, z));
+        if (player.worldObj.isAirBlock(x, y, z)) throw new IllegalArgumentException("nothing at " + x + " " + y + " " + z);
+        MovingObjectPosition hit = grid(player.worldObj, eye(), x, y, z, reach(), side, toward, why, null);
+        if (hit == null) throw new IllegalArgumentException(why[0]);
+        look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
+        return hit;
+    }
+
     /** Where a line from an eye lands on a block, in sight and within an arm of it; or null, and why not. */
     static MovingObjectPosition sight(World w, Vec3 eye, int x, int y, int z, double reach, int wantSide, String[] why) {
         return sight(w, eye, x, y, z, reach, wantSide, why, null);
@@ -335,18 +346,7 @@ final class Agent {
         // swing at grass or a crop into a blow at whoever stands near the line of it, so such a block is in sight
         // only with nobody within half a block of the line.)
         final double wide = b.getCollisionBoundingBoxFromPool(w, x, y, z) == null ? 0.5D : 0D;
-        List<Entity> bodies = null;
-        for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, net.minecraft.util.AxisAlignedBB.getBoundingBox(Math.min(eye.xCoord, x0) - 1D, Math.min(eye.yCoord, y0) - 2D, Math.min(eye.zCoord, z0) - 1D, Math.max(eye.xCoord, x1) + 1D, Math.max(eye.yCoord, y1) + 1D, Math.max(eye.zCoord, z1) + 1D))) {
-            Entity e = (Entity) o;
-            if (e == self || e.isDead || !e.canBeCollidedWith()) continue;
-            // (Another agent before a thing with a body of its own, a table, a chest, a furnace: reached past, as
-            // people at one bench reach past each other. A click on such a block is the block's whoever stands by.)
-            if (wide == 0D && e instanceof net.minecraft.entity.player.EntityPlayerMP && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler != null
-                && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler.netManager instanceof AgentConnection) continue;
-            if (e.boundingBox.expand(0.15D, 0.15D, 0.15D).isVecInside(eye) || eye.xCoord > e.boundingBox.minX - 0.15D && eye.xCoord < e.boundingBox.maxX + 0.15D && eye.zCoord > e.boundingBox.minZ - 0.15D && eye.zCoord < e.boundingBox.maxZ + 0.15D && eye.yCoord >= e.boundingBox.minY && eye.yCoord <= e.boundingBox.maxY + 0.3D) continue;
-            if (bodies == null) bodies = new ArrayList<>();
-            bodies.add(e);
-        }
+        List<Entity> bodies = bodies(w, eye, x0, y0, z0, x1, y1, z1, wide, self);
         // (Water and lava are looked at as a bucket looks: the line stops at a source.)
         boolean liquid = b.getMaterial()
             .isLiquid();
@@ -371,11 +371,7 @@ final class Agent {
             }
             if (eye.distanceTo(hit.hitVec) > reach) continue;
             if (bodies != null) {
-                Entity between = null;
-                for (Entity e : bodies) {
-                    double border = Math.max(e.getCollisionBorderSize(), wide);
-                    if (e.boundingBox.expand(border, border, border).calculateIntercept(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord)) != null) between = e;
-                }
+                Entity between = between(bodies, eye, hit.hitVec, wide);
                 if (between != null) {
                     if (blocked == null) blocked = between.getCommandSenderName() + " stands";
                     continue;
@@ -388,6 +384,99 @@ final class Agent {
         if (near) return not(why, "side " + wantSide + " of the block at " + x + " " + y + " " + z + " is not in sight");
         if (blocked != null) return not(why, "the block at " + x + " " + y + " " + z + " is not in sight: " + blocked + (blocked.endsWith(" stands") ? " in the way" : " is in the way"));
         return not(why, "no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
+    }
+
+    /** Whoever may stand between an eye and a block's box (whole for 'wide' 0: a thing with a body of its own); null for nobody. */
+    private static List<Entity> bodies(World w, Vec3 eye, double x0, double y0, double z0, double x1, double y1, double z1, double wide, Entity self) {
+        List<Entity> bodies = null;
+        for (Object o : w.getEntitiesWithinAABBExcludingEntity(null, net.minecraft.util.AxisAlignedBB.getBoundingBox(Math.min(eye.xCoord, x0) - 1D, Math.min(eye.yCoord, y0) - 2D, Math.min(eye.zCoord, z0) - 1D, Math.max(eye.xCoord, x1) + 1D, Math.max(eye.yCoord, y1) + 1D, Math.max(eye.zCoord, z1) + 1D))) {
+            Entity e = (Entity) o;
+            if (e == self || e.isDead || !e.canBeCollidedWith()) continue;
+            // (Another agent before a thing with a body of its own, a table, a chest, a furnace: reached past, as
+            // people at one bench reach past each other. A click on such a block is the block's whoever stands by.)
+            if (wide == 0D && e instanceof net.minecraft.entity.player.EntityPlayerMP && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler != null
+                && ((net.minecraft.entity.player.EntityPlayerMP) e).playerNetServerHandler.netManager instanceof AgentConnection) continue;
+            if (e.boundingBox.expand(0.15D, 0.15D, 0.15D).isVecInside(eye) || eye.xCoord > e.boundingBox.minX - 0.15D && eye.xCoord < e.boundingBox.maxX + 0.15D && eye.zCoord > e.boundingBox.minZ - 0.15D && eye.zCoord < e.boundingBox.maxZ + 0.15D && eye.yCoord >= e.boundingBox.minY && eye.yCoord <= e.boundingBox.maxY + 0.3D) continue;
+            if (bodies == null) bodies = new ArrayList<>();
+            bodies.add(e);
+        }
+        return bodies;
+    }
+
+    /** The one of them who stands in the line to a point, or null. */
+    private static Entity between(List<Entity> bodies, Vec3 eye, Vec3 to, double wide) {
+        Entity between = null;
+        for (Entity e : bodies) {
+            double border = Math.max(e.getCollisionBorderSize(), wide);
+            if (e.boundingBox.expand(border, border, border).calculateIntercept(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(to.xCoord, to.yCoord, to.zCoord)) != null) between = e;
+        }
+        return between;
+    }
+
+    /**
+     * Where to click a block so that GregTech takes the click for one of its sides ('toward'). A wrench or a wire cutter
+     * reads a face as a grid: its middle is the side itself, a strip along an edge the side that edge is at, a corner
+     * the side behind (GTUtility.determineWrenchingSide). With such a tool in hand a player's own game shows a pipe as
+     * a whole cube and is clicked so; and other pipes are whole cubes then too, and in the way of it.
+     */
+    static MovingObjectPosition grid(World w, Vec3 eye, int x, int y, int z, double reach, int side, int toward, String[] why, Entity self) {
+        String blocked = null;
+        List<Entity> bodies = bodies(w, eye, x, y, z, x + 1D, y + 1D, z + 1D, 0D, self);
+        double[] from = { eye.yCoord - y, eye.zCoord - z, eye.xCoord - x };   // by axis, as the sides are numbered
+        int[] faces = { toward, 0, 1, 2, 3, 4, 5 };
+        for (int n = 0; n < faces.length; n++) {
+            int f = faces[n], axis = f >> 1;
+            if (n > 0 && f == toward || side >= 0 && f != side) continue;
+            if ((f & 1) == 1 ? from[axis] <= 1D : from[axis] >= 0D) continue;   // turned away from the eye
+            for (double u : GRID) for (double v : GRID) {
+                double[] c = new double[3];
+                int a1 = (axis + 1) % 3, a2 = (axis + 2) % 3;
+                c[axis] = f & 1;
+                c[a1] = u;
+                c[a2] = v;
+                if (cell(f, axis, a1, a2, u, v) != toward) continue;
+                Vec3 to = Vec3.createVectorHelper(x + c[2], y + c[0], z + c[1]);
+                if (eye.distanceTo(to) > reach) continue;
+                String in = inTheWay(w, eye, to, x, y, z);
+                Entity body = in == null && bodies != null ? between(bodies, eye, to, 0D) : null;
+                if (body != null) in = body.getCommandSenderName() + " stands in the way";
+                if (in == null) return new MovingObjectPosition(x, y, z, f, to);
+                if (blocked == null) blocked = in;
+            }
+        }
+        return not(why, "no place on " + (side < 0 ? "the block" : "side " + side + " of the block") + " at " + x + " " + y + " " + z + " that means side " + toward + " is in sight and within " + r(reach) + " of the eye"
+            + (blocked == null ? "" : ": " + blocked));
+    }
+
+    /** Where on a face is tried: the middle first, the strips (a quarter wide) well inside. */
+    private static final double[] GRID = { 0.5D, 0.12D, 0.88D, 0.35D, 0.65D };
+
+    /** Which side a place on a face means. */
+    private static int cell(int f, int axis, int a1, int a2, double u, double v) {
+        boolean du = u < 0.25D || u >= 0.75D, dv = v < 0.25D || v >= 0.75D;
+        if (du && dv) return f ^ 1;
+        if (du) return a1 * 2 + (u < 0.5D ? 0 : 1);
+        if (dv) return a2 * 2 + (v < 0.5D ? 0 : 1);
+        return f;
+    }
+
+    /** What a line from an eye to a place on a block's outside meets first, pipes taken for whole cubes; or null. */
+    private static String inTheWay(World w, Vec3 eye, Vec3 to, int x, int y, int z) {
+        MovingObjectPosition hit = w.func_147447_a(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(to.xCoord, to.yCoord, to.zCoord), false, false, false);
+        if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && !(hit.blockX == x && hit.blockY == y && hit.blockZ == z)) return inWay(w, hit.blockX, hit.blockY, hit.blockZ);
+        int steps = (int) Math.ceil(eye.distanceTo(to) / 0.02D);
+        for (int i = 0; i < steps; i++) {
+            double k = (double) i / steps;
+            int bx = Terrain.floor(eye.xCoord + (to.xCoord - eye.xCoord) * k), by = Terrain.floor(eye.yCoord + (to.yCoord - eye.yCoord) * k), bz = Terrain.floor(eye.zCoord + (to.zCoord - eye.zCoord) * k);
+            if (bx == x && by == y && bz == z) break;
+            net.minecraft.tileentity.TileEntity te = w.getTileEntity(bx, by, bz);
+            if (te != null && te.getClass().getName().equals("gregtech.api.metatileentity.BaseMetaPipeEntity")) return inWay(w, bx, by, bz);
+        }
+        return null;
+    }
+
+    private static String inWay(World w, int x, int y, int z) {
+        return blockName(w.getBlock(x, y, z)) + " at " + x + " " + y + " " + z + " is in the way";
     }
 
     private static MovingObjectPosition not(String[] why, String words) {
