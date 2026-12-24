@@ -67,6 +67,7 @@ public final class Agents {
         Store.save(true);
         Built.save(true);
         Sight.save(true);
+        Board.save();
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
@@ -134,6 +135,7 @@ public final class Agents {
             sinceKept = 0;
             Sight.save(false);
         }
+        Board.tick();
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {

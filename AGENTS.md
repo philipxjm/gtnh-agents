@@ -11,7 +11,7 @@ person only for what step 1 lists.
 
 | Part | Where it runs | What it is |
 |---|---|---|
-| The mod | the GT New Horizons server's `mods/` | one jar; server side only, clients install nothing |
+| The mod | the GT New Horizons server's `mods/` | one jar; clients need nothing, and one that has the same jar shows the agents' pins and job board ("The board in the game") |
 | The planner | wherever Claude Code runs | Claude Code with the mod's MCP server added: the agents' orders are its tools |
 | `brain/agentd.py` (optional) | beside the planner | hands what players type in chat to headless Claude Code sessions |
 
@@ -25,7 +25,7 @@ The mod serves its control API on `127.0.0.1:25620` of the server's machine. Eve
 - **Whether Claude Code runs on the server's machine.** If not, see "The server on another machine" below.
 
 What it was made and tried on: GT New Horizons 2.9.0 (Minecraft 1.7.10, Forge 10.13.4.1614), a dedicated server
-under Java 21 on Linux. The mod compiles against Forge alone and finds GregTech, Tinkers' Construct and the quest
+under Java 21 on Linux. The server's side of the mod compiles against Forge alone and finds GregTech, Tinkers' Construct and the quest
 book as they stand on the server, so nearby versions of the pack are likely to work but have not been tried.
 Single player (the client's built-in server) has not been tried either.
 
@@ -61,7 +61,7 @@ If not:
 
 Add `--scope user` to have it in every directory, and `--header "Authorization: Bearer <token>"` when a token is
 set. `claude mcp list` should show `gtnh-agents` connected; a session started after that has the orders as tools
-(`spawn`, `state`, `goto`, `gather`, `craft`, … 52 of them; each tool's description says what it takes).
+(`spawn`, `state`, `goto`, `gather`, `craft`, … 57 of them; each tool's description says what it takes).
 
 A planner without MCP can use the same orders over plain HTTP: POST JSON to `http://127.0.0.1:25620/<order>`.
 
@@ -96,6 +96,22 @@ The README's "Asking in chat" says what can be asked and how the sessions are ke
 What players type reaches that planner, so do not widen what it may touch. On a server with other people on it, set
 `masters` in the config to the names that may ask; every ask spends the Claude account's tokens (`--budget` caps
 one ask, in dollars).
+
+## The board in the game (optional)
+
+The agents can pin places on the players' map (`pin`, `unpin`, `pins`) and keep the swarm's jobs on a board (`job`,
+`jobs`). A player sees them in the game with the same `gtnhagents-<version>.jar` in their own client's `mods/`:
+
+- pins are JourneyMap waypoints: on the minimap, the full map, and marked in the world. They are never written to
+  JourneyMap's files. One deleted in JourneyMap's list stays off that player's map until they join again.
+- the key L (Controls, "GTNH Agents") opens the board: the jobs, and the pins with a button to remove one for all.
+
+A player without the jar can join as before and reads of each new pin in chat. Without JourneyMap the board still
+works. Both are kept in the world's `gtnhagents-board.json`. In single player the client's jar serves the control API
+too, on the port in the client's own config.
+
+The board only records jobs: it starts nothing. A pin's answer says nothing of what stands there, so pinning is no
+way for an agent to look at what it has not seen.
 
 ## The config
 
@@ -179,6 +195,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `sight/Sight` | what the agents have seen, which is all they are told of the world (the referee: not to be loosened to make something work; `tests/sight.py` holds it to that) |
 | `Built` | what players have built, read off the world, and kept from the agents |
 | `Portal` | obsidian cast in place, the portal built, the way through |
+| `Board`, `Wire`, `GameSide`, `client/` | the pins and the job board, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen` |
 | `Inbox`, `Quests`, `AgentLog` | chat asks kept for the planner, the quest book read, `logs/gtnhagents.log` |
 
 The mod writes its own log, `logs/gtnhagents.log`: look there first when an order did something odd.

@@ -1,4 +1,6 @@
 // The mod needs nothing but Forge to compile: an agent is a vanilla EntityPlayerMP, and what other mods make of it is
 // found out on a server with the pack, not at compile time.
 dependencies {
+    // The one exception, for the players' own game: its waypoints (client/MapPins), and only if it is there.
+    devOnlyNonPublishable(rfg.deobf('maven.modrinth:journeymap:5.2.20'))
 }

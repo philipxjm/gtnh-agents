@@ -119,6 +119,18 @@ final class Tools {
             + "as they said it (\"looking\": what \"this chest\", \"that tree\", \"here\" mean). Waits up to 'wait' seconds for one. Answer the asker through the "
             + "agent's own 'chat'.", "after:integer:the \"seq\" of the last answer here (unless given: only what is asked from now on)",
             "wait:number:seconds to wait for an ask (30 unless given)");
+        tool("pin", "Mark a place on the players' map for somebody to come and look at, with who marked it and why; the players are told in chat. The same "
+            + "label pinned again within 8 blocks moves the pin it was. It tells nothing of what stands there.", NAME, "label:string!:a few words for the map (40 characters at most)",
+            "at:xyz:[x, y, z], if not where the agent stands", "dimension:integer:if not the agent's own", "note:string:what there is to see, or what is wanted (300 characters at most)",
+            "color:string:red, orange (unless given), yellow, green, blue, purple or white");
+        tool("unpin", "Take a pin off the players' map.", "id:string!:the pin's id, from 'pin' or 'pins'");
+        tool("pins", "The places pinned on the players' map (a player may take one off when done with it).");
+        tool("job", "Put a job on the swarm's board, which the players see in the game too, or with 'id' change one that is there (what is not given stays as it "
+            + "was). The board only records: it starts nothing and holds nobody to it.", "id:string:the job to change (a new one unless given)", "goal:string:what it is to bring about (a new job must have it)",
+            "done:string:what counts as done", "items:string:the items kept for it, in words", "area:array:[x0, y0, z0, x1, y1, z1]: the box kept for it", "at:xyz:[x, y, z]: where it is",
+            "dimension:integer:the dimension of 'at' and 'area' (0 the overworld)", "who:string:whose it is (an open job given to somebody is 'taken')", "status:string:open, taken, blocked, done or dropped",
+            "note:string:how it stands, or what blocks it");
+        tool("jobs", "The jobs on the swarm's board (those over: the last 50).", "status:string:only those: open, taken, blocked, done or dropped");
         tool("players", "Who is in the world: the players and the agents, each with its place, and for a player the block they are looking at now (\"looking\": "
             + "what they mean by \"this\" and \"there\"); and the roster (the agents that belong to this world, in it or not).");
         tool("base", "What somebody has built about a place: each building in use (found by its doors, chests, machines and made blocks; nobody need declare it) with "

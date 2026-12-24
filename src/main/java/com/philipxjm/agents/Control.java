@@ -218,6 +218,33 @@ final class Control {
             m.put("heardBy", Inbox.note(q.has("player") ? str(q, "player") : null, str(q, "text")));
             return m;
         }));
+        route("/pin", q -> now(() -> {
+            // (Where the agent says, and not a word of what stands there: see Board.)
+            Agent a = agent(q);
+            int[] at = q.has("at") ? ints(q, "at", 3) : new int[] { Terrain.floor(a.player.posX), Terrain.floor(a.player.posY), Terrain.floor(a.player.posZ) };
+            Map<String, Object> m = Agent.yes();
+            m.put("pin", Board.pin(a.name, at, num(q, "dimension", a.player.dimension).intValue(), str(q, "label"), str(q, "note"), str(q, "color")));
+            return m;
+        }));
+        route("/unpin", q -> now(() -> {
+            Board.unpin(str(q, "id"), "a planner");
+            return Agent.yes();
+        }));
+        route("/pins", q -> now(() -> {
+            Map<String, Object> m = Agent.yes();
+            m.put("pins", Board.pins());
+            return m;
+        }));
+        route("/job", q -> now(() -> {
+            Map<String, Object> m = Agent.yes();
+            m.put("job", Board.job(str(q, "id"), str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            return m;
+        }));
+        route("/jobs", q -> now(() -> {
+            Map<String, Object> m = Agent.yes();
+            m.put("jobs", Board.jobs(str(q, "status")));
+            return m;
+        }));
         route("/players", q -> now(() -> {
             List<Object> out = new ArrayList<>();
             for (Object o : net.minecraft.server.MinecraftServer.getServer()
