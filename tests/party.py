@@ -98,6 +98,13 @@ def book():
     return {quest(q["questIDHigh:4"], q["questIDLow:4"]): q for q in db["questDatabase:9"].values()}
 
 
+def unlock(quests, q):
+    """The quests before it done for all: the book finishes a quest, and pays one, only for whom it is open."""
+    for before in quests[q]["preRequisites:9"].values():
+        for name in ("Boss", "Ada", "Bram"):
+            complete(quest(before["questIDHigh:4"], before["questIDLow:4"]), name)
+
+
 def carried(name):
     return json.dumps(ask("state", name=name).get("inventory"), sort_keys=True)
 
@@ -197,8 +204,7 @@ try:
     quests = book()
     r = ask("tick", name="Bram", id=TICK.hex)
     check("a box is not ticked before its quest is open", r.get("ok") is False and "locked" in r.get("error", ""), r)
-    for q in quests[HAND_IN]["preRequisites:9"].values():
-        complete(quest(q["questIDHigh:4"], q["questIDLow:4"]), "Ada"), complete(quest(q["questIDHigh:4"], q["questIDLow:4"]), "Bram")
+    unlock(quests, HAND_IN)
     time.sleep(1)
     r = ask("handin", name="Bram", id=HAND_IN.hex)
     check("who carries nothing hands nothing in", r.get("ok") is True and r["taken"] == [] and r["tasks"].startswith("0 of 1"), r)
@@ -208,8 +214,8 @@ try:
             "give Bram minecraft:cobblestone 10")
     time.sleep(1)
     r = ask("handin", name="Bram", id=HAND_IN.hex)
-    check("any agent hands in, and no more than is taken", r.get("ok") is True and r["taken"] == ["256 Cobblestone"] and r["tasks"].startswith("1 of 1"), r)
-    until("which counts for the others", lambda: done("Bram", HAND_IN) is True and done("Ada", HAND_IN), 15)
+    check("any agent hands in, and no more than is taken", r.get("ok") is True and r["taken"] == ["256 Cobblestone [minecraft:cobblestone@0]"] and r["tasks"].startswith("1 of 1"), r)
+    until("which counts for the others", lambda: done("Bram", HAND_IN) is True and done("Ada", HAND_IN) is True and done("Boss", HAND_IN), 15)
     had = carried("Bram")
     r = ask("claim", name="Bram", id=HAND_IN.hex)
     check("an agent not named in the config gets no reward", r.get("ok") is False and "only Ada" in r.get("error", "") and carried("Bram") == had, r)
@@ -239,13 +245,15 @@ try:
     check("the book has such a quest", len(pays) > 0)
     ada, bram = carried("Ada"), carried("Bram")
     for q in pays:
+        unlock(quests, q)
         complete(q, "Ada"), complete(q, "Bram")
     until("what pays by itself pays the one named", lambda: carried("Ada") != ada, 25)
     time.sleep(3)
     check("and nobody else", carried("Bram") == bram, carried("Bram"))
     save()
     got, bobs = kept("Ada"), kept("Bram")
-    check("the book has it so on the disk", got.get(HAND_IN) is True and bobs.get(HAND_IN) is False and kept("Boss").get(HAND_IN) is False, str((got, bobs)))
+    check("the book has it so on the disk", got.get(HAND_IN) is True and bobs.get(HAND_IN) is False and kept("Boss").get(HAND_IN) is False,
+          [str(k.get(HAND_IN)) for k in (got, bobs, kept("Boss"))])
 finally:
     stop(p)
 print("%d failed" % len(failed) if failed else "all well")
