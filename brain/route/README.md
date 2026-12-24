@@ -33,12 +33,12 @@ smeltery > bronze pick > 4 diamonds > macerators > stone dust > blast furnaces >
 
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
-| Start | Mortars, brick forms, 16 furnaces | 4 | everyone else digs clay and sand, fells trees |
+| Start | Mortars, flint knives, brick forms, 16 furnaces | 4 | everyone else digs clay and sand, fells trees |
 | Then, all at once | Dust and brick stock | up to 12 | needs no metal and no steam |
 | | Look for zinc gravel on the surface, one block | scouts | |
 | | Iron hand tools, then gypsum and calcite | 4 | |
 | | First coke oven, then two more on shared walls | 3 | |
-| Iron tools ready | The one-block smeltery, three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
+| Iron tools ready | The one-block smeltery with a basin, then its casting table (the table wants seared stone cast in the basin), three bronze pickaxe heads, then 4 diamonds | 3 | rubber trees |
 | Bronze picks ready | `brickworks`: 3 boilers, 3 compressors, 3 furnaces; firebricks | 5 | |
 | Next | `boiler_steam`: 3 boilers, forge hammer, alloy smelter, extractor | 5 | raw rubber, which needs no sulfur |
 | Diamonds in | `ore_line`: 2 macerators, 2 steam furnaces; stone dust | 4 | |
@@ -57,15 +57,15 @@ Raw materials, with nothing taken off for quest rewards or for doubling ore in a
 |---|---|---|
 | Clay | 2,272 | 3,952 |
 | Raw Chalcopyrite Ore | 543 | 819 |
-| Raw Brown Limonite Ore | 612 | 817 |
+| Raw Brown Limonite Ore | 610 | 815 |
 | Sand | 573 | 641 |
-| Gravel | 302 | 394 |
+| Gravel | 304 | 396 |
 | Cobblestone | 334 | 382 |
 | Raw Cassiterite Sand Ore | 191 | 245 |
 | Raw Gypsum Ore | 120 | 240 |
 | Raw Calcite Ore | 120 | 240 |
 | Raw Coal Ore | 50 | 196 |
-| Logs | 160 | 172 |
+| Logs | 161 | 173 |
 | Sticky Resin | 30 | 130 |
 | Raw Sulfur Ore | 98 | 98 |
 | Raw Redstone Ore | 10 | 39 |
@@ -125,10 +125,9 @@ First the ones that could change the route:
 3. A bronze pickaxe head from a clay cast: what it costs, and that zinc gravel smelts to zinc.
 4. A Bricked Blast Furnace with 1 iron and 2 coke: 4800 ticks?
 5. A second blast furnace on a shared wall: 20 new casings, and both form?
-6. How a casting table is made: it wants a block of seared stone, cast in a basin. How much seared stone does one stone
-   melt to?
+6. The block of seared stone that a casting table wants, cast in a basin: how much seared stone does one stone melt to?
 
-Then the recipes not read or not found in source: sticks, iron block, cauldron, knife, coke oven bricks (block) and
+Then the recipes not read or not found in source: sticks, iron block, cauldron, coke oven bricks (block) and
 controller, steel nuggets, seared bricks and channel, glass, and the power of the compressor for cast iron and wood
 plates.
 
