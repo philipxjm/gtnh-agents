@@ -20,11 +20,11 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
-| 8 | 5 h 24 | 8 h 24 | 8 h 56 |
-| 12 | 4 h 36 | 6 h 38 | 7 h 12 |
-| 16 | 4 h 16 | 6 h 02 | 6 h 35 |
-| 24 | 3 h 58 | 5 h 43 | 6 h 16 |
-| 32 or 48 | 3 h 55 | 5 h 40 | 6 h 12 |
+| 8 | 5 h 24 | 9 h 11 | 9 h 49 |
+| 12 | 4 h 38 | 7 h 00 | 7 h 33 |
+| 16 | 4 h 15 | 6 h 21 | 6 h 54 |
+| 24 | 4 h 03 | 5 h 58 | 6 h 30 |
+| 32 or 48 | 3 h 54 | 5 h 45 | 6 h 18 |
 
 steel > assembler > more steel > the other LV machines > still more steel > hatches > EBF > MV circuits > MV
 
@@ -33,10 +33,10 @@ so 24 to 32 agents have more to do than this shows.
 
 1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 860 steel at
    four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
-   three or four agents walk. The others dig the clay, sand, gypsum and calcite of eight more pairs meanwhile, which
+   three or four agents walk. The others dig the clay, sand, gypsum and calcite of ten more pairs meanwhile, which
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
    costs half an hour with 32 agents.
-2. **Build twenty blast furnaces and no more.** See the table below.
+2. **Build twenty-four blast furnaces and no more.** See the table below.
 3. **Add steam machines first.** Three compressors, two extractors and two alloy smelters cost bronze, no steel, and
    save an hour and a half. In one extractor the rubber of the first assembler alone takes an hour.
 4. **Assembler, reactor, centrifuge, in that order.** With molten rubber a cable takes one raw rubber dust, not six.
@@ -54,48 +54,49 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
 | 4 | 1016 | 1016 | 1016 |
-| 8 | 600 | 596 | 596 |
+| 8 | 599 | 596 | 596 |
 | 12 | 470 | 464 | 462 |
-| 16 | 414 | 400 | 398 |
-| **20** | 395 | 376 | 372 |
-| 24 | 400 | 379 | 372 |
-| 32 | 414 | 387 | 376 |
-| 48 | 532 | 434 | 376 |
+| 16 | 426 | 414 | 412 |
+| 20 | 415 | 396 | 391 |
+| **24** | 414 | 390 | 378 |
+| 28 | 425 | 391 | 374 |
+| 32 | 429 | 400 | 375 |
+| 48 | 529 | 436 | 376 |
 
-**Twenty is where more stop helping**, for any number of agents from 16 to 48. Later ones come too late to pay for
-their 3,400 clay, 240 gypsum and 240 calcite a set of four. Below 20 each set of four is well worth it.
+**Twenty-four is where more stop helping.** Later ones come too late to pay for their 3,400 clay, 240 gypsum and 240
+calcite a set of four. With 16 agents the last four gain nothing either, so stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 9: 372 | 3: 1076; 6: 464 | 12: 372 |
-| Steam compressors, extractors, alloy smelters | 6, 3, 3: 372 | 3, 1, 1: 478 | 9, 4, 5: 360 |
-| Furnaces | 32: 372 | 16: 380 | 48: 369 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 372 | | one more: 406; 406; 404; 380 |
+| Coke ovens | 9: 378 | 3: 1076; 6: 464 | 12: 378 |
+| Steam compressors, extractors, alloy smelters | 6, 3, 3: 378 | 3, 1, 1: 478 | 9, 4, 5: 366 |
+| Furnaces | 32: 378 | 16: 388 | 48: 374 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 378 | | one more: 395; 395; 394; 378 |
 
 This second table is for 32 agents. A second LV machine costs more in steel than it saves before MV. One EBF is
 enough: it works 16 minutes on this route.
 
-**Steel from the EBF does not hasten it.** The EBF stands when four fifths of the steel is made, and by then twenty
-blast furnaces make five a minute. It makes a steel in 5 seconds from cast iron dust, but with a bucket of oxygen, and
-an LV electrolyzer takes 100 seconds for that. Even with all steel for free from the moment the EBF stands, waiting for
-it would take 14 minutes longer than not waiting. After MV it is the way to go on.
+**Steel from the EBF does not hasten it.** The EBF stands when more than four fifths of the steel is made, and by then
+twenty-four blast furnaces make six a minute. It makes a steel in 5 seconds from cast iron dust, but with a bucket of
+oxygen, and an LV electrolyzer takes 100 seconds for that. Even if the rest of the steel came for nothing the moment the
+EBF stands, waiting for it would take longer than not waiting. After MV it is the way to go on.
 
 ## Order of work
 
 | When | What | Agents | Can go on beside it |
 |---|---|---|---|
-| Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to tenth | up to 32 | everything of the LV route |
+| Iron pick has gypsum | Stock for the third to sixth pair of blast furnaces, then for the seventh to twelfth | up to 32 | everything of the LV route |
 | Brick stock in | Six more coke ovens (`coke_ovens`, twice) | 8 | the rest of the LV route |
 | Bronze picks levelled | Mica, asbestos, sphalerite, gold and lapis, each its own search | 8 | |
 | Sulfur trip | 60 more sulfur dust and two realgar on the same trip | 3 | |
 | `ore_line` stands | Three compressors, two extractors, two alloy smelters, four boilers, sixteen furnaces | 6 | |
-| Then, four times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
+| Then, five times | Fire the bricks of two pairs and build them (`twin_blast_furnace`) | 8 | resin; clay for alumina |
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power`) | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
 | 219 steel more | Second assembler, alloy smelter, two electrolyzers, mixer, forming press, distillery | 12 | lubricant, alumina and gallium the moment their machine stands |
-| 201 steel more | Second `lv_power`; coils, casings, hatches; the EBF (`electric_blast_furnace`) | 14 | phenolic boards |
-| EBF lit | One gallium arsenide, then eleven runs of aluminium | 1 | 182 steel; third `lv_power`, polarizer |
+| 229 steel more | Ten boilers (`steam_boilers`); coils, casings, hatches; the EBF with its four turbines (`electric_blast_furnace_steam`) | 14 | phenolic boards |
+| EBF lit | One gallium arsenide, then eleven runs of aluminium | 1 | 154 steel; ten more boilers, polarizer |
 | Last | MV circuits, turbine, electrolyzer, extruder | 8 | |
 
 Names in `code` are the building modules.
@@ -106,17 +107,17 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,952 | 19,688 |
-| Raw Brown Limonite Ore | 815 | 3,034 |
-| Raw Chalcopyrite Ore | 819 | 2,406 |
-| Sand | 641 | 2,101 |
+| Clay | 3,952 | 23,048 |
+| Raw Brown Limonite Ore | 815 | 3,258 |
+| Raw Chalcopyrite Ore | 819 | 2,598 |
+| Sand | 641 | 2,221 |
+| Cobblestone | 502 | 1,992 |
 | Raw Coal Ore | 196 | 1,852 |
-| Cobblestone | 502 | 1,776 |
-| Raw Gypsum Ore | 240 | 1,200 |
-| Raw Calcite Ore | 240 | 1,200 |
+| Raw Gypsum Ore | 240 | 1,440 |
+| Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 860 |
-| Gravel | 276 | 799 |
-| Raw Cassiterite Sand Ore | 245 | 588 |
+| Gravel | 276 | 847 |
+| Raw Cassiterite Sand Ore | 245 | 652 |
 | Logs | 173 | 441 |
 | Raw Redstone Ore | 39 | 422 |
 | Raw Sulfur Ore | 98 | 376 |
@@ -145,12 +146,16 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   volt from each amp, so four amps through more than two blocks fall short. Steam goes to them in pipes, and the boilers
   stand apart. All six repairs must be done, which one duct tape does.
 - A turbine takes 75 L of steam a tick for 32 EU. A high pressure coal boiler makes 15, so five keep one turbine.
-- `lv_power` is ten boilers and two turbines, 64 EU. Two times that many carry the EBF, a third the workshop.
+- `lv_power` is ten boilers and two turbines, 64 EU, for the workshop. `steam_boilers` is ten boilers alone. Its ten and
+  those of the workshop feed the four turbines at the furnace, so **the workshop rests while the furnace runs** until
+  the last ten boilers stand.
+- **Lead each ten boilers to two of the turbines through a pipe of its own.** That is 150 L a tick, and a large bronze
+  pipe carries 240. One pipe for all four needs large steel pipes, six steel each, and 21 of them are 126 steel, over
+  twenty minutes of every blast furnace. The module as it is now has one pipe.
 - The MV turbine takes about 341 L for 128 EU, so 23 of the thirty boilers keep it.
 - The module `electric_blast_furnace` is built another way: batteries against three hatches, filled by one `lv_power`.
-  That saves ten boilers and two turbines before the EBF, but wants six batteries, for which this route fetches no
-  lead, antimony or filling, and it works at half the speed. **The route counts the way without batteries,** whose
-  module is still to be written. Three `lv_power` through up to twelve blocks of cable would do too.
+  It wants six batteries, for which this route fetches no lead, antimony or filling, and works at half the speed.
+  Three `lv_power` through up to twelve blocks of cable would do too.
 - A Railcraft boiler was left out: a big one takes about 100 minutes and nearly 1,000 coal to heat.
 
 ## Choices
