@@ -42,7 +42,7 @@ final class LabHands {
 
     private LabHands() {}
 
-    static final String[] WORDS = { "place", "connect", "face", "output", "use", "put", "fluid", "eu", "take", "rain" };
+    static final String[] WORDS = { "place", "connect", "face", "output", "use", "put", "fluid", "eu", "take", "layout", "rain" };
     // (GregTech lets no hand but a player's at a maintenance hatch, unless it is called a robot's.)
     private static final GameProfile WHO = new GameProfile(UUID.nameUUIDFromBytes("gtnhagents:lab".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "[Lab].robot");
 
@@ -84,6 +84,8 @@ final class LabHands {
                 }
                 return n;
             }
+            case "layout":
+                return LabLayout.lay(w, p, at, te, o);
             case "face":
             case "output":
                 if (gt(te) == null) throw new IllegalArgumentException("no GregTech machine at " + where(p, at) + " (other blocks are turned by placing them with \"meta\")");
@@ -179,12 +181,16 @@ final class LabHands {
         Object it = Item.itemRegistry.getObject(id);
         if (it == null) throw new IllegalArgumentException("no item is called " + id + " (one exact id, as 'items' and 'recipes' tell them)");
         ItemStack st = new ItemStack((Item) it, count, damage);
-        if (o != null && o.has("nbt")) try {
-            st.setTagCompound((NBTTagCompound) JsonToNBT.func_150315_a(o.get("nbt").getAsString()));
+        if (o != null && o.has("nbt")) st.setTagCompound(nbt(o));
+        return st;
+    }
+
+    static NBTTagCompound nbt(JsonObject o) {
+        try {
+            return (NBTTagCompound) JsonToNBT.func_150315_a(o.get("nbt").getAsString());
         } catch (Exception e) {
             throw new IllegalArgumentException("nbt: " + e.getMessage());
         }
-        return st;
     }
 
     // ---------------------------------------------------------------------------------------------- blocks, tools
@@ -435,7 +441,7 @@ final class LabHands {
     }
 
     private static boolean takes(Class<?>[] types, Object[] args) {
-        for (int i = 0; i < types.length; i++) if (!(types[i] == long.class ? args[i] instanceof Long : types[i].isInstance(args[i]))) return false;
+        for (int i = 0; i < types.length; i++) if (!(types[i] == long.class ? args[i] instanceof Long : types[i] == boolean.class ? args[i] instanceof Boolean : types[i].isInstance(args[i]))) return false;
         return true;
     }
 

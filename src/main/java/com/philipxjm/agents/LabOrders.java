@@ -167,6 +167,9 @@ final class LabOrders {
                         t.put("asked", asked);
                         t.put("wentIn", n);
                         did.add(t);
+                    } else if (one.has("layout")) {
+                        t.put("laidOut", n);
+                        did.add(t);
                     } else if (one.has("take") || one.has("use")) {
                         t.put(one.has("take") ? "tookOut" : "answered", one.has("take") ? (Object) n : n > 0);
                         did.add(t);
@@ -226,7 +229,8 @@ final class LabOrders {
             + "{\"use\": \"id@damage\" or \"hand\", \"at\", \"side\", \"sneak\", \"hit\": [x, y, z]}: a right click (a cover, a wrench, a lever). "
             + "{\"put\": \"id@damage\", \"count\", \"at\"}: items into a machine or chest, to where it takes them, or by \"side\", or into \"slot\" whatever it is (so a hand fills what takes nothing by its sides, as a Bricked Blast Furnace). "
             + "{\"fluid\": name, \"count\": mB, \"at\"}. {\"eu\": volts, \"amps\", \"at\", \"side\"}: power for one tick, as from a cable (too high a voltage blows a machine up). "
-            + "{\"take\": kind as for 'find', \"count\", \"slot\", \"at\"}: items out, and gone. What reaches out of its plot (ender chests, wireless hatches and covers, quantum links, teleporters) is refused. Sides are up, down, north, south, east, west.", plot, "do:array!:the actions", by);
+            + "{\"take\": kind as for 'find', \"count\", \"slot\", \"at\"}: items out, and gone. {\"layout\": 1, \"at\"}: the whole multiblock about its controller (stood there and faced first), by the mod's own plan; "
+            + "its number is the size or tier where there are several. Hatches are placed after, in place of casings. What reaches out of its plot (ender chests, wireless hatches and covers, quantum links, teleporters) is refused. Sides are up, down, north, south, east, west.", plot, "do:array!:the actions", by);
         Tools.tool("lab_see", "What is on a plot: nothing on a plot is hidden. With 'at', one block, what it holds, a GregTech machine's own numbers, and all else it keeps ('keeps', as the game saves it); with 'all', "
             + "every block on the plot that holds or does something, and what lies loose; with neither, the blueprint of the whole (its blocks in the "
             + "words 'lab_do' places them by) and what materials it takes." + cells, plot, "at:xyz:one cell", "all:boolean:every machine, chest and pipe at once, with what is in it", by);
