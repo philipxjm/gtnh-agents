@@ -2,7 +2,8 @@
 
 You make the tools better while the others use them. Read [README.md](README.md) first.
 
-**Yours:** lab tests, building modules (`modules/`), routines (`scripts/routines/`), every job stopped by `bug`.
+**Yours:** lab tests, building modules (`modules/`), routines (`scripts/routines/`), every job stopped by `bug`, and
+the first of anything that no routine or recipe of the scheduler covers, such as a pickaxe put together at the Tool Station.
 **Not yours:** placing things in the real world (building), what is wanted next (director). **Never** the vision module
 (`sight/`), and never a looser rule of sight to make something pass.
 
@@ -34,6 +35,12 @@ the director, who picks the moment. **Java changes are never tried on the server
 Everything in a lab plot may be looked at. That holds for the lab alone.
 
 Next by the route: `brickworks` and `ore_line`, both untested as this was written. Then the ones the director asks for.
+
+## The first of a kind
+
+Where the session's plan gives you a thing to make, do it with jobs like any team: goals for its parts with `--keep`, then a
+`rounds` job of `fetch` and `tend` for the table or machine. When it will be wanted again, make a routine of it and hand it to
+production.
 
 ## Beyond repairs
 

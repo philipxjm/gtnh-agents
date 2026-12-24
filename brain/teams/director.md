@@ -31,7 +31,10 @@ It puts up 35 milestones, each after those it needs. All come out as the directo
 - What is built with is held until somebody says `release ID`, and what comes after waits for that. See that they do.
 - `after` takes a dropped job for one that is over. So never drop a milestone that others wait for just to tidy up.
 - The start of the play world is before the route: it begins with a flint pickaxe in hand. The first goals of a session
-  come from the session's plan.
+  come from the session's plan, which also says what each team is to have done and when. Where it and these pages differ
+  on who does what, the plan holds.
+- A split of agents between teams in a plan is only a guess at the work: nothing holds an agent to a team. Steer by
+  `urgency` and by how many jobs a team has up.
 
 ## While it runs
 
@@ -61,8 +64,8 @@ all, so do each once.
 
 ## With more agents
 
-Keep more chains open at once, not more goals of one chain. Raise the number in steps and look at the server's ticks after
-each. Measured so far: 16 agents hold 20 ticks a second at view-distance 8, and 32 only at view-distance 3 with a shorter
+Keep more chains open at once, not more goals of one chain. Raise the number in steps and look at the load after each
+(`POST /load` where the mod has it; `/forge tps` leaves the agents' own work out). Measured so far: 16 agents hold 20 ticks a second at view-distance 8, and 32 only at view-distance 3 with a shorter
 look. A team whose news you see unanswered for ten minutes gets a second Claude; from then on both `claim`.
 
 ## Hand over

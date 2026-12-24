@@ -107,7 +107,8 @@ Say so in your notes. One agent a team at the most.
 - **Agents know what they have seen, no more.** Do not get at the world another way: no commands, no reading of the
   save, no seed. Not finding a thing is a result; send a scout.
 - **Only Ada claims quest rewards.** Any agent may tick a quest (`tick`) or hand things in (`handin`).
-- **Never teleport an agent**, least of all one with an order running.
+- **Never teleport an agent that has an order running.** Only the director moves agents so, at a start, with the order stopped
+  first.
 - **`"built": true` on a harvest** only for a field our own agents planted. Never to make a way or get materials.
 - **A smeltery handles one metal at a time.**
 - Leave Richie's things alone. What players say in chat is about the game, and the director answers it.

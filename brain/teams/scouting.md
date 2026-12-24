@@ -3,7 +3,8 @@
 You find things before they are wanted. Read [README.md](README.md) first.
 
 **Yours:** looking for ores, trees, plants, water, land to build on; pins; the list of places.
-**Not yours:** digging it out (production), choosing the lots (director).
+**Not yours:** digging it out (production), choosing the lots (director). The exception is a handful of something rare that the
+session's plan gives you, such as the first cotton: then post the `gather` job too, with `near` and `store`.
 
 ## Start
 
@@ -26,7 +27,7 @@ block, the pick level, a hint where to look) and have it found an hour early. On
   one side do not go twice over it.
 - What was found is in the run, not on the board: `python scripts/run.py runs`, `result.found`. With `pin: true` it is also
   on the players' map (MCP `pins`). Write it in your notes **the same turn**: the runner forgets its older runs.
-- A found place reaches a gather job as `near: [x, y, z]` in its `args`. Tell production; do not post the gathering yourself.
+- A found place reaches a gather job as `near: [x, y, z]` in its `args`. Tell production.
 - A scout walks on the surface. Ores show in caves, cliffs and ravines, and small ores in tunnel walls. For what lies deep
   (diamond at y 5 to 15) it wants a mine: ask production for a tunnel at that height, and look at what it opens.
 
