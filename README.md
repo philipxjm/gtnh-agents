@@ -142,7 +142,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
-| `/use {at, side?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak` |
+| `/use {at, side?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak`; `told` is what the game said to it in chat |
 | `/use {release?}` | use what is in hand (eat, draw a bow) |
 | `/select {slot}` | the hotbar slot in hand |
 | `/click {slot, button, mode}`, `/close` | the open window, as a mouse does (slot -999: outside) |
