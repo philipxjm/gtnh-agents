@@ -31,7 +31,10 @@ HIGH = 8
 CORRIDOR = (7, 8)
 LINE = {"steam": 0, "item": 1, "power": 2, "fluid": 3}
 LOTS = {"NW": (0, "north"), "NE": (8, "north"), "SW": (0, "south"), "SE": (8, "south")}
+# The next chunk to the east has the same lots, and the corridor goes on into it.
+LOTS.update({k + "2": (x + 16, row) for k, (x, row) in list(LOTS.items())})
 PLOT = 32
+PUMP = "gregtech:gt.metaitem.01@32610"
 WORDS = ("place", "put", "fluid", "take", "use", "eu", "rain")
 
 
@@ -278,7 +281,21 @@ class Module:
                         self.bad("the %s at %s wants %s at %s and finds %s" % (k.get("called", "furnace"), list(at), " or ".join(w or "nothing" for w in want), list(p), is_ or "nothing"))
                     elif is_ and KINDS[is_]["role"] == "hatch":
                         found.append(KINDS[is_]["hatch"])
-        for h in k.get("hatches", []):
+        if not k.get("hatches"):
+            return
+        wanted, runs = list(k["hatches"]), [r["recipe"] for r in self.raw.get("runs", []) if tuple(r["at"]) == at]
+        if not runs:
+            self.bad("the %s at %s has no run, so nobody can tell what hatches it wants" % (k["called"], list(at)))
+        # (A gas or another fluid goes in and out by hatches of its own, so which it wants hangs on what it makes.)
+        for r in runs:
+            for way, hatch in (("takes", "fluid in"), ("gives", "fluid out")):
+                things = RECIPES[r].get(way, {})
+                odd = [t for t, n in things.items() if n > 64 and t not in FACTS["fluids"]]
+                if odd:
+                    self.bad("%d %s in %s is more than a stack: name it under fluids in facts.yaml" % (things[odd[0]], odd[0], r))
+                if hatch not in wanted and any(t in FACTS["fluids"] for t in things):
+                    wanted.append(hatch)
+        for h in wanted:
             if h not in found:
                 self.bad("the %s at %s has no hatch for %s" % (k["called"], list(at), h))
 
@@ -450,7 +467,12 @@ class Module:
         for s in self.raw.get("setup", []):
             if "use" in s:
                 at = tuple(s["at"])
-                if self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
+                e = self.legend[self.cells[at]] if at in self.cells else {}
+                if s["use"] == PUMP:
+                    # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
+                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) != "electric_machine":
+                        self.bad("setup: a pump goes on the side by which a machine gives, with another machine against it: %s of %s is none" % (s["side"], s["at"]))
+                elif self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
                     self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))
             elif self.role(s["at"]) not in ("drawers", "store", "buffer"):
                 self.bad("setup: nothing at %s holds things" % s["at"])
@@ -468,6 +490,8 @@ class Module:
 
     def check_test(self, t):
         say = lambda w: self.bad("test %s: %s" % (t["name"], w))
+        if "first" in t:
+            self.check_test(dict(t["first"], name=t["name"] + ", first"))
         if not 1 <= t["ticks"] <= 72000:
             say("ticks are 1 to 72000")
         for s in flat(t["steps"]):
@@ -588,12 +612,15 @@ def boiler(coal, ticks, kind="small_coal_boiler"):
 
 
 class Base:
-    """Modules on the lots of one chunk, and the lines between them."""
+    """Modules on the lots of a chunk or of two side by side, and the lines between them."""
 
     def __init__(self, name="base", raw=None):
         self.raw = raw or read(name)
         self.name, self.wrong = self.raw["name"], []
         self.lots = {lot: Module(e["module"]) for lot, e in self.raw["lots"].items()}
+
+    def wide(self):
+        return 32 if any(LOTS[lot][0] >= 16 for lot in self.lots) else 16
 
     def about(self, lot):
         return LOTS[lot][1] == "south"
@@ -677,7 +704,22 @@ class Base:
                 self.wrong.append("two modules stand on %s" % sorted(taken & cells))
             taken |= cells
         self.lines()
+        for t in self.raw["tests"]:
+            self.check_test(t)
         return self.wrong
+
+    def check_test(self, t, part=""):
+        """Each lot's module looks at the steps and the ends that are its own."""
+        if "first" in t:
+            self.check_test(dict(t["first"], name=t["name"]), ", first")
+        for lot, m in self.lots.items():
+            own = lambda what: [dict(o, at=o["at"][1:]) for o in flat(what) if o["at"][0] == lot]
+            was = len(m.wrong)
+            # (A lot of which nothing is expected is no fault: some lot is.)
+            m.check_test({"name": t["name"] + part, "ticks": t["ticks"], "steps": own(t["steps"]), "expect": own(t["expect"]) or [{}]})
+            self.wrong += ["%s: %s" % (lot, w) for w in m.wrong[was:]]
+        if not t["expect"]:
+            self.wrong.append("test %s: it expects nothing" % (t["name"] + part))
 
     def spot(self, at):
         lot, *cell = at
@@ -704,7 +746,7 @@ class Base:
 
 def compiled(m):
     """All that the lab is sent for a module or a base, with exact ids and the plot's own cells."""
-    size = (16, HIGH, 16) if isinstance(m, Base) else m.size
+    size = (m.wide(), HIGH, 16) if isinstance(m, Base) else m.size
     off = [(PLOT - size[0]) // 2, 0, (PLOT - size[2]) // 2]
     spot = m.spot if isinstance(m, Base) else (lambda at: list(at))
 
@@ -717,7 +759,8 @@ def compiled(m):
             if k in o:
                 o[k] = [a + b for a, b in zip(spot(o[k]), off)]
         return o
-    tests = [dict({"name": t["name"], "about": t["about"], "ticks": t["ticks"], "steps": [cells(s) for s in flat(t["steps"])], "expect": [cells(e) for e in t["expect"]]}, **({"loss": True} if t.get("loss") else {})) for t in m.raw["tests"]]
+    part = lambda t: {"ticks": t["ticks"], "steps": [cells(s) for s in flat(t["steps"])], "expect": [cells(e) for e in t["expect"]]}
+    tests = [dict({"name": t["name"], "about": t["about"]}, **part(t), **({"loss": True} if t.get("loss") else {}), **({"first": part(t["first"])} if "first" in t else {})) for t in m.raw["tests"]]
     if isinstance(m, Module) and m.drawn():
         tests.insert(0, {"name": "as_drawn", "about": "The mod's own plan sets each wall where the map has it.", "ticks": 20, "steps": [], "expect": [cells(e) for e in m.drawn()]})
     return {"name": m.name, "about": m.raw["about"], "status": m.raw["status"], "corner": off, "do": m.orders(off), **({"finish": [cells(s) for s in m.raw["finish"]]} if "finish" in m.raw else {}), "tests": tests}
@@ -731,7 +774,8 @@ def everything():
 def text(c):
     """JSON with an order to a line, so that a change shows as the line it is."""
     row = lambda o: json.dumps(o)
-    tests = ",\n".join('  {"name": %s, "about": %s, "ticks": %d,%s\n   "steps": [\n    %s],\n   "expect": [\n    %s]}' % (row(t["name"]), row(t["about"]), t["ticks"], ' "loss": true,' if t.get("loss") else "", ",\n    ".join(map(row, t["steps"])), ",\n    ".join(map(row, t["expect"]))) for t in c["tests"])
+    lists = lambda t: ' "ticks": %d,%s\n   "steps": [\n    %s],\n   "expect": [\n    %s]' % (t["ticks"], ' "loss": true,' if t.get("loss") else "", ",\n    ".join(map(row, t["steps"])), ",\n    ".join(map(row, t["expect"])))
+    tests = ",\n".join('  {"name": %s, "about": %s,%s%s}' % (row(t["name"]), row(t["about"]), '\n   "first": {%s},\n  ' % lists(t["first"]) if "first" in t else "", lists(t)) for t in c["tests"])
     finish = ' "finish": [\n  %s],\n' % ",\n  ".join(map(row, c["finish"])) if "finish" in c else ""
     return '{"name": %s, "status": %s, "corner": %s,\n "about": %s,\n "do": [\n  %s],\n%s "tests": [\n%s]}\n' % (row(c["name"]), row(c["status"]), row(c["corner"]), row(c["about"]), ",\n  ".join(map(row, c["do"])), finish, tests)
 
