@@ -10,9 +10,10 @@ piece. A base is modules on lots with lines between their ports, so most of buil
 |---|---|---|
 | `boiler_steam` | 4 x 2 x 5 | 3 small coal boilers, 18 L of steam a tick, with an alloy smelter, a forge hammer and an extractor |
 | `twin_blast_furnace` | 5 x 5 x 4 | 2 Bricked Blast Furnaces with a wall in common: 52 firebricks for 64, 20 steel an hour with coal, 30 with coke |
+| `brickworks` | 4 x 4 x 4 | 3 small coal boilers, and 3 lanes of compressor and furnace: fireclay dust to firebricks, 360 in about 21 minutes |
 | `storage` | 7 x 4 x 3 | 10 drawers for 20 kinds, filled by a pipe that sorts, and a chest for the rest |
-| `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180 |
-| `base` | one chunk | the four together, the boilers feeding the ore line |
+| `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180; or gravel to stone dust, 180 an hour |
+| `base` | one chunk | boilers, storage, ore line and blast furnaces, the boilers feeding the ore line |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials

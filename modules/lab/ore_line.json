@@ -45,4 +45,14 @@
     {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 14]},
     {"put": "gregtech:gt.metaitem.03@5035", "count": 4, "at": [13, 3, 16]}],
    "expect": [
-    {"item": "ore:nuggetCopper", "max": 40}]}]}
+    {"item": "ore:nuggetCopper", "max": 40}]},
+  {"name": "stone_dust", "about": "Three gravel come out as three stone dust in the hopper under the macerator, and ore that follows still gets by them.", "ticks": 6000,
+   "steps": [
+    {"fluid": "steam", "count": 18, "at": [14, 0, 17], "every": 1},
+    {"put": "minecraft:gravel", "count": 3, "at": [13, 3, 14]},
+    {"put": "minecraft:gravel", "count": 3, "at": [13, 3, 16]},
+    {"put": "gregtech:gt.metaitem.03@5035", "count": 2, "at": [13, 3, 14], "tick": 2800}],
+   "expect": [
+    {"item": "ore:dustStone", "min": 3, "max": 3, "at": [14, 1, 14]},
+    {"item": "ore:dustStone", "min": 3, "max": 3, "at": [14, 1, 16]},
+    {"item": "ore:nuggetCopper", "min": 40, "max": 40, "at": [16, 0, 14]}]}]}

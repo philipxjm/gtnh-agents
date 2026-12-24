@@ -371,7 +371,7 @@ class Module:
                 b["connect"] = [way(s) for s in self.holds(at)]
             elif k["role"] == "hopper":
                 b["meta"] = META[way(e["to"])]
-            elif k["id"] == "minecraft:chest":
+            elif k["id"] in ("minecraft:chest", "minecraft:furnace"):
                 b["meta"] = META[way(e["facing"])]
             elif "facing" in e:
                 b["facing"] = way(e["facing"])
