@@ -32,7 +32,7 @@ SPEED = {"ore:logWood": 6, "minecraft:log@0": 6, "minecraft:log@2": 6, "minecraf
 
 def stack(item, n):
     id, meta = item.split("@")
-    return {"id": id, "meta": int(meta), "count": n, "label": NAMES[item]}
+    return {"id": id, "meta": int(meta), "count": n, "label": NAMES.get(item, item)}
 
 
 def words(kind):
@@ -57,6 +57,7 @@ class Fake:
         self.loads = {}                 # {(machine, place): (ready, {item: n})}
         self.unseen, self.where, self.breaks = set(), {}, {}     # kinds nobody has seen; {kind: the heading it lies in}; {routine: failures still to come (kind, why)}
         self.asked = Counter()
+        self.warp, self.held, self.clogs = 1, False, None     # so many times the usual pace; the metal left in the smeltery
 
     # ---- the mod's orders
     def __call__(self, order, **q):
@@ -77,6 +78,9 @@ class Fake:
 
     def do_base(self, name, near, radius):
         return {"ok": True, "built": [{"furnaces": self.furnaces, "stations": {"Bricked Blast Furnace": {"count": len(self.blast), "at": self.blast[:4]}}}]}
+
+    def do_time(self):
+        return {"ok": True, "tick": round((self.clock() - 1e9) * 20 * self.warp) + 5000, "ticksPerSecond": 20 * self.warp, "now": "held" if self.held else "usual"}
 
     def do_items(self, what, limit=20):
         return {"ok": True, "items": [{"kind": i, "label": NAMES[i]} for i in ORES.get(what, ()) if i in NAMES][:limit]}
@@ -229,7 +233,7 @@ class Fake:
             if self.fetch(body, k, n):
                 return self.end(body, "missing: %s" % k)
         self.carried[body].clear()
-        self.loads[machine, tuple(at)] = (self.clock() + seconds, makes)
+        self.loads[machine, tuple(at)] = (self.clock() + seconds / self.warp, makes)
         self.end(body)
 
     def at_smelt(self, body, run, a):
@@ -246,8 +250,11 @@ class Fake:
     def at_cast(self, body, run, a):
         if run["phase"] == 0:
             assert sum(r["phase"] == 9 for r in self.runs.values()) == 0, "two at one smeltery"
-            if self.fetch(body, a["metal"], a["count"]) or self.fetch(body, a["cast"], 1):
+            if self.fetch(body, a["metal"], a["count"]) or "cast" in a and self.fetch(body, a["cast"], 1):
                 return self.end(body, "missing: metal or cast")
+            if self.clogs not in (None, a["metal"]):
+                return self.end(body, "other: %s lies lowest in the smeltery" % self.clogs)
+            self.clogs = a["metal"] if a["mb"] % 144 else None
             run.update(phase=9, until=self.clock() + 40)
             return
         self.carried[body].clear()
@@ -292,10 +299,16 @@ def serve_runner(fake, port):
     class Handler(socketserver.StreamRequestHandler):
         def handle(self):
             assert json.loads(self.rfile.readline())["hello"]
-            for line in self.rfile:
+            for line in self.lines():
                 q = json.loads(line)
                 a = {"ok": True, "bodies": {n: {"free": n not in fake.runs} for n in fake.names}} if q["order"] == "bodies" else fake.start(**q["args"])
                 self.wfile.write(b'{"event": "run"}\n' + json.dumps({"id": q["id"], "answer": a}).encode() + b"\n")
+
+        def lines(self):
+            try:
+                yield from self.rfile
+            except ConnectionError:
+                pass        # (Hung up: Windows says so with an error.)
 
     s = socketserver.ThreadingTCPServer(("127.0.0.1", port), Handler)
     s.daemon_threads = True

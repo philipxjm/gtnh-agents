@@ -21,6 +21,7 @@ when something is stuck. Needs only python3. The way it talks to routines is `sc
 - **The longest chain goes first**: a step's rank is the time from its start to the end of the goal. `--urgency` goes
   before length. What waits `--after` other jobs, and then the stock levels (`level`), are for hands with nothing else.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
+  Such waits are counted in the game's ticks (the mod's `time`), so they hold when time is warped.
 - **Stock** is what the chests about the base held when an agent last opened them, and what the agents carry. Items a
   job is about to fetch are spoken for. Items on order are counted once, so nothing is made twice.
 - **Failures** (`died`, `time`, `missing`, ...) are tried three times. `unseen` sends two scouts, each to a side nobody
@@ -40,7 +41,7 @@ A job on the board with a `routine` is started as soon as someone is free. In it
 | `urgency`, `then` | goes before others; seconds of work that wait for it |
 | `lay` | a goal laid by for others, which may use it up: it is not counted twice |
 | `keep` | a goal's things are held for the planner until `release` |
-| `ready`, `every` | not before that time (unix seconds); again so many seconds after it was done |
+| `ready`, `every` | not before that tick of the game; again so many seconds (20 ticks each) after it was done |
 | `machine_new` {name, at} | when it is done, that machine stands there and is used |
 
 `route FILE --post` puts a route's milestones up as goals. Those marked `stock` are met when the things lie in the
@@ -51,7 +52,8 @@ chests. The others are held for whoever builds with them, and what comes after w
 
 - Liquids and power: water is taken to be there, a machine to be fed.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
-  that melt to its metal; it needs `machine "casting table"` (or `basin`) to be told of.
+  that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
+  it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses. It sees no faster way by building one more machine unless the
   goal's note says so ("more of these would save time"); that is for a planner to decide.

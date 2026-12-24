@@ -215,6 +215,48 @@ class Playing(unittest.TestCase):
         job = next(j for j in fake.all.values() if j.get("routine") == "cast")
         self.assertEqual({"what": "gt:head@0", "metal": "minecraft:iron_ingot@0", "count": 2, "mb": 288, "into": "casting table", "cast": "gt:claycast@0", "at": [3, 64, 3], "store": BASE}, job["args"])
 
+    def test_one_metal_at_a_time(self):
+        """Of two metals in one smeltery, each leaving some behind, one is cast to its end before the other."""
+        fake = Fake(5, {"gt:a@0": 30, "gt:b@0": 30})
+        world, line = self.world(machines={"casting table": {"at": [[3, 64, 3]]}}), []
+        route = {"items": {k: {"id": "gt:%s@0" % k} for k in ("a", "b", "x", "y")},
+                 "recipes": [{"out": {"fluid:" + m: 144}, "in": {m: 1}, "at": "smeltery"} for m in "ab"]
+                 + [{"out": {o: 1}, "in": {"fluid:" + m: 200}, "at": "casting table"} for m, o in ("ax", "by")]}
+        path = os.path.join(self.tmp.name, "route.json")
+        with open(path, "w") as f:
+            json.dump(route, f)
+        world.change(lambda c: c.update(routes=[path]))
+        self.goal(fake, {"gt:x@0": 3, "gt:y@0": 3})
+        self.goal(fake, {"gt:x@0": 2})
+        self.play(fake, self.sched(fake, world), lambda: sum(l[2] == "cast" for l in fake.log) >= 6 and not fake.runs)
+        cast = [l[3][-1] for l in fake.log if l[2] == "cast"]
+        first = 5 if cast[0] == "x" else 3
+        self.assertEqual([cast[0]] * first, cast[:first])
+        self.assertNotEqual(cast[0], cast[first])
+
+    def test_warped_time(self):
+        """The game at twenty times its pace: what takes 6 minutes an ingot is fetched when it is done, not by the clock."""
+        fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
+        fake.warp = 20
+        id = self.goal(fake, {"gt:steel@0": 4})
+        took = self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
+        self.assertLess(took, 4 * 360 / 20 + 60)
+        self.assertEqual([], self.failures(fake))
+
+    def test_held_time_is_left_alone(self):
+        fake = Fake(2)
+        self.goal(fake, {"minecraft:chest@0": 1})
+        fake.held, fake.asked = True, type(fake.asked)()
+        self.sched(fake).tick()
+        self.assertEqual({"time"}, set(fake.asked))
+
+    def test_a_mod_without_time(self):
+        fake = Fake(6, {"minecraft:iron_ingot@0": 4, "minecraft:coal@0": 40})
+        fake.do_time = lambda: {"ok": False, "code": 404}
+        id = self.goal(fake, {"gt:steel@0": 4})
+        self.play(fake, self.sched(fake), lambda: fake.all[id]["status"] == "done")
+        self.assertEqual([], self.failures(fake))
+
     def test_the_lv_route_plans(self):
         """All but what no recipe of the route tells of; and the bronze heads are cast."""
         with open(os.path.join(ROOT, "brain", "route", "lv.json"), encoding="utf-8") as f:

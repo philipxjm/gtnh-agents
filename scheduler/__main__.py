@@ -8,7 +8,8 @@
   route FILE [--post]                 use a route file's recipes; with --post put its milestones on the board as goals
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
   task ROUTINE ARGS_JSON [--needs KIND N ...]    a job of your own, begun when what it needs is there
-                                      (--in S: not before; --every S: again each time, so long after it was done)
+                                      (--in S: not before; --every S: again each time, so long after it was done;
+                                      seconds of the game's time, 20 ticks each)
   level KIND N                        what idle hands lay in, up to so many (0: none)
   searched                            what ground has been gone over for what
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
@@ -16,7 +17,7 @@
   retry ID [--args JSON] | drop ID | release ID | urgent ID U
   run [--no-runner] [--once]
 """
-import argparse, json, os, sys, time
+import argparse, json, os, sys
 
 from .book import Book, tidy
 from .dispatch import Scheduler, data, span
@@ -141,7 +142,7 @@ def main():
     elif c == "task":
         d = {"needs": pairs(a.needs) if a.needs else {}, "urgency": a.urgency, "after": a.after}
         if a.wait:
-            d["ready"] = time.time() + a.wait
+            d["ready"] = round(sched.ticks()[0] + 20 * a.wait)
         if a.every:
             d["every"] = a.every
         if a.machine:

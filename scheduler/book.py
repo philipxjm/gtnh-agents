@@ -32,6 +32,7 @@ class Recipe:
     alt: bool = False                           # only when the others are out of the question
     args: dict = field(default_factory=dict)    # gather: what the routine is told
     batch: int = 64
+    spill: float = 0                            # a casting: mB melted for it and not poured
 
     @property
     def back(self):
@@ -190,7 +191,8 @@ class Book:
         count = math.ceil(mb / each - 1e-9)
         # (How long a thing takes to melt is a guess: 20 s.)
         return [Recipe(r.at, r.out, {item: count, **({cast: 1} if cast else {})}, r.tools, r.ticks + 400 * count, r.alt,
-                       {"metal": item, "count": count, "mb": mb, "into": r.at, **({"cast": cast or r.tools[0]} if cast or r.tools else {})})]
+                       {"metal": item, "count": count, "mb": mb, "into": r.at, **({"cast": cast or r.tools[0]} if cast or r.tools else {})},
+                       spill=count * each - mb)]
 
     # ---- what the mod says
 
