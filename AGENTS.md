@@ -197,6 +197,7 @@ machine.
 
 ## Working on the code
 
+    python tests/scheduler_test.py   # the scheduler, without a server
     ./gradlew build          # JDK 21; the jar is build/libs/gtnhagents-<version>.jar (not -dev, not -sources)
 
 The version comes from the git tag (`git describe`). The build is the GT New Horizons mod template's
@@ -219,6 +220,8 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Portal` | obsidian cast in place, the portal built, the way through |
 | `Board`, `Wire`, `GameSide`, `client/` | the pins and the job board, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen` |
 | `Inbox`, `Quests`, `Party`, `AgentLog` | chat asks kept for the planner, the quest book read, its party shared with a player, `logs/gtnhagents.log` |
+
+Outside the mod: `scheduler/` works out what a goal still needs and hands the jobs to free agents (`scheduler/README.md`).
 
 The mod writes its own log, `logs/gtnhagents.log`: look there first when an order did something odd.
 
