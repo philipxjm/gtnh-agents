@@ -83,7 +83,7 @@ for n, (a, b) in rows.items():
         got = (one[k], raw[k])
     check((a, b) == got, f'README.md: {n} is {got}, not {(a, b)}')
 for n, k in names.items():
-    check(n in rows or k in ('fluid:water', 'zinc_dust', 'blank_pattern'), f'README.md leaves out {n}')
+    check(n in rows or k in ('fluid:water', 'blank_pattern'), f'README.md leaves out {n}')
 
 if '--modules' in sys.argv:
     where = sys.argv[sys.argv.index('--modules') + 1]
