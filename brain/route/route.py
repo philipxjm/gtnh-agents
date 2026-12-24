@@ -41,6 +41,7 @@ def load(path=None):
     if 'follows' in data:
         first = load(os.path.join(os.path.dirname(path), data['follows']))
         data = {**data, 'kinds': {**first.get('kinds', {}), **data['kinds']}, 'items': {**first['items'], **data['items']},
+                'machines': {**first.get('machines', {}), **data.get('machines', {})},
                 'recipes': data['recipes'] + first['recipes'], 'gather': first['gather'] + data['gather'],
                 'milestones': first['milestones'] + data['milestones']}
     return data
