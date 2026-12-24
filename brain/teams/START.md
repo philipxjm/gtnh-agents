@@ -7,7 +7,7 @@ run in the one clone all share, called CLONE below.
 
 | | What | Good when |
 |---|---|---|
-| 1 | **Config** `config/gtnhagents.cfg`, before the server: `agents.max` (16; 32 later), `agents.claims=Ada` (never another name later), `agents.party=` the player's name, `control.host=127.0.0.1`. In `server.properties`, `max-players` well above the agents, so that a person can always join | |
+| 1 | **Config** `config/gtnhagents.cfg`, before the server: `agents.max` 16 (32 is the next step), `agents.claims=Ada` (never another name later), `agents.party=` the player's name, `control.host=127.0.0.1`. In `server.properties`, `max-players` well above the agents, so that a person can always join | |
 | 2 | **Server**, world backed up first | `curl -s http://127.0.0.1:25620/agents` says `"ok":true` |
 | 3 | **Script runner**, in a window of its own: `python scripts/run.py serve` | "the mod is there" |
 | 4 | **Scheduler**: once for a world `python -m scheduler base X Y Z` (where the chests are); then in a window of its own `python -m scheduler run` | no line "waiting: ..." |
@@ -17,7 +17,7 @@ run in the one clone all share, called CLONE below.
 | 8 | **The other four**, together: chests, searches and stock all begin in the first minutes | each has a job under its name in `--goals` |
 
 - Steps 3 and 4 in windows of their own, not inside a Claude session: they must outlive it.
-- With a token in the config: the scheduler and `watch.py` read `GTNH_AGENTS_TOKEN`, the runner `GTNH_TOKEN`. Set both.
+- With a token in the config: set `GTNH_TOKEN` in every window. The runner, the scheduler and `watch.py` all read it.
 - `view-distance` and `sight.micros` go by the number of agents: the session's plan says what to set. 32 agents were
   measured at `view-distance=3` and 200.
 - Before the goals go up: all agents at the hut and in the player's quest party (`party {name}`), then one quest done by one
@@ -63,5 +63,5 @@ Start each session in CLONE and give it its text as it stands, with the link to 
 
 A second Claude for a team gets the same brief, with this added:
 
-> You are the second Claude of this team. Take stuck jobs only by `python -m scheduler stuck --team TEAM --claim TEAM-2`, and
-> agree with the first, in the team's notes, who does what.
+> You are the second Claude of this team. Before you work on a stuck job, claim it:
+> `python -m scheduler stuck ID --claim TEAM-2`. Leave what the first has claimed. Agree with the first, in the team's notes, who does what.

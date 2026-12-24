@@ -16,17 +16,24 @@ You keep the chests full of what comes next. Read [README.md](README.md) first.
 
     python -m scheduler level minecraft:clay_ball@0 512
 
-Done only when nothing better is there. The defaults are small (64 logs, 128 cobblestone, 32 gravel, coal and food). Raise them
-to what the route's table "How much" asks for next, and look at the room in the chests. This is what keeps agents busy.
+The number is for every eight agents: 512 is 1,024 with 16. Done only when no goal has work, and called off when one does.
+The defaults are small (64 logs, 128 cobblestone, 32 gravel, coal and food). Raise them to what the route's table "How
+much" asks for next. With fewer than 27 free slots in the chests nothing is dug but what all wait for: see that chests
+come before that.
 
 ## Goals
 
+- **Milestones held for you** are yours to use and end: put the bronze heads on the picks agents carry, and later
+  build the Twilight portal, then `release ID`. The flint and steel and the ball mould you release as soon as they are there:
+  building waits for the first, and what comes after for both.
 - Ask for the thing wanted, not its parts: the scheduler goes down the chain and counts tools.
 - `plan` says "missing" for what it has no way to make. Name the way:
   `python -m scheduler gather ITEM --what BLOCK --seconds S --tool KIND`, or
   `pin KIND PART` to choose among recipes.
 - A machine is used only when it is known. Furnaces in the base are found; others are named:
   `python -m scheduler machine NAME --at X Y Z`, with the name `recipes` gives. Building does it for what it builds.
+- The sulfur goal waits for building's portal by itself. Leave agents in the overworld when others go through, or the
+  machines there stand still.
 
 ## What wants your eye
 
@@ -51,11 +58,15 @@ to what the route's table "How much" asks for next, and look at the room in the 
 - `tool`: a better or mended one, then `retry`.
 - `unreachable`: give another place: `job {id, args}` with a new `near`, then `retry`.
 
-## With more agents
+## 16 agents, then 32
 
-More raw stuff side by side: several mines and clay pits, each a job with its own `near`. Raise the levels with the number.
-Hands are then no longer what is short, machines are: the scheduler lights the furnaces as one lot at a time, and a goal's
-note names the machine of which more would help. Ask building for those early.
+Most hands dig: the bricks of a set of four blast furnaces take 3,400 clay, 240 gypsum and 240 calcite. Large lots are shared out among
+who is free, and more shovels and picks are made when that pays, so ask for the whole amount and leave the splitting to
+the scheduler. With 32, open several clay pits and mines far apart, each a job with its own `near`: one pit is crowded.
+
+After the first hour machines are short, not hands. Furnaces within 24 blocks of each other are lit and emptied as one
+lot, so ask building for banks of 8 to 16, more than 24 blocks apart. By the route's reckoning compressors, extractors and alloy
+smelters come first: they cost bronze and no steel.
 
 ## Hand over
 

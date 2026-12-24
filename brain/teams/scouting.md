@@ -17,7 +17,7 @@ session's plan gives you, such as the first cotton: then post the `gather` job t
 **Asked for by the scheduler.** When a gather job finds none seen, two scouts go out by themselves, each to a side nobody
 has been to, 256 blocks and then 512. You hear of it only when there is nowhere left.
 
-**Yours, ahead of need.** This is most of your work. Read what the route wants next (`gather` in `brain/route/lv.json`: the
+**Yours, ahead of need.** This is most of your work. Read what the route wants next (`gather` in `brain/route/lv.json` and `mv.json`: the
 block, the pick level, a hint where to look) and have it found an hour early. One job a heading, several kinds in one:
 
     job {goal: "Look north for copper, tin and gypsum", team: "scouting", routine: "scout",
@@ -36,18 +36,19 @@ block, the pick level, a hint where to look) and have it found an hour early. On
 Clay and sand by a large lake, gravel, coal, oak and rubber trees, cotton, zinc gravel (one block, on the surface), iron and
 copper, cassiterite sand, gypsum and calcite, diamonds. Drop what the notes say is found.
 
+Then for MV, each its own search as soon as the bronze picks have levelled: mica, asbestos, sphalerite, gold and lapis. The route
+takes mica and sphalerite for what is most likely to hold it up.
+
 ## When something is stuck
 
 - **`unseen`, nowhere left to look**: think where it can be (the route's hint, `quests {like}`), then a search from
   another starting point: a job of `rounds` with `goto` there and `explore {what, far}`. Then `retry` the blocked job.
-- A job scouts were sent for stays under your name after it is found. If it is stuck later for another reason, give it back:
-  `job {id, team: "production"}`.
 - `died`: the place is dangerous. Write it down with its coordinates.
 - Truly not found: tell the director, with how far was looked. That is a result. Do not ask for looser rules of sight.
 
-## With more agents
+## 16 agents, then 32
 
-More headings at once, and more kinds ahead. Two or three scouts a kind is enough: the walking takes the time. Do not
+With 16, three or four out at a time; with 32, more headings and more kinds ahead. Two or three scouts a kind is enough: the walking takes the time. Do not
 fill the pool; keep your searches at urgency 0 so that they yield to the longest chain. **(unconfirmed)** At
 view-distance 3, as 32 agents need, an agent sees some 48 blocks, but a scout takes its ground for looked at as far as 96.
 Things will be missed. Until that is mended, do not take "nowhere left" for the truth there.
