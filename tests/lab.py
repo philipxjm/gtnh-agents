@@ -3,7 +3,7 @@
 
     tests/lab.py [port] [server directory] [part ...]        port 25630 unless given; all parts unless some are named
 
-Needs no agent, no harness mod and no client. Works on plots of its own, named t_*, and removes them. The part "links"
+Needs no harness mod and no client. Works on plots of its own, named t_*, and removes them. The part "links"
 (nothing of the real world is reached from a plot) also puts an ender chest high over the overworld's spawn and takes it
 away again, by the file the server's console reads (console.in, answers in logs/console.log); it needs the server's
 directory, and is told as left out without it. "links" alone runs with no more mods than EnderStorage.
@@ -170,6 +170,10 @@ def nbt(v):
     return 3, struct.pack(">i", v)
 
 
+def cover(meta):
+    return {"use": "gregtech:gt.metaitem.01@" + meta, "at": [12, 0, 12], "sneak": True}
+
+
 def links():
     if not SERVER:
         return print("LEFT OUT: give the server's directory")
@@ -183,20 +187,34 @@ def links():
         time.sleep(2)
         return open(log, encoding="utf8", errors="replace").read()[n:]
 
+    def stands(*blocks):
+        """Whether all of these come to stand so: a hopper takes its time, longer in one run than in another."""
+        for i in range(12):
+            told = console(*("testforblock " + b for b in blocks))
+            if told.count("Successfully found") == len(blocks):
+                return True, "after %d looks" % (i + 1)
+        return False, told
+
     console("save-all")
     level = gzip.open("%s/%s/level.dat" % (SERVER, world)).read()
     x, z = (struct.unpack(">i", level[level.index(k) + 6:][:4])[0] for k in (b"SpawnX", b"SpawnZ"))
+
+    # (An agent stands about meanwhile: with nobody in it, the overworld's hoppers stop after a minute.)
+    r = ask("spawn", name="LabRat")
+    check("somebody is in the overworld", r["ok"], r)
 
     # At somebody's home: an ender chest, with 3 diamonds let into it by a hopper.
     # (All white, colours 0: /setblock tells a chest its colours too late for it to change over. So what an earlier run
     # may have left is let out first.)
     freq = 0
+    away = ["setblock %d %d %d minecraft:air" % (x, y, z) for y in (201, 200, 199)]
+    console(*away)  # (What a run cut short left standing: a hopper is not set again where there is one.)
     console("setblock %d 200 %d EnderStorage:enderChest" % (x, z), "setblock %d 199 %d minecraft:hopper" % (x, z))
-    time.sleep(3)
+    time.sleep(8)
     console("setblock %d 199 %d minecraft:air" % (x, z),
             "setblock %d 201 %d minecraft:hopper 0 replace {Items:[{Slot:0b,id:264s,Count:3b,Damage:0s}]}" % (x, z))
-    told = console("testforblock %d 200 %d EnderStorage:enderChest" % (x, z), "testforblock %d 201 %d minecraft:hopper 0 {Items:[]}" % (x, z))
-    check("an ender chest in the overworld has taken 3 diamonds", told.count("Successfully found") == 2, told)
+    good, told = stands("%d 200 %d EnderStorage:enderChest" % (x, z), "%d 201 %d minecraft:hopper 0 {Items:[]}" % (x, z))
+    check("an ender chest in the overworld has taken 3 diamonds", good, told)
 
     ask("lab_reset", plot="t_a")
     no = "reaches out of its plot"
@@ -208,14 +226,25 @@ def links():
     check("ender chests and tanks, portals and command blocks are refused: placed, used and put", len(r.get("failed", [])) == 7 and all(no in f["error"] for f in r["failed"]), r)
     b = ask("lab_see", plot="t_a")
     check("and nothing of them stands", len(b["blocks"]) == 2, b)
-    for words in ("wireless", "ender tank", "transceiver", "teleporter", "telepad", "quantum link", "quantum ring", "spatial io", "linked input bus", "ender fluid link"):
+    # (Called so and linked to nothing: EnderIO's plain tanks, a ring to craft with.)
+    fine = {"EnderIO:blockTank@0", "EnderIO:blockTank@1", "miscutils:itemRingQuantum@0"}
+    for words in ("wireless", "ender tank", "transceiver", "teleporter", "telepad", "quantum link", "quantum ring", "spatial io", "linked input bus", "ender fluid link", "matter manipulator"):
         found = ask("items", like=words, limit=100)
-        ids = sorted({i for i in json.dumps(found).split('"') if ":" in i and " " not in i and "@" in i})
+        ids = sorted({i for i in json.dumps(found).split('"') if ":" in i and " " not in i and "@" in i} - fine)
         if not ids:
             print("      nothing here is called " + words)
             continue
         let = [i for i in ids if not any(no in f["error"] for f in do("t_a", {"put": i, "at": [8, 0, 5]}).get("failed", []))]
         check("refused, all %d called %s" % (len(ids), words), not let, let)
+
+    # GregTech's covers, and machines called much like what is refused.
+    if ask("items", like="supercapacitor")["items"]:
+        r = do("t_a", {"place": MACERATOR, "at": [12, 0, 12], "facing": "north"}, dict(cover("32741"), side="up"), dict(cover("32630"), side="west"))
+        check("a redstone transmitter does not stay on a machine", len(r.get("failed", [])) == 1 and no in r["failed"][0]["error"], r)
+        b = ask("lab_see", plot="t_a")
+        check("the machine does, and a conveyor on it", [n for n in b.get("notes", []) if "cover" in n] == ["a cover on the west of 12 0 12 is not written here"], b)
+        r = do("t_a", {"place": GT + "13106", "at": [14, 0, 1]}, {"place": GT + "120", "at": [16, 0, 1]}, {"place": GT + "15465", "at": [18, 0, 1]})
+        check("a supercapacitor, a quantum tank and a laser pipe are let in", r["ok"], r)
 
     # A build saved with one in it, as from before it was refused.
     hopper = {"block": "minecraft:hopper", "meta": 0}
@@ -238,10 +267,15 @@ def links():
         os.remove(path)
 
     console("setblock %d 199 %d minecraft:hopper 0 replace" % (x, z))
-    time.sleep(3)
-    told = console("testforblock %d 199 %d minecraft:hopper 0 {Items:[{Slot:0b,id:264s,Count:3b,Damage:0s}]}" % (x, z))
-    check("the overworld's chest still had its 3 diamonds and nothing more", "Successfully found" in told, told)
-    console(*("setblock %d %d %d minecraft:air" % (x, y, z) for y in (201, 200, 199)))
+    good, told = stands("%d 199 %d minecraft:hopper 0 {Items:[{Slot:0b,id:264s,Count:3b,Damage:0s}]}" % (x, z))
+    if good:  # (And still so a while later: nothing comes after them.)
+        time.sleep(5)
+        good, told2 = stands("%d 199 %d minecraft:hopper 0 {Items:[{Slot:0b,id:264s,Count:3b,Damage:0s}]}" % (x, z))
+        told += ", " + told2
+    print("      out of the chest " + told.strip())
+    check("the overworld's chest still had its 3 diamonds and nothing more", good, told)
+    console(*away)
+    ask("despawn", name="LabRat")
 
 
 t = time.time()

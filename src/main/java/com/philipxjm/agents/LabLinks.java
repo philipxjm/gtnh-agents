@@ -31,7 +31,7 @@ final class LabLinks {
         // Storage that is one and the same wherever it stands.
         "*enderstorage*", "*ender*chest*", "*enderpouch*", "*fluidlink*", "*fluid link*", "*linkedinputbus*", "*tesseract*", "*hypercube*", "*transceiver*",
         // GregTech's, AE2's and others' wireless power, data, redstone and networks.
-        "*wireless*", "*quantumring*", "*quantumlink*", "*quantumbridge*", "*microwaveenergy*", "*metricstransmitter*", "*metrics transmitter*", "*linked card*", "*internet card*", "*debug card*",
+        "*wireless*", "*quantumring*", "*quantumlink*", "*quantumbridge*", "*microwaveenergy*", "*metricstransmitter*", "*metrics transmitter*", "*matter*manipulator*", "*linked card*", "*internet card*", "*debug card*",
         // Pieces of world sent elsewhere, or copied from there.
         "*spatial*", "*replicatorcard*",
         // Ways out: teleporters, portals, mirrors, gates.
@@ -92,10 +92,13 @@ final class LabLinks {
     static boolean refuses(TileEntity te, boolean covers) {
         if (te == null) return false;
         if (made(te) || made(LabHands.gt(te))) return true;
-        if (covers && LabHands.of(te, COVERS)) for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
-            if (Boolean.TRUE.equals(LabHands.call(te, COVERS, "hasCoverAtSide", d)) && (made(LabHands.call(te, COVERS, "getCoverAtSide", d)) || refuses((ItemStack) LabHands.call(te, COVERS, "getCoverItemAtSide", d)))) return true;
-        }
+        if (covers) for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) if (covered(te, d)) return true;
         return false;
+    }
+
+    private static boolean covered(TileEntity te, ForgeDirection d) {
+        return LabHands.of(te, COVERS) && Boolean.TRUE.equals(LabHands.call(te, COVERS, "hasCoverAtSide", d))
+            && (made(LabHands.call(te, COVERS, "getCoverAtSide", d)) || refuses((ItemStack) LabHands.call(te, COVERS, "getCoverItemAtSide", d)));
     }
 
     private static final String COVERS = "gregtech.api.interfaces.tileentity.ICoverable";
@@ -130,11 +133,16 @@ final class LabLinks {
                 continue;
             }
             int x = te.xCoord, y = te.yCoord, z = te.zCoord;
+            int[] at = p.told(x, y, z);
+            // (A cover comes off, and the machine under it stays.)
+            if (covers) for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) if (covered(te, d)) {
+                ItemStack off = (ItemStack) LabHands.call(te, COVERS, "detachCover", d);
+                out.add((off == null ? "a cover" : Spec.key(off) + " " + Spec.label(off)) + " on the " + d.name().toLowerCase(Locale.ROOT) + " of " + at[0] + " " + at[1] + " " + at[2]);
+            }
             if (!refuses(te, covers) && !refuses(w.getBlock(x, y, z), w.getBlockMetadata(x, y, z))) {
                 fit.add(te);
                 continue;
             }
-            int[] at = p.told(x, y, z);
             ItemStack st = LabSave.item(w, x, y, z);
             out.add((st == null ? Agent.blockName(w.getBlock(x, y, z)) : Spec.key(st) + " " + Spec.label(st)) + " at " + at[0] + " " + at[1] + " " + at[2]);
             w.removeTileEntity(x, y, z);
