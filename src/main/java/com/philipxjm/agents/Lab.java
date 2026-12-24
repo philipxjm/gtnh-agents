@@ -68,6 +68,8 @@ public final class Lab {
         /** The last test's end, in a few words. */
         String said = "";
         LabTest test;
+        /** The server's tick at which a block on it was last set or joined: a cable's net told before that is out of date. */
+        int wired;
         /** What was not let onto it since it was last emptied ({@link LabLinks}), the first few; and the tile entities seen to be fit. */
         final java.util.Set<String> refused = new java.util.LinkedHashSet<>();
         java.util.Set<TileEntity> known = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
