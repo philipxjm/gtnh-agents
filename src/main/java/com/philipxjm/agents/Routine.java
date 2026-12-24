@@ -66,8 +66,9 @@ abstract class Routine extends Task {
             // (The name is the server thread's: Forge tells a side by the thread's name, and what runs here runs for
             // the server, which stands waiting on it.)
             // (With a deep stack: a block read in a chunk not loaded loads it, and a chunk's tile entities coming into
-            // the world read blocks in the next one, chunk after chunk; the default megabyte ran out in that.)
-            thread = new Thread(null, this::body, "Server thread", 64L << 20);
+            // the world read blocks in the next one, chunk after chunk. Not so deep a one that a chain without end
+            // fills the heap before it: that ends the order, and the server lives. See ChunkOwner.)
+            thread = new Thread(null, this::body, "Server thread", 8L << 20);
             thread.setDaemon(true);
             thread.start();
         }
@@ -84,8 +85,14 @@ abstract class Routine extends Task {
 
     /** The server's side of the hand-over: let the body run, and wait for it to pause or end. */
     private void hand() {
-        go.release();
-        back.acquireUninterruptibly();
+        ChunkOwner.give(thread);
+        try {
+            go.release();
+            back.acquireUninterruptibly();
+        } finally {
+            // (All the worlds there are now: one the body came to in its turn was made by its thread.)
+            ChunkOwner.give(Thread.currentThread());
+        }
     }
 
     private void body() {
