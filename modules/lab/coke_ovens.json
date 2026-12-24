@@ -1,4 +1,4 @@
-{"name": "coke_ovens", "status": "untested", "corner": [12, 0, 14],
+{"name": "coke_ovens", "status": "passed", "corner": [12, 0, 14],
  "about": "Three coke ovens in a row that share their walls, so 57 bricks do for 75. Each turns a coal into coal coke and 500 L of creosote in 90 s.",
  "do": [
   {"place": "gregtech:gt.blockmachines@236", "facing": "north", "at": [13, 1, 15]},
