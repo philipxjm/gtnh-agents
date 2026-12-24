@@ -64,9 +64,25 @@ def rules():
     broken("storage", "an overflow too near is found", "it would take what the drawer should", lambda r: (cell(r, 6, 2, 2, "."), cell(r, 6, 1, 2, "."), cell(r, 6, 0, 2, "O"), r["legend"]["p"]["joins"].append("O"), r["legend"].pop("q")))
     broken("storage", "a drawer with an empty place is found", "nothing in it", lambda r: r["setup"][0]["put"].pop())
 
+    broken("coke_ovens", "a missing oven brick is found", "wants coke_oven_bricks at [2, 1, 2]", lambda r: cell(r, 2, 1, 2, "."))
+    broken("lv_power", "a turbine turned from its buffer is found", "nothing there takes it", lambda r: r["legend"]["t"].update(facing="west"))
+    broken("lv_power", "a buffer without batteries is found", "no battery", lambda r: r.pop("setup"))
+    broken("lv_power", "too few boilers for the turbines are found", "steam are used", lambda r: cell(r, 0, 0, 1, "."))
+    broken("lv_machines", "a machine off the cable is found", "no power comes to the machine", lambda r: cell(r, 4, 0, 2, "."))
+    broken("lv_machines", "a cable on a machine's front is found", "takes no power", lambda r: r["legend"]["B"].update(facing="south"))
+    broken("electric_blast_furnace", "a furnace without its maintenance hatch is found", "no hatch for maintenance", lambda r: (cell(r, 1, 0, 2, "F"), r["legend"].pop("m"), r.pop("finish")))
+    broken("electric_blast_furnace", "an energy hatch turned from its power is found", "front of the energy hatch", lambda r: r["legend"]["e"].update(facing="up"))
+    broken("electric_blast_furnace", "a stopped smoke hatch is found", "is shut by", lambda r: cell(r, 2, 4, 2, "F"))
+    far = m.Module("lv_machines")
+    far.check()
+    far.check_volts((0, 0, 1), 14)
+    check("a machine too far down a cable is found", any("too few" in w for w in far.wrong), far.wrong)
+
     first, made = m.boiler(64, 20000)
     check("a cold boiler gives its first steam between tick 1200 and 1400", 1200 < first < 1400, first)
     check("and 6 L a tick from then on", (20000 - first) * 6 - made in (0, 60), made)  # it falls back to 100 degrees once, at the start
+    first, made = m.boiler(64, 20000, "high_pressure_boiler")
+    check("a high pressure boiler gives its first steam between tick 1300 and 1500, and 15 L a tick from then on", 1300 < first < 1500 and (20000 - first) * 15 - made in (0, 150, 300), [first, made])
     check("the alloy smelter wants 9600 L before it is loaded, with a third of three boilers coming", m.ready(m.RECIPES["bronze"], 6) == 9600)
 
 
@@ -82,7 +98,7 @@ def lab(port, names, keep):
         sys.exit("no lab on port " + port)
     files = sorted((MODULES / "lab").glob("*.json"))
     # (The base last: it is of no use to try it while a part of it fails.)
-    files.sort(key=lambda f: f.stem == "base")
+    files.sort(key=lambda f: f.stem.startswith("base"))
     for n in names:
         if n not in [f.stem for f in files]:
             sys.exit("no module is called " + n)

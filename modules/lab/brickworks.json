@@ -1,4 +1,4 @@
-{"name": "brickworks", "status": "untested", "corner": [14, 0, 14],
+{"name": "brickworks", "status": "passed", "corner": [14, 0, 14],
  "about": "Three lanes that press fireclay dust and fire it to firebricks, with the three small coal boilers that drive them.",
  "do": [
   {"place": "gregtech:gt.blockmachines@100", "facing": "north", "at": [14, 0, 15]},

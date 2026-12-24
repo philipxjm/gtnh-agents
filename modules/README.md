@@ -3,8 +3,8 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-`boiler_steam`, `twin_blast_furnace` and `storage` have passed all their tests in the lab on the full pack. The others have
-not since they last changed, and say `status: untested` until their lamps are green. The figures are read from the source of
+The steam age ones, down to `base`, have passed all their tests in the lab on the full pack. The LV ones after them have
+not been built in the game yet, and say `status: untested` until their lamps are green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |
@@ -15,6 +15,11 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `storage` | 7 x 4 x 3 | 10 drawers for 20 kinds, filled by a pipe that sorts, and a chest for the rest |
 | `ore_line` | 5 x 4 x 5 | 2 lanes of macerator and furnace: 180 raw copper ore an hour to 400 ingots' worth of nuggets, where a furnace makes 180; or cobblestone to stone dust |
 | `base` | one chunk | boilers, storage, ore line and blast furnaces, the boilers feeding the ore line |
+| `coke_ovens` | 7 x 3 x 4 | 3 coke ovens on shared walls: 57 bricks for 75, 120 coke an hour |
+| `lv_power` | 5 x 3 x 5 | 10 high pressure coal boilers, 2 steam turbines and a battery buffer: 64 EU a tick, and 4 amps at most |
+| `lv_machines` | 5 x 3 x 3 | electrolyzer, fluid extractor, wiremill, bender and assembler on one cable |
+| `electric_blast_furnace` | 5 x 5 x 5 | an Electric Blast Furnace with cupronickel coils and a battery buffer on each of its 3 energy hatches |
+| `base_lv` | one chunk | the four above, joined by a power line |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
@@ -38,6 +43,12 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 - **A furnace burns its fuel while it waits.** Where things come to it slowly, fuel it last.
 - **A vent must stay free**, or the machine stops after one recipe.
 - **Hot and dry, then watered, a boiler explodes.**
+- **A tin cable takes a volt of the 32 from each amp for every block.** The great users stand nearest the turbines.
+- **An electric blast furnace draws more than its line brings**, so it works in bursts from batteries that touch its energy
+  hatches. Short of power in the middle of a recipe it loses the recipe and turns itself off.
+- **It must be whole and in repair 5 seconds after its controller is placed**, or it turns itself off and wants a soft
+  mallet. So the controller goes in last, and what `finish` says comes straight after.
+- **A battery buffer gives an amp for each battery in it**, and without any does nothing.
 
 ## The format
 
@@ -46,17 +57,22 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | Key | |
 |---|---|
 | `size` | the whole of it, with the room a body needs to stand and work |
-| `legend` | what each letter is: a kind from `facts.yaml` (`is`), its `facing`, a steam machine's `vent`, where a hopper points (`to`), what a pipe `joins` |
+| `legend` | what each letter is: a kind from `facts.yaml` (`is`), its `facing`, a steam machine's `vent`, the side an electric one `gives` by, where a hopper points (`to`), what a pipe `joins` |
 | `layers` | maps seen from above, the floor first, north on top; `.` is air |
-| `ports` | `type` (steam, item, fluid, power), `way` (in, out, both), the cells (`at`, `to`), the `face`, who serves it (`by`: pipe, hopper, hand), `rate` in L a tick for steam |
+| `ports` | `type` (steam, item, fluid, power), `way` (in, out, both), the cells (`at`, `to`), the `face`, who serves it (`by`: pipe, hopper, hand), `rate` in L a tick for steam and in EU for power |
 | `keep_clear` | cells where nothing may stand, and why |
 | `runs` | which recipe runs where and how much of the time: the steam rates are reckoned from it |
 | `setup` | what is put in, or used on a machine, once when it is built |
+| `finish` | what is used on it straight after the last block, which a saved build does not keep |
+| `steps` | how an agent does by hand what `setup` says, where the way of doing it matters |
 | `overflow` | the store that is to be reached last |
 | `tend` | what whoever works it has to know |
 | `tests` | lab tests with the module's own cells; a fault is a test too |
 
-Pipes hold to their own kind and to what they `join`, and to nothing else. The orders say so for each pipe.
+A multiblock whose controller says `layout` in `facts.yaml` is set in the lab by the mod's own plan, with its hatches put in
+after. Its first test, `as_drawn`, then holds that against the map, which is what agents build from.
+
+Pipes and cables hold to their own kind and to what they `join`, and to nothing else. The orders say so for each pipe.
 
 ## Lots
 

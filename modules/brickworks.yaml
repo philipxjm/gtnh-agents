@@ -1,6 +1,6 @@
 name: brickworks
 about: Three lanes that press fireclay dust and fire it to firebricks, with the three small coal boilers that drive them.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [4, 4, 4]
 
 legend:
