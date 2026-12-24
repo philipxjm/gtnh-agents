@@ -101,7 +101,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   head (Part Builder: pickaxe head pattern + flint), a binding (pattern + planks), a stick, put together in a Tool
   Station (`tend`: head slot 1, handle 2, binding 3, tool out 0). Villages often have the tables and patterns.
 - A new flint pick is harvest level 0 (stone, coal, small ores); it levels with use (about 300 blocks) to level 1,
-  which gets copper, tin and iron veins. `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
+  which gets copper and iron veins and cassiterite sand for tin (cassiterite ore wants level 3, redstone 2, small
+  diamond ore 3, diamond ore 4). `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
   (mended, it keeps its level).
 - `gather` takes the best tool carried and stops with a few uses left (`spare`). Gravel gives flint.
 - GregTech hand tools: mortar (2 flint + 5 stone; grinds ingots to dust), hammer (6 iron + stick; ore to crushed,
@@ -175,8 +176,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   one boiler: stand a boiler on each side of it, and make bronze by hand). A machine paused with a soft mallet
   shows `isAllowedToWork: false`.
 - Steel is the long wait of the age: a Bricked Blast Furnace makes one ingot in six minutes on coal or charcoal (1
-  iron + 4), and in **four on coal coke** (1 iron + 2; read from
-  the source, not yet tried in the game), so light a coke oven early and keep it burning. Beyond that
+  iron + 4), and in **four on coal coke** (1 iron + 2; seen in
+  the running game), so light a coke oven early and keep it burning. Beyond that
   nothing hastens it but another furnace. Count the steel a goal wants before anything else (`recipes` down the
   tree; a plate is two ingots by hand, and three make two in a forge hammer) and build the furnaces first. Two
   furnaces may share a wall (each looks only at its own 3x3x4): the second then costs 20 casings and its controller,
