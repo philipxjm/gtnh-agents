@@ -2,10 +2,11 @@
 """The scripts' line and the routines on a running server. Not on a world that matters: it builds a floor in the air and
 leaves it there.
 
-    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast]     (the first four unless some are named)
+    tests/line.py <control port> <server directory> [line] [jobs] [errands] [crowd] [more] [scout] [cast] [lives]     (the first four unless some are named)
 
 The server's console is written to by its console.in (run-headless.sh). Each part has a floor of its own and may be run
-beside the others. "cast" needs Tinkers' Construct on the server."""
+beside the others. "cast" needs Tinkers' Construct on the server; "lives" makes the world
+an easy one for a while, for hunger."""
 import asyncio
 import json
 import pathlib
@@ -255,6 +256,40 @@ async def part_scout(line, x, z, runner, memory):
     check(f"scout: found what was out of sight ({r.get('seconds')} s)", r["state"] == "done" and abs(r["result"]["found"]["minecraft:diamond_block"][0] - int(px) - 112) < 2, r)
 
 
+async def part_lives(line, x, z, runner):
+    """Hungry, to work, dead, and back at work."""
+    await floor(line, "Mort", x, z)
+    store = [x - 6, Y, z - 6]
+    console("difficulty 1", f"setblock {x - 6} {Y} {z - 6} minecraft:chest", *[f"setblock {x + i} {Y} {z + 6} minecraft:log" for i in range(-6, 7, 2)], "give Mort minecraft:bread 12")
+    await asyncio.sleep(1)
+    a = await line.order("stow", name="Mort", what="minecraft:bread", near=store, radius=4)
+    check("lives: 12 bread in the store", a.get("ok"), a)
+    console("effect Mort 17 3 100")
+    body = {}
+    for _ in range(50):
+        await asyncio.sleep(0.2)
+        body = (await line.order("pulse"))["agents"]["Mort"]
+        if body["food"] <= 12:
+            break
+    console("effect Mort clear")
+    hungry = body["food"]
+    r = await routine(line, runner, "Mort")("gather", seconds=90, what="ore:logWood", count=2, store=store)
+    body = (await line.order("pulse"))["agents"]["Mort"]
+    check(f"lives: it ate before the work, and has bread along (food {hungry}, then {body['food']})", r["state"] == "done" and hungry <= 12 and body["food"] >= 15 and body["carries"].get("minecraft:bread@0", 0) >= 1, (r, body))
+    told = []
+    runner.hear(told.append)
+    console("effect Mort 7 1 10")
+    began = time.monotonic()
+    while time.monotonic() - began < 40 and not any(e["event"] == "revived" and e["name"] == "Mort" for e in told):
+        await asyncio.sleep(0.2)
+    body = (await line.order("pulse"))["agents"]["Mort"]
+    check(f"lives: dead, and brought back ({time.monotonic() - began:.1f} s)", any(e["event"] == "died" for e in told) and body["alive"], (told[-5:], body))
+    r = await runner.order("start", body="Mort", routine="scout", args={"what": "minecraft:bedrock", "far": 32})
+    check("lives: and takes work again", r["ok"], r)
+    await runner.order("stop", body="Mort")
+    console("difficulty 0")
+
+
 async def part_cast(line, x, z, runner):
     """A smeltery of three by three with a table and a basin; a pickaxe head and a block of iron."""
     await floor(line, "Vera", x, z)
@@ -305,7 +340,8 @@ async def main():
     print("at", SPAWN, flush=True)
     parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 40, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
-             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
+             "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "lives": lambda: part_lives(line, sx - 40, sz, runner),
+             "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}
     for p, e in zip(PARTS, await asyncio.gather(*(asyncio.wait_for(parts[p](), 400) for p in PARTS), return_exceptions=True)):
         if e is not None:
             import traceback
