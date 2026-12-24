@@ -68,9 +68,11 @@ abstract class Routine extends Task {
             // (With a deep stack: a block read in a chunk not loaded loads it, and a chunk's tile entities coming into
             // the world read blocks in the next one, chunk after chunk. Not so deep a one that a chain without end
             // fills the heap before it: that ends the order, and the server lives. See ChunkOwner.)
-            thread = new Thread(null, this::body, "Server thread", 8L << 20);
-            thread.setDaemon(true);
-            thread.start();
+            Thread t = new Thread(null, this::body, "Server thread", 8L << 20);
+            t.setDaemon(true);
+            t.start();
+            // (Only now: where the system gives no more threads there is none to hand the turn to, and to wait for.)
+            thread = t;
         }
         hand();
         if (!over) return null;
@@ -85,8 +87,8 @@ abstract class Routine extends Task {
 
     /** The server's side of the hand-over: let the body run, and wait for it to pause or end. */
     private void hand() {
-        ChunkOwner.give(thread);
         try {
+            ChunkOwner.give(thread);
             go.release();
             back.acquireUninterruptibly();
         } finally {

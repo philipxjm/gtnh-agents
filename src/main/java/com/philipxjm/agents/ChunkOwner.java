@@ -19,7 +19,7 @@ final class ChunkOwner {
 
     /** The field that says whose a map is; null where there is no such thing (no Hodgepodge, or another one). */
     private static Field owner;
-    private static boolean looked;
+    private static boolean looked, failed;
 
     /** The maps of all worlds are this thread's from here on. Called by the one whose turn it is, the other standing still. */
     static void give(Thread to) {
@@ -33,9 +33,9 @@ final class ChunkOwner {
                 if (owner.getDeclaringClass()
                     .isInstance(map)) owner.set(map, to);
             } catch (IllegalAccessException | IllegalArgumentException e) {
-                AgentLog.error("the map of loaded chunks could not be handed to an agent's order", e);
-                owner = null;
-                return;
+                // (The others all the same: what was handed over must come back.)
+                if (!failed) AgentLog.error("a map of loaded chunks could not be handed over with the turn", e);
+                failed = true;
             }
         }
     }
