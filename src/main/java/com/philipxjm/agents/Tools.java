@@ -152,6 +152,10 @@ final class Tools {
             + "the how and why of the pack). Read only.", NAME, "player:string:whose book (a player in the world); the agent's own unless given",
             "like:string:words to look for in the quests' names and texts", "id:string:a quest's id (as listed) for its full text",
             "limit:integer:how many quests to list (10 unless given)");
+        tool("party", "The agent's party in the quest book, whose members share the quests they get done: who is in it, and which parties have invited the agent. "
+            + "With 'accept' an invitation is accepted. That wipes the quests the agent did alone; the party's quests count as done for it, their rewards as claimed. "
+            + "Seldom needed: where the config names a player, the agents are taken into that player's party by themselves.", NAME,
+            "accept:integer:the id of a party that has invited the agent");
         tool("give", "Hand carried things to a player (or to another agent): the agent goes to them and throws the things at their feet.", NAME,
             "to:string!:the player's name", "what:string:the kind (as for 'find')", "count:integer:so many (all carried unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "ticks:integer:give up after this many ticks (2400 unless given)", WAIT);
