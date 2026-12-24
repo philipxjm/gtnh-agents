@@ -66,10 +66,10 @@ setup:                  # an LV pump as a cover. As it comes it gives out, 32 L 
   - {use: "gregtech:gt.metaitem.01@32610", side: east, at: [2, 0, 3]}
 
 steps:
-  - Place the reactor and use the pump on its east side, and only then place the assembler, which hides that side. The same with the distillery and its assembler.
+  - Lay the whole cable first. A place on it without a machine harms nothing.
+  - The pump goes on the reactor's east side, which the assembler hides once it stands. The assembler comes first on the way to MV, so take it up with a wrench, put the pump on and set it back. The same with the distillery and its assembler.
 
 tend:
-  - A place kept for a machine that is not built yet harms nothing. The order is assembler (the one beside the reactor), reactor, centrifuge, then the rest.
   - The wire, the cable, the mica, the lubricant and the coils want an integrated circuit in the circuit slot. 24 for cable and lubricant, 4 for the energy hatch, 2 for mica pulp, 1 for mica sheets, plates and wire.
   - The first assembler holds rubber and the second lubricant. A recipe with another fluid, tin or glue or glass, wants the machine emptied first.
   - The centrifuge keeps the glue of its resin and stops when it is full. Take the glue out in cells or buckets.
@@ -127,3 +127,17 @@ tests:
       - {item: "dreamcraft:MicaBasedSheet", min: 4, at: [0, 0, 3]}
       - {item: "gregtech:gt.metaitem.01@23355", min: 1, at: [1, 0, 3]}
       - {item: "gregtech:gt.metaitem.01@11302", min: 3, at: [5, 0, 3]}
+  - name: part_built
+    about: With the whole cable and only the reactor and its assembler standing, the two work as they do later.
+    ticks: 1800
+    steps:
+      - {place: air, at: [0, 0, 1], to: [1, 0, 1]}
+      - {place: air, at: [4, 0, 1], to: [6, 0, 1]}
+      - {place: air, at: [0, 0, 3], to: [5, 0, 3]}
+      - *feed
+      - {put: "gregtech:gt.metaitem.01@2896", count: 9, slot: 5, at: [2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2022", count: 1, slot: 6, at: [2, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [3, 0, 1]}
+      - {put: "gregtech:gt.blockmachines@1240", count: 4, slot: 5, at: [3, 0, 1]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}
