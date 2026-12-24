@@ -449,6 +449,7 @@ public final class Built {
         int x0, y0, z0, x1, y1, z1;
         private int wide;
         private BitSet mask;
+        private volatile Shown shown;
         int made;
         /** The signs of use in it: {x, y, z, what}. */
         final List<int[]> marks = new ArrayList<>();
@@ -461,22 +462,24 @@ public final class Built {
             return y >= y0 && y <= y1 && covers(x, z);
         }
 
-        int count(int what) {
+        /** How many signs of a kind have been seen in it. */
+        int count(World w, int what) {
             int n = 0;
-            for (int[] m : marks) if (m[3] == what) n++;
+            for (int[] m : marks) if (m[3] == what && Sight.known(w, m[0], m[1], m[2])) n++;
             return n;
         }
 
         /** In a few words, for whoever is told it stood in the way. */
-        String words() {
+        String words(World w) {
+            Shown v = Built.shown(w, this);
             List<String> has = new ArrayList<>();
-            int d = count(DOOR), b = count(BED), t = count(TABLE), h = count(HOLDS);
+            int d = count(w, DOOR), b = count(w, BED), t = count(w, TABLE), h = count(w, HOLDS);
             if (h > 0) has.add(h + (h == 1 ? " chest or machine" : " chests and machines"));
             if (d > 0) has.add(d + (d == 1 ? " door" : " doors"));
             if (t > 0) has.add(t == 1 ? "a crafting table" : t + " crafting tables");
             if (b > 0) has.add(b == 1 ? "a bed" : b + " beds");
-            if (count(FIELD) > 0) has.add("tilled earth");
-            return "what is built from " + x0 + " " + z0 + " to " + x1 + " " + z1 + " (" + String.join(", ", has) + ")";
+            if (count(w, FIELD) > 0) has.add("tilled earth");
+            return "what is built" + (v.any ? " from " + v.x0 + " " + v.z0 + " to " + v.x1 + " " + v.z1 : " there") + (has.isEmpty() ? "" : " (" + String.join(", ", has) + ")");
         }
     }
 
@@ -600,27 +603,108 @@ public final class Built {
             for (int[] a : members.get(e.getKey())) {
                 for (int z = Math.max(box[1], a[1] - NEAR); z <= Math.min(box[3], a[1] + NEAR); z++) for (int x = Math.max(box[0], a[0] - NEAR); x <= Math.min(box[2], a[0] + NEAR); x++) in[x - box[0] + (z - box[1]) * bw] = true;
             }
-            // And what is shut in by that (a room, a yard inside a fence): all that the outside does not reach.
-            s.mask = new BitSet(bw * bl);
-            boolean[] outside = new boolean[(bw + 2) * (bl + 2)];
-            int top = 0;
-            int[] q = new int[(bw + 2) * (bl + 2)];
-            q[top++] = 0;
-            outside[0] = true;
-            while (top > 0) {
-                int g = q[--top], x = g % (bw + 2), z = g / (bw + 2);
-                for (int f = 0; f < 4; f++) {
-                    int nx = x + (f == 0 ? 1 : f == 1 ? -1 : 0), nz = z + (f == 2 ? 1 : f == 3 ? -1 : 0);
-                    if (nx < 0 || nz < 0 || nx >= bw + 2 || nz >= bl + 2 || outside[nx + nz * (bw + 2)]) continue;
-                    if (nx >= 1 && nz >= 1 && nx <= bw && nz <= bl && in[nx - 1 + (nz - 1) * bw]) continue;
-                    outside[nx + nz * (bw + 2)] = true;
-                    q[top++] = nx + nz * (bw + 2);
-                }
-            }
-            for (int z = 0; z < bl; z++) for (int x = 0; x < bw; x++) if (!outside[x + 1 + (z + 1) * (bw + 2)]) s.mask.set(x + z * bw);
+            s.mask = shut(in, bw, bl);
             out.sites.add(s);
         }
         return out;
+    }
+
+    /** The columns that are 'in', and what is shut in by them (a room, a yard inside a fence): all that the outside does not reach. */
+    private static BitSet shut(boolean[] in, int bw, int bl) {
+        BitSet mask = new BitSet(bw * bl);
+        boolean[] outside = new boolean[(bw + 2) * (bl + 2)];
+        int top = 0;
+        int[] q = new int[(bw + 2) * (bl + 2)];
+        q[top++] = 0;
+        outside[0] = true;
+        while (top > 0) {
+            int g = q[--top], x = g % (bw + 2), z = g / (bw + 2);
+            for (int f = 0; f < 4; f++) {
+                int nx = x + (f == 0 ? 1 : f == 1 ? -1 : 0), nz = z + (f == 2 ? 1 : f == 3 ? -1 : 0);
+                if (nx < 0 || nz < 0 || nx >= bw + 2 || nz >= bl + 2 || outside[nx + nz * (bw + 2)]) continue;
+                if (nx >= 1 && nz >= 1 && nx <= bw && nz <= bl && in[nx - 1 + (nz - 1) * bw]) continue;
+                outside[nx + nz * (bw + 2)] = true;
+                q[top++] = nx + nz * (bw + 2);
+            }
+        }
+        for (int z = 0; z < bl; z++) for (int x = 0; x < bw; x++) if (!outside[x + 1 + (z + 1) * (bw + 2)]) mask.set(x + z * bw);
+        return mask;
+    }
+
+    /** As much of a site as the agents have seen: what is about the made blocks of it that were, and shut in by them. */
+    static final class Shown {
+
+        int x0 = Integer.MAX_VALUE, y0 = 255, z0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, y1 = 0, z1 = Integer.MIN_VALUE;
+        boolean any;
+        /** Whether a sign of use was seen in it: without one it is some made blocks, and nobody can know them for a building in use. */
+        boolean sign;
+        private BitSet mask;
+        private long made;
+
+        boolean holds(Site s, int x, int y, int z) {
+            return any && sign && y >= y0 && y <= y1 && s.covers(x, z) && mask.get(x - s.x0 + (z - s.z0) * s.wide);
+        }
+    }
+
+    /** Whether a cell was seen to hold a made block (and not one an agent put down for the moment). */
+    private static boolean madeSeen(World w, int x, int y, int z) {
+        Block b = Sight.block(w, x, y, z);
+        return b != null && b != Blocks.air && made(b, Sight.meta(w, x, y, z)) && !owned(w, x, y, z);
+    }
+
+    /** What is seen of a site, looked over again every second (a great one every ten: what is near is asked of besides). */
+    static Shown shown(World w, Site s) {
+        long now = w.getTotalWorldTime();
+        int bl = s.z1 - s.z0 + 1;
+        Shown v = s.shown;
+        boolean sign = false;
+        for (int[] m : s.marks) if (Sight.known(w, m[0], m[1], m[2])) {
+            sign = true;
+            break;
+        }
+        // (The first sign of use to be seen counts at once.)
+        if (v != null && (v.sign || !sign) && now >= v.made && now - v.made < ((long) s.wide * bl * (s.y1 - s.y0 + 1) > 50000L ? 200 : 20)) return v;
+        v = new Shown();
+        v.made = now;
+        v.sign = sign;
+        boolean[] in = new boolean[s.wide * bl];
+        for (int x = s.x0; x <= s.x1; x++) for (int z = s.z0; z <= s.z1; z++) {
+            if (!s.covers(x, z)) continue;
+            boolean here = false;
+            for (int y = s.y0; y <= s.y1; y++) if (madeSeen(w, x, y, z)) {
+                here = true;
+                if (!v.sign && Sight.block(w, x, y, z) instanceof net.minecraft.block.BlockFarmland) v.sign = true;
+                v.y0 = Math.min(v.y0, Math.max(0, y - 2));
+                v.y1 = Math.max(v.y1, Math.min(255, y + 3));
+            }
+            if (!here) continue;
+            v.any = true;
+            v.x0 = Math.min(v.x0, Math.max(s.x0, x - NEAR));
+            v.z0 = Math.min(v.z0, Math.max(s.z0, z - NEAR));
+            v.x1 = Math.max(v.x1, Math.min(s.x1, x + NEAR));
+            v.z1 = Math.max(v.z1, Math.min(s.z1, z + NEAR));
+            for (int zz = Math.max(s.z0, z - NEAR); zz <= Math.min(s.z1, z + NEAR); zz++) for (int xx = Math.max(s.x0, x - NEAR); xx <= Math.min(s.x1, x + NEAR); xx++) in[xx - s.x0 + (zz - s.z0) * s.wide] = true;
+        }
+        v.mask = shut(in, s.wide, bl);
+        s.shown = v;
+        return v;
+    }
+
+    /**
+     * The site a cell belongs to, as far as the agents can know: null where nothing made of it has been seen near, or
+     * no sign of use in it (what lies about of itself is of made kinds too, mossy stones on a hill: a chest hidden
+     * under them would make a building of them all). A house nobody has seen is neither told of nor refused for, and
+     * the plain ground by it may be dug. Its own blocks are left standing all the same ({@link #wall}).
+     */
+    static Site seenAt(World w, int x, int y, int z) {
+        Site s = at(w, x, y, z);
+        if (s == null) return null;
+        Shown v = shown(w, s);
+        if (!v.sign) return null;
+        if (v.holds(s, x, y, z)) return s;
+        // (What has come in sight this very moment counts at once.)
+        for (int yy = Math.max(s.y0, y - 3); yy <= Math.min(s.y1, y + 2); yy++) for (int zz = z - NEAR; zz <= z + NEAR; zz++) for (int xx = x - NEAR; xx <= x + NEAR; xx++) if (s.covers(xx, zz) && madeSeen(w, xx, yy, zz)) return s;
+        return null;
     }
 
     private static int find(int[] parent, int i) {
@@ -656,6 +740,14 @@ public final class Built {
     }
 
     /**
+     * Whether a cell holds a made block, seen, of a building no sign of use was seen in. It is not broken, lest it be a
+     * house's outer wall. This much a refusal gives away: that there is such a sign somewhere behind it.
+     */
+    private static boolean wall(World w, int x, int y, int z) {
+        return madeSeen(w, x, y, z) && at(w, x, y, z) != null;
+    }
+
+    /**
      * Why a block is not the agents' to break, in words; null if it is: it stands in a place a player has claimed, or
      * is part of a site (and is not something an agent put down for the moment).
      */
@@ -666,22 +758,23 @@ public final class Built {
             Claim c = claimAt(w, x, y, z);
             if (c != null) return "the block at " + x + " " + y + " " + z + " is in a place a player has claimed (\"" + c.name + "\")";
         }
-        Site s = at(w, x, y, z);
-        return s == null ? null : "the block at " + x + " " + y + " " + z + " is part of " + s.words();
+        Site s = seenAt(w, x, y, z);
+        if (s != null) return "the block at " + x + " " + y + " " + z + " is part of " + s.words(w);
+        return wall(w, x, y, z) ? "the block at " + x + " " + y + " " + z + " was put there by somebody, and may be part of a building" : null;
     }
 
     /** Whether the block in a cell is spared: in a site or a claim, and not an agent's own to take up again. */
     static boolean spared(World w, int x, int y, int z) {
-        return kept(w, x, y, z) && !owned(w, x, y, z);
+        return (kept(w, x, y, z) || wall(w, x, y, z)) && !owned(w, x, y, z);
     }
 
-    /** Whether a cell is in a site or a claim (whatever stands in it). */
+    /** Whether a cell is in a claim, or in what has been seen of a site (whatever stands in it). */
     static boolean kept(World w, int x, int y, int z) {
         if (!AgentsMod.protect) return false;
         synchronized (LOCK) {
             if (claimAt(w, x, y, z) != null) return true;
         }
-        return at(w, x, y, z) != null;
+        return seenAt(w, x, y, z) != null;
     }
 
     /** The sites about a place, looked over afresh: those any part of which is within so many blocks of it. */
@@ -804,10 +897,11 @@ public final class Built {
     /** A site as a planner is told of it: where it is, and what stands in it to be used. */
     static Map<String, Object> told(World w, Site s, double px, double py, double pz) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("box", new int[] { s.x0, s.y0, s.z0, s.x1, s.y1, s.z1 });
-        double dx = Math.max(0D, Math.max(s.x0 - px, px - s.x1 - 1)), dz = Math.max(0D, Math.max(s.z0 - pz, pz - s.z1 - 1));
+        Shown v = shown(w, s);
+        m.put("box", new int[] { v.x0, v.y0, v.z0, v.x1, v.y1, v.z1 });
+        double dx = Math.max(0D, Math.max(v.x0 - px, px - v.x1 - 1)), dz = Math.max(0D, Math.max(v.z0 - pz, pz - v.z1 - 1));
         m.put("distance", Agent.r(Math.sqrt(dx * dx + dz * dz)));
-        m.put("inside", s.holds(Terrain.floor(px), Terrain.floor(py), Terrain.floor(pz)));
+        m.put("inside", v.holds(s, Terrain.floor(px), Terrain.floor(py), Terrain.floor(pz)));
         List<Object> chests = new ArrayList<>(), furnaces = new ArrayList<>(), beds = new ArrayList<>(), doors = new ArrayList<>();
         Map<String, List<int[]>> others = new java.util.TreeMap<>();
         for (int[] k : s.marks) {

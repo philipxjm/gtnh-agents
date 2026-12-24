@@ -121,7 +121,7 @@ for i, row in enumerate(r["rows"]):
         x, z = r["west"] + j, r["north"] + i
         if unseen(x, 0, z, x, 255, z) and c != "?":
             check("ground: a column nobody has seen", False, [x, z, c])
-r = me("gather", what=ORE, count=1, radius=12, wait=30)
+r = me("gather", what=ORE, count=1, radius=12, y=[Y - 6, Y + 12], wait=30)
 check("gather: has seen none", not r["ok"] and "seen" in r["error"], r)
 r = me("dig", at=list(ore), wait=10)
 check("dig: does not say what is there", not r["ok"] and "nobody has seen" in r["error"], r)
@@ -152,7 +152,7 @@ print("-- a way dug on through what is not seen")
 console('give %s TConstruct:pickaxe 1 0 {InfiTool:{Head:2,RenderHead:2,Handle:0,RenderHandle:0,Accessory:0,RenderAccessory:0,'
         'BaseDurability:900,TotalDurability:900,Damage:0,MiningSpeed:900,HarvestLevel:5,Attack:3,Modifiers:0,Broken:0b}}' % NAME)
 time.sleep(1)
-r = me("gather", what=ORE, count=1, radius=12, wait=40)
+r = me("gather", what=ORE, count=1, radius=12, y=[Y - 6, Y + 12], wait=40)
 check("gather: digs to the ore it remembers", r["ok"] and r["broken"] == 1, r)
 
 
@@ -209,6 +209,72 @@ console("tp %s %d %d %d" % (NAME, X, Y + 1, Z))
 time.sleep(5)
 check("the agent stands in the hall", abs(me("state")["pos"][0] - X) < 1.5, me("state")["pos"])
 check("its end is seen without a light", cell(*END).startswith(TREASURE), cell(*END))
+me("despawn")
+
+print("-- somebody's workshop, walled up in the rock")
+X, Y, Z = fresh_place()
+PLANKS, TABLE = "minecraft:planks", "minecraft:crafting_table"
+lines = []
+for x in range(-5, 11):
+    for y in range(-4, 7):
+        for z in range(-4, 5):
+            b = "minecraft:stone"
+            if x == 0 and z == 0 and y in (1, 2):
+                b = "minecraft:air"
+            if x in (3, 4, 5) and y in (1, 2, 3) and z in (-1, 0, 1):
+                b = PLANKS
+            if (x, y, z) in ((-3, 1, 0), (0, -2, 0)):
+                b = "minecraft:air"
+            if (x, y, z) == (4, 2, 0):
+                b = TABLE
+            lines.append("setblock %d %d %d %s" % (X + x, Y + y, Z + z, b))
+console(*lines)
+time.sleep(5)
+me("spawn")
+console("tp %s %d %d %d" % (NAME, X, Y + 1, Z))
+time.sleep(3)
+# A diamond lies in a hollow behind the wall, and another in one under the floor.
+console(*["summon Item %s %s %s {Item:{id:264,Count:1,Damage:0}}" % (X + x + 0.5, Y + y + 0.2, Z + 0.5) for x, y in ((-3, 1), (0, -2))])
+time.sleep(2)
+r = me("collect", range=8, what="minecraft:diamond", wait=30)
+check("collect: goes for nothing it has not seen", r.get("pickedUp") == 0 and cell(X - 2, Y + 1, Z) == "unseen", r)
+console(*["setblock %d %d %d minecraft:air" % (X + x, Y + y, Z) for x in (-1, -2, -3) for y in (1, 2)])
+time.sleep(1)
+r = me("collect", range=8, what="minecraft:diamond", wait=30)
+check("collect: what lies in the open is picked up, and only that", r.get("pickedUp") == 1, r)
+me("goto", to=[X + 0.5, Y + 1, Z + 0.5], walk=True, wait=10)
+
+
+def tagged(what):
+    return [h["at"] for h in me("find", what=what, radius=4, limit=64, y=[Y - 3, Y + 6])["nearest"] if h.get("built")]
+
+
+def base():
+    """The buildings told of that reach into this place (others stand about from earlier runs)."""
+    return [s for s in me("base", radius=16)["built"]
+            if s["box"][0] <= X + 10 and s["box"][3] >= X - 4 and s["box"][2] <= Z + 4 and s["box"][5] >= Z - 4
+            and s["box"][1] <= Y + 6 and s["box"][4] >= Y - 3]
+
+
+check("the agent stands in its cell", cell(X, Y + 1, Z) == "air" and cell(X + 1, Y + 2, Z).startswith("minecraft:stone"))
+check("find: no stone is called built", not tagged("minecraft:stone"), tagged("minecraft:stone"))
+check("base: no building is told of", not base(), base())
+r = [me("break", at=[X + x, Y + 2, Z], wait=20) for x in (1, 2)]
+check("break: the rock before it is not refused", r[0]["ok"] and r[1]["ok"], r)
+time.sleep(1)
+check("its wall is seen", cell(X + 3, Y + 2, Z).startswith(PLANKS), cell(X + 3, Y + 2, Z))
+r = me("break", at=[X + 3, Y + 2, Z], wait=20)
+check("break: the wall, once seen, is left standing", not r["ok"] and "may be part of a building" in r["error"], r)
+check("and nothing is said of the table behind it", "crafting" not in json.dumps(r) and not base(), [r, base()])
+check("find: the wall is not called built yet", not tagged(PLANKS), tagged(PLANKS))
+console("setblock %d %d %d minecraft:air" % (X + 3, Y + 2, Z))
+time.sleep(2)
+check("the table is seen", cell(X + 4, Y + 2, Z).startswith(TABLE), [cell(X + 4, Y + 2, Z), me("state")["pos"], [X, Y, Z]])
+b = base()
+check("base: the table seen, the workshop is told of", len(b) == 1 and TABLE.split(":")[1].split("_")[0] in json.dumps(b).lower(), b)
+check("find: and its walls are called built", len(tagged(PLANKS)) > 0)
+r = me("break", at=[X + 3, Y + 1, Z], wait=20)
+check("break: refused as part of what is built", not r["ok"] and "part of what is built" in r["error"], r)
 me("despawn")
 print("%d failed" % len(failed) if failed else "all passed")
 sys.exit(bool(failed))

@@ -271,6 +271,7 @@ abstract class Skill extends Routine {
             if (tool.slot >= 0) Inv.hold(a, tool.slot);
             r = sub(new Tasks.Dig(x, y, z, 1200, grant != null && grant[0] == x && grant[1] == y && grant[2] == z));
             if (!ok(r)) return r;
+            spot(x + 0.5D, y + 0.5D, z + 0.5D, 2D); // (what falls out of it is seen as it falls)
             // (What stood on it comes down over the next ticks. And what was behind it is seen now.)
             pause(3);
             Sight.near(p());
@@ -305,9 +306,20 @@ abstract class Skill extends Routine {
 
     // ---------------------------------------------------------------------------------------------- picking up
 
+    /** The dropped things seen in this order's course (by their entity ids): one that rolls out of sight is still known of. */
+    private final java.util.Set<Integer> spotted = new java.util.HashSet<>();
+
+    /** Look for dropped things about a point: only those in sight now, or at the body, are found out. */
+    private void spot(double x, double y, double z, double range) {
+        for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
+            EntityItem e = (EntityItem) o;
+            if (!e.isDead && !spotted.contains(e.getEntityId()) && (within(e) || p().canEntityBeSeen(e))) spotted.add(e.getEntityId());
+        }
+    }
+
     /**
-     * Pick up the items lying within a range of a point, or fallen from there (those the words name; all with null):
-     * each walked to, the nearest first. The number picked up.
+     * Pick up the items lying within a range of a point, or fallen from there (those the words name; all with null)
+     * that were seen: each walked to, the nearest first. The number picked up.
      */
     protected final int collect(double x, double y, double z, double range, Spec only, int ticks) {
         int got = 0, end = age + ticks;
@@ -317,10 +329,11 @@ abstract class Skill extends Routine {
         while (age < end) {
             EntityPlayerMP p = p();
             List<EntityItem> items = new ArrayList<>();
+            spot(x, y, z, range);
             for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
                 EntityItem e = (EntityItem) o;
                 ItemStack st = e.getEntityItem();
-                if (e.isDead || st == null || skip.contains(e.getEntityId())) continue;
+                if (e.isDead || st == null || !spotted.contains(e.getEntityId()) || skip.contains(e.getEntityId())) continue;
                 if (only != null && !only.matches(st)) continue;
                 if (Inv.room(p, st) <= 0) continue;
                 items.add(e);
