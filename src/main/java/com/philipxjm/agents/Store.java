@@ -458,6 +458,7 @@ final class Store {
             // Three rounds: chests that hold a kind carried, chests with room, chests not opened yet.
             java.util.Set<Long> done = new java.util.HashSet<>();
             int opened = 0;
+            Failed shut = null;
             for (int round = 0; round < 3 && left() > 0; round++) for (Scan.Hit h : chests) {
                 if (left() == 0) break;
                 if (done.contains(Burrow.key(h.x, h.y, h.z))) continue;
@@ -473,6 +474,7 @@ final class Store {
                 try {
                     open(h.x, h.y, h.z);
                 } catch (Failed e) {
+                    shut = e;
                     continue;
                 }
                 opened++;
@@ -487,6 +489,8 @@ final class Store {
                 }
                 shut();
             }
+            // (None could be come to: that is the news, not that they are full.)
+            if (opened == 0 && shut != null) throw shut;
             int left = left();
             Map<String, Object> m = left == 0 ? Agent.yes() : Agent.no("no room in the chests about for " + left + " of the " + all + " things (" + chests.size() + " chests)");
             m.put("put", Inv.gained(Inv.totals(p()), before));

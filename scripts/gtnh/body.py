@@ -170,7 +170,14 @@ class Body:
             what = list(what)
             if not what:
                 return {}
-        return (await self.order("stow", what=what, near=list(store), radius=radius, **more))["put"]
+        a = await self.attempt("stow", what=what, near=list(store), radius=radius, **more)
+        if a.get("ok") is False and not a.get("opened") and a["kind"] not in ("died", "busy", "args"):
+            # (No chest was come to, out of a hole it dug, say. From where it got to there may be a way.)
+            await self.come_to(store)
+            return (await self.order("stow", what=what, near=list(store), radius=radius, **more))["put"]
+        if a.get("ok") is False:
+            raise Failed(a["error"], a["kind"], a.get("lacks"), answer=a)
+        return a["put"]
 
     async def provide(self, store=None):
         """Before long work: fed, and with food along out of the store if it has some. Never a reason not to begin."""
