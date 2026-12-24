@@ -76,6 +76,8 @@ public class AgentsMod {
         Sight.micros = cfg.getInt("micros", "sight", 700, 100, 5000, "How long each agent looks about in a tick, in microseconds: less, and what is far is seen later.");
         lab = cfg.getBoolean("enabled", "lab", true, "Keep a dimension of plots in which builds are tried for nothing (the lab orders). It costs nothing while it is not used.");
         labDimension = cfg.getInt("dimension", "lab", 125, 2, 10000, "The lab's dimension number; it must be one no other mod has.");
+        LabLinks.also(cfg.getStringList("refused", "lab", new String[0], "What else is not let into the lab because it reaches out of its plot, beside the ender chests, wireless hatches, teleporters and the like that never are: "
+            + "one id (\"mod:name\", \"mod:name@damage\"), label or class name a line, * for anything."));
         labPlots = cfg.getInt("plots", "lab", 64, 1, 1024, "How many plots there may be.");
         if (cfg.hasChanged()) cfg.save();
         // (Chunks held for a test that a stop cut short are not asked for again.)

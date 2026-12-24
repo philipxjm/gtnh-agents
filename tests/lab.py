@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
 """The lab against a live server with the pack (GregTech's ids are 2.9.0's).
 
-    tests/lab.py [port]        the server's control port (25630 unless given)
+    tests/lab.py [port] [server directory] [part ...]        port 25630 unless given; all parts unless some are named
 
-Needs no agent, no harness mod and no client. Works on plots of its own, named t_*, and removes them.
+Needs no agent, no harness mod and no client. Works on plots of its own, named t_*, and removes them. The part "links"
+(nothing of the real world is reached from a plot) also puts an ender chest high over the overworld's spawn and takes it
+away again, by the file the server's console reads (console.in, answers in logs/console.log); it needs the server's
+directory, and is told as left out without it. "links" alone runs with no more mods than EnderStorage.
 """
+import gzip
 import json
+import struct
 import sys
 import time
 import urllib.request
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 25630
+SERVER = sys.argv[2] if len(sys.argv) > 2 else None
 GT = "gregtech:gt.blockmachines@"
 SMELTER, PIPE, MACERATOR, CABLE = GT + "118", GT + "5122", GT + "301", GT + "1246"
 COPPER, TIN = "gregtech:gt.metaitem.01@11035", "gregtech:gt.metaitem.01@11057"
@@ -147,10 +153,103 @@ def rain():
     check("and none after", "rained" not in r, r)
 
 
+def nbt(v):
+    """A value as the game writes it: (tag type, bytes). A dict, a list of dicts, a str, an int, or ("ints", ...)."""
+    if isinstance(v, dict):
+        out = b""
+        for k, x in v.items():
+            t, b = nbt(x)
+            out += struct.pack(">BH", t, len(k)) + k.encode() + b
+        return 10, out + b"\0"
+    if isinstance(v, list):
+        return 9, struct.pack(">Bi", 10, len(v)) + b"".join(nbt(x)[1] for x in v)
+    if isinstance(v, tuple):
+        return 11, struct.pack(">i%di" % len(v), len(v), *v)
+    if isinstance(v, str):
+        return 8, struct.pack(">H", len(v)) + v.encode()
+    return 3, struct.pack(">i", v)
+
+
+def links():
+    if not SERVER:
+        return print("LEFT OUT: give the server's directory")
+    world = next(l.split("=", 1)[1].strip() for l in open(SERVER + "/server.properties") if l.startswith("level-name="))
+    log = SERVER + "/logs/console.log"
+
+    def console(*lines):
+        n = len(open(log, encoding="utf8", errors="replace").read())
+        with open(SERVER + "/console.in", "a", newline="\n") as f:
+            f.write("".join(l + "\n" for l in lines))
+        time.sleep(2)
+        return open(log, encoding="utf8", errors="replace").read()[n:]
+
+    console("save-all")
+    level = gzip.open("%s/%s/level.dat" % (SERVER, world)).read()
+    x, z = (struct.unpack(">i", level[level.index(k) + 6:][:4])[0] for k in (b"SpawnX", b"SpawnZ"))
+
+    # At somebody's home: an ender chest, with 3 diamonds let into it by a hopper.
+    # (All white, colours 0: /setblock tells a chest its colours too late for it to change over. So what an earlier run
+    # may have left is let out first.)
+    freq = 0
+    console("setblock %d 200 %d EnderStorage:enderChest" % (x, z), "setblock %d 199 %d minecraft:hopper" % (x, z))
+    time.sleep(3)
+    console("setblock %d 199 %d minecraft:air" % (x, z),
+            "setblock %d 201 %d minecraft:hopper 0 replace {Items:[{Slot:0b,id:264s,Count:3b,Damage:0s}]}" % (x, z))
+    told = console("testforblock %d 200 %d EnderStorage:enderChest" % (x, z), "testforblock %d 201 %d minecraft:hopper 0 {Items:[]}" % (x, z))
+    check("an ender chest in the overworld has taken 3 diamonds", told.count("Successfully found") == 2, told)
+
+    ask("lab_reset", plot="t_a")
+    no = "reaches out of its plot"
+    do("t_a", {"place": "minecraft:stone", "at": [5, 0, 5]}, {"place": "minecraft:chest", "at": [8, 0, 5]})
+    chest = {"nbt": "{freq:%d,owner:\"global\"}" % freq}
+    r = do("t_a", dict(chest, place="EnderStorage:enderChest", at=[1, 0, 1]), dict(chest, use="EnderStorage:enderChest", at=[5, 0, 5]),
+           dict(chest, put="EnderStorage:enderChest", at=[8, 0, 5]), {"place": "EnderStorage:enderChest@4096", "at": [2, 0, 1]},
+           {"place": "minecraft:ender_chest", "at": [3, 0, 1]}, {"place": "minecraft:portal", "at": [4, 0, 1]}, {"place": "minecraft:command_block", "at": [5, 0, 1]})
+    check("ender chests and tanks, portals and command blocks are refused: placed, used and put", len(r.get("failed", [])) == 7 and all(no in f["error"] for f in r["failed"]), r)
+    b = ask("lab_see", plot="t_a")
+    check("and nothing of them stands", len(b["blocks"]) == 2, b)
+    for words in ("wireless", "ender tank", "transceiver", "teleporter", "telepad", "quantum link", "quantum ring", "spatial io", "linked input bus", "ender fluid link"):
+        found = ask("items", like=words, limit=100)
+        ids = sorted({i for i in json.dumps(found).split('"') if ":" in i and " " not in i and "@" in i})
+        if not ids:
+            print("      nothing here is called " + words)
+            continue
+        let = [i for i in ids if not any(no in f["error"] for f in do("t_a", {"put": i, "at": [8, 0, 5]}).get("failed", []))]
+        check("refused, all %d called %s" % (len(ids), words), not let, let)
+
+    # A build saved with one in it, as from before it was refused.
+    hopper = {"block": "minecraft:hopper", "meta": 0}
+    cells = [{"at": (4, 1, 4), "block": "EnderStorage:enderChest", "meta": 0, "tile": {"id": "Ender Chest", "x": 0, "y": 0, "z": 0, "freq": freq, "owner": "global"}},
+             dict(hopper, at=(4, 0, 4), tile={"id": "Hopper", "x": 0, "y": 0, "z": 0}), dict(hopper, at=(4, 2, 4), tile={"id": "Hopper", "x": 0, "y": 0, "z": 0})]
+    path = "%s/%s/gtnhagents-lab/t_links.dat" % (SERVER, world)
+    with gzip.open(path, "wb") as f:
+        f.write(b"\x0a\0\0" + nbt({"cells": cells})[1])
+    try:
+        r = ask("lab_reset", plot="t_a", to="t_links")
+        check("a saved build comes back without it, and says so", len(r.get("refused", [])) == 1 and "enderChest" in r["refused"][0], r)
+        b = ask("lab_see", plot="t_a")
+        check("the rest of it stands", len(b["blocks"]) == 2, b)
+        r = do("t_a", {"put": "minecraft:cobblestone", "count": 5, "at": [4, 1, 4]}, {"put": "minecraft:cobblestone", "count": 5, "at": [4, 2, 4]})
+        check("nothing goes in where it would be", len(r.get("failed", [])) == 1 and r["did"][0]["wentIn"] == 5, r)
+        r = ask("lab_test", plot="t_a", ticks=100, steps=[], expect=[{"item": "minecraft:diamond", "max": 0}, {"item": "minecraft:cobblestone", "min": 5, "max": 5}])
+        check("no diamond is seen on the plot", r.get("passed") is True and "diamond" not in json.dumps(ask("lab_see", plot="t_a", all=True)), r)
+    finally:
+        import os
+        os.remove(path)
+
+    console("setblock %d 199 %d minecraft:hopper 0 replace" % (x, z))
+    time.sleep(3)
+    told = console("testforblock %d 199 %d minecraft:hopper 0 {Items:[{Slot:0b,id:264s,Count:3b,Damage:0s}]}" % (x, z))
+    check("the overworld's chest still had its 3 diamonds and nothing more", "Successfully found" in told, told)
+    console(*("setblock %d %d %d minecraft:air" % (x, y, z) for y in (201, 200, 199)))
+
+
 t = time.time()
 if not ask("lab").get("ok"):
     sys.exit("no lab on port %d" % PORT)
-for part in (plots, smelting, blueprint, power, figures, rain):
+for part in (plots, smelting, blueprint, power, figures, rain, links):
+    if sys.argv[3:] and part.__name__ not in sys.argv[3:]:
+        continue
     print("-- " + part.__name__)
     part()
 for p in ("t_a", "t_b"):

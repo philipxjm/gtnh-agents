@@ -68,6 +68,9 @@ public final class Lab {
         /** The last test's end, in a few words. */
         String said = "";
         LabTest test;
+        /** What was not let onto it since it was last emptied ({@link LabLinks}), the first few; and the tile entities seen to be fit. */
+        final java.util.Set<String> refused = new java.util.LinkedHashSet<>();
+        java.util.Set<TileEntity> known = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         private ForgeChunkManager.Ticket ticket;
         private long until;
 
@@ -77,6 +80,11 @@ public final class Lab {
             x = index % WIDE * PITCH;
             y = FLOOR + 1;
             z = index / WIDE * PITCH;
+        }
+
+        void refuse(String what) {
+            if (refused.size() < 10) refused.add(what);
+            AgentLog.info("lab: not let onto " + name + ": " + what);
         }
 
         boolean running() {
@@ -113,6 +121,7 @@ public final class Lab {
             if (running()) m.put("ticks", test.age);
             List<String> here = LabFigure.on(this);
             if (!here.isEmpty()) m.put("by", here);
+            if (!refused.isEmpty()) m.put("refused", new ArrayList<>(refused));
             return m;
         }
     }
@@ -219,6 +228,7 @@ public final class Lab {
         free(name);
         clear(w, p);
         floor(w, p);
+        p.refused.clear();
         if (saved != null) LabSave.put(w, p, saved);
         p.test = null;
         light(p, Light.IDLE, "");
@@ -305,6 +315,7 @@ public final class Lab {
             ForgeChunkManager.forceChunk(p.ticket, new ChunkCoordIntPair(cx, cz));
             w.theChunkProviderServer.loadChunk(cx, cz);
         }
+        LabLinks.sweep(w, p, true);
     }
 
     private static void sleep(Plot p) {
@@ -315,6 +326,7 @@ public final class Lab {
             AgentLog.error("letting go of a plot's chunks", e);
         }
         p.ticket = null;
+        p.known.clear();
     }
 
     @SubscribeEvent
@@ -324,6 +336,7 @@ public final class Lab {
         if (!LabWorld.on || plots.isEmpty()) return;
         boolean rain = false;
         for (Plot p : plots.values()) {
+            if (p.ticket != null) LabLinks.sweep(LabWorld.get(), p, false);
             if (p.running()) {
                 p.until = ticks + AWAKE;
                 try {

@@ -56,14 +56,22 @@ final class LabSave {
             if (b == null || (b.getMaterial().isSolid() ? 0 : 1) != pass) continue;
             int[] at = c.getIntArray("at");
             int x = p.x + at[0], y = p.y + at[1], z = p.z + at[2], meta = c.getInteger("meta");
+            // (Asked before anything is set: a tile entity in a world has hold of what it is linked to.)
+            TileEntity te = null;
+            boolean no = LabLinks.refuses(b, meta);
+            if (!no && c.hasKey("tile")) {
+                NBTTagCompound t = (NBTTagCompound) c.getCompoundTag("tile").copy();
+                t.setInteger("x", x);
+                t.setInteger("y", y);
+                t.setInteger("z", z);
+                te = TileEntity.createAndLoadEntity(t);
+            }
+            if (no || LabLinks.refuses(te, true)) {
+                p.refuse(c.getString("block") + "@" + meta + " at " + at[0] + " " + at[1] + " " + at[2]);
+                continue;
+            }
             w.setBlock(x, y, z, b, meta, 2);
             if (w.getBlock(x, y, z) == b && w.getBlockMetadata(x, y, z) != meta) w.setBlockMetadataWithNotify(x, y, z, meta, 2);
-            if (!c.hasKey("tile")) continue;
-            NBTTagCompound t = (NBTTagCompound) c.getCompoundTag("tile").copy();
-            t.setInteger("x", x);
-            t.setInteger("y", y);
-            t.setInteger("z", z);
-            TileEntity te = TileEntity.createAndLoadEntity(t);
             if (te != null) w.setTileEntity(x, y, z, te);
         }
         for (int i = 0; i < cells.tagCount(); i++) {

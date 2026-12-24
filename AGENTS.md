@@ -134,6 +134,7 @@ way for an agent to look at what it has not seen.
 | `lab.enabled` | `true` | a dimension of plots where builds are tried for nothing (README, "The lab") |
 | `lab.dimension` | `125` | its number, one no other mod has |
 | `lab.plots` | `64` | how many plots there may be |
+| `lab.refused` | empty | more that is not let into the lab because it reaches out of its plot, beside what never is (README) |
 
 ### Quests shared with a player
 
@@ -211,7 +212,7 @@ Where things are (`src/main/java/com/philipxjm/agents/`):
 | `Skill`, `Skills`, `Scan`, `Spec`, `Inv` | the hands every skill is made of, the skills by name, finding blocks, kinds as written, the inventory |
 | `Recipes`, `Craft`, `Machines`, `Smelt`, `Tend`, `Store`, `Mend` | the server's recipes and a solver, crafting by clicks, GregTech's recipe maps, furnaces, one visit to a window, chests as a store, Tinkers tools mended |
 | `sight/Sight` | what the agents have seen, which is all they are told of the world (the referee: not to be loosened to make something work; `tests/sight.py` holds it to that) |
-| `LabWorld`, `Lab`, `LabHands`, `LabTest`, `LabSave`, `LabOrders`, `LabFigure` | the lab: its dimension, its plots, what is done on one, a test run, a build kept or told, the orders, the figures visitors see at work (`tests/lab.py`) |
+| `LabWorld`, `Lab`, `LabHands`, `LabLinks`, `LabTest`, `LabSave`, `LabOrders`, `LabFigure` | the lab: its dimension, its plots, what is done on one, what is not let onto one, a test run, a build kept or told, the orders, the figures visitors see at work (`tests/lab.py`) |
 | `Built` | what players have built, read off the world, and kept from the agents |
 | `Portal` | obsidian cast in place, the portal built, the way through |
 | `Board`, `Wire`, `GameSide`, `client/` | the pins and the job board, the line to a player's game that has the mod, and what it does there: `PlayerGame`, `MapPins` (JourneyMap), `BoardScreen` |

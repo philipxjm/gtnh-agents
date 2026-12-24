@@ -70,7 +70,7 @@ final class LabHands {
         TileEntity te = w.getTileEntity(at[0], at[1], at[2]);
         switch (word) {
             case "use":
-                return use(w, at, o) ? 1 : 0;
+                return use(w, p, at, o) ? 1 : 0;
             case "connect": {
                 Object mte = gt(te);
                 if (mte == null || connected(mte) == null) throw new IllegalArgumentException("no GregTech pipe or cable at " + where(p, at));
@@ -89,7 +89,7 @@ final class LabHands {
                 turn(te, word.equals("output"), side(o.get(word).getAsString()));
                 return 1;
             case "put":
-                return put(inventory(te, p, at), stack(o.get("put").getAsString(), count(o, 1), o), o);
+                return put(inventory(te, p, at), LabLinks.let(stack(o.get("put").getAsString(), count(o, 1), o)), o);
             case "take":
                 return take(inventory(te, p, at), new Spec(o.get("take").getAsString()), count(o, Integer.MAX_VALUE), o.has("slot") ? o.get("slot").getAsInt() : -1);
             case "fluid": {
@@ -209,12 +209,11 @@ final class LabHands {
 
     private static void one(WorldServer w, Lab.Plot p, int[] at, String what, JsonObject o) {
         int x = at[0], y = at[1], z = at[2];
-        if (w.getBlock(x, y, z) != Blocks.air) {
-            w.removeTileEntity(x, y, z);
-            w.setBlock(x, y, z, Blocks.air, 0, 3);
-        }
         String id = what.trim();
-        if (id.equals("air") || id.equals("minecraft:air")) return;
+        if (id.equals("air") || id.equals("minecraft:air")) {
+            clear(w, x, y, z);
+            return;
+        }
         int k = id.lastIndexOf('@');
         String bare = k < 0 ? id : id.substring(0, k);
         if (bare.indexOf(':') < 0) bare = "minecraft:" + bare;
@@ -223,10 +222,14 @@ final class LabHands {
             // A block that is no item (water, fire): set as it is.
             Block b = Block.getBlockFromName(bare);
             if (b == null) throw new IllegalArgumentException("no block or item is called " + bare);
-            w.setBlock(x, y, z, b, meta >= 0 ? meta : k < 0 ? 0 : Integer.parseInt(id.substring(k + 1)), 3);
+            int m = meta >= 0 ? meta : k < 0 ? 0 : Integer.parseInt(id.substring(k + 1));
+            if (LabLinks.refuses(b, m)) throw new IllegalArgumentException(bare + LabLinks.WHY);
+            clear(w, x, y, z);
+            w.setBlock(x, y, z, b, m, 3);
             return;
         }
-        ItemStack st = stack(id, 1, o);
+        ItemStack st = LabLinks.let(stack(id, 1, o));
+        clear(w, x, y, z);
         ForgeDirection on = o.has("side") ? side(o.get("side").getAsString()) : ForgeDirection.UP;
         FakePlayer f = hand(w, at, st, true);
         try {
@@ -241,6 +244,10 @@ final class LabHands {
             empty(f);
         }
         TileEntity te = w.getTileEntity(x, y, z);
+        if (LabLinks.refuses(te, true) || LabLinks.refuses(w.getBlock(x, y, z), w.getBlockMetadata(x, y, z))) {
+            clear(w, x, y, z);
+            throw new IllegalArgumentException(id + LabLinks.WHY);
+        }
         Object mte = gt(te);
         if (mte == null) {
             if (meta >= 0) w.setBlockMetadataWithNotify(x, y, z, meta, 3);
@@ -252,9 +259,15 @@ final class LabHands {
         if (o.has("output")) turn(te, true, side(o.get("output").getAsString()));
     }
 
-    private static boolean use(WorldServer w, int[] at, JsonObject o) {
+    private static void clear(WorldServer w, int x, int y, int z) {
+        if (w.getBlock(x, y, z) == Blocks.air) return;
+        w.removeTileEntity(x, y, z);
+        w.setBlock(x, y, z, Blocks.air, 0, 3);
+    }
+
+    private static boolean use(WorldServer w, Lab.Plot p, int[] at, JsonObject o) {
         String with = o.get("use").getAsString();
-        ItemStack st = with.isEmpty() || with.equals("hand") ? null : stack(with, count(o, 1), o);
+        ItemStack st = with.isEmpty() || with.equals("hand") ? null : LabLinks.let(stack(with, count(o, 1), o));
         int side = o.has("side") ? side(o.get("side").getAsString()).ordinal() : 1;
         float hx = 0.5F, hy = 0.5F, hz = 0.5F;
         if (o.has("hit")) {
@@ -265,7 +278,10 @@ final class LabHands {
         }
         FakePlayer f = hand(w, at, st, o.has("sneak") && o.get("sneak").getAsBoolean());
         try {
-            return f.theItemInWorldManager.activateBlockOrUseItem(f, w, st, at[0], at[1], at[2], side, hx, hy, hz);
+            boolean did = f.theItemInWorldManager.activateBlockOrUseItem(f, w, st, at[0], at[1], at[2], side, hx, hy, hz);
+            List<String> gone = LabLinks.sweep(w, p, true);
+            if (!gone.isEmpty()) throw new IllegalStateException(String.join(", ", gone) + LabLinks.WHY + ": taken away again");
+            return did;
         } catch (NullPointerException e) {
             throw new IllegalStateException("that opens a window, and nobody stands here to see it");
         } finally {

@@ -286,6 +286,15 @@ Give the orders `"by": "Ada"` and whoever visits sees a figure by that name go f
 its hand, and stand by while its test runs (without `by` it is a "Lab hand"). It is a picture the clients are sent, not a
 player: it has no inventory and gets no quests. The work itself is done at once, so the figure goes over it just after.
 
+Whatever reaches out of its plot is refused, because what is put in it for nothing would come out in the real world:
+ender chests and tanks, wireless hatches, covers and redstone, AE2's quantum rings, wireless and spatial blocks,
+transceivers, teleporters, portals, mirrors, quest and vending machines, command blocks. They are not placed, used or put
+into anything, a saved build comes back without them (`refused` in the answer says which), and one that gets onto a plot
+some other way is taken off within a tick. They are told by name (`LabLinks`), so a mod nobody has looked at may have one that is missing: add it to
+`lab.refused` in the config, an id, a label or a class name with `*` for anything. That list only adds. Machines that
+use GregTech's wireless energy net by themselves (the Lapotronic Supercapacitor, the Eye of Harmony) are let in: they
+belong to the lab's own hand, so the net they use is one that no player has.
+
 An operator in the game goes to see with `/lab go <plot or agent>` and returns with `/lab back`. The client needs no mod: it is
 told the lab is a surface world.
 

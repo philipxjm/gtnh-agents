@@ -277,6 +277,7 @@ final class LabTest {
             m.put("explosions", blastsAll);
             m.put("explodedAt", blasts);
         }
+        if (!plot.refused.isEmpty()) m.put("refused", new ArrayList<>(plot.refused));
         if (rained) m.put("rained", true);
         answer = m;
         AgentLog.info("lab: " + plot.name + (passed ? " passed" : " failed: " + String.join("; ", wrong)));
