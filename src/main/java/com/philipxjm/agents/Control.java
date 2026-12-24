@@ -69,7 +69,9 @@ final class Control {
             m.put("agents", out);
             return m;
         }));
+        if (LabWorld.on) for (Map.Entry<String, LabOrders.Order> e : LabOrders.ALL.entrySet()) route("/" + e.getKey(), q -> e.getValue().run(q));
         route("/spawn", q -> now(() -> {
+            if (LabWorld.on && q.has("dimension") && num(q, "dimension", 0).intValue() == AgentsMod.labDimension) throw new IllegalArgumentException("agents do not go into the lab: its orders need none");
             double[] at = q.has("at") ? doubles(q, "at", 3) : null;
             Agent a = Agents.INSTANCE.join(str(q, "name"), q.has("dimension") ? num(q, "dimension", 0).intValue() : null, at);
             return a.state();

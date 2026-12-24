@@ -91,7 +91,7 @@ final class Tools {
     private static final String BUILT = "built:boolean:only when the player asked for just this: it may break what is part of somebody's building (a base, a field, a claim), "
         + "which is otherwise left standing";
 
-    private static void tool(String name, String description, String... params) {
+    static void tool(String name, String description, String... params) {
         ALL.put(name, new Tool(name, description, params));
     }
 
@@ -319,5 +319,6 @@ final class Tools {
         tool("respawn", "Come back after dying (at the bed, or the world's spawn).", NAME);
         tool("stop", "End what the agent is at, unfinished.", NAME);
         tool("wait", "Go on waiting for what the agent is at: answers with that order's answer when it is over (or, with nothing begun, that the agent is idle).", NAME, WAIT);
+        LabOrders.tools();
     }
 }

@@ -250,6 +250,57 @@ through it as players do.
   on); breaking GregTech ores in the Nether angers the pigmen within 16 blocks. `state` tells what last hurt an
   agent (`hurt`), and the log tells what it died of.
 
+## The lab
+
+A dimension of its own (number 125 unless the config's `lab` section says otherwise) where builds are tried before
+anybody pays for one: plots of 32 by 32 blocks and 64 high over nothing, each with a lamp and a sign. The orders place
+blocks, fill machines and feed steam or power for nothing and at once, need no agent, and reach nothing outside the
+plots. What leaves the lab is a blueprint and its list of materials, never items; agents are not let in.
+
+    curl -s 127.0.0.1:25620/lab_reset -d '{"plot": "smelter"}'
+    curl -s 127.0.0.1:25620/lab_do -d '{"plot": "smelter", "do": [
+      {"place": "gregtech:gt.blockmachines@118", "at": [5, 0, 5], "facing": "north"},
+      {"put": "gregtech:gt.metaitem.01@11035", "count": 48, "at": [5, 0, 5]},
+      {"put": "gregtech:gt.metaitem.01@11057", "count": 16, "at": [5, 0, 5]}]}'
+    curl -s 127.0.0.1:25620/lab_save -d '{"plot": "smelter"}'
+    curl -s 127.0.0.1:25620/lab_test -d '{"plot": "smelter", "from": "smelter", "ticks": 900,
+      "steps": [{"fluid": "steam", "count": 100, "at": [5, 0, 5], "every": 1}],
+      "expect": [{"item": "ore:ingotBronze", "min": 8}]}'
+
+| Order | |
+|---|---|
+| `/lab` | the plots with their lights, the builds saved |
+| `/lab_reset {plot, to?}` | an empty plot, made if there is none; with `to`, a saved build on it |
+| `/lab_do {plot, do}` | a list of actions: `place`, `connect`, `face`, `output`, `use`, `put`, `fluid`, `eu`, `take` |
+| `/lab_see {plot, at?, all?}` | the blueprint and what it takes; with `at`, one block and everything it keeps; with `all`, every machine and chest at once. Nothing on a plot is hidden, and nothing off it is told |
+| `/lab_save {plot, as?}` | the build kept as it stands, what is in it too |
+| `/lab_test {plot, ticks, steps, expect, from?, loss?}` | a test: yellow while it runs, then green or red |
+| `/lab_stop {plot}`, `/lab_remove {plot}` | the test ended; the plot given up |
+
+A test's steps are the same actions at their ticks, over and over with `every`, so a fault is a step too: steam that
+stops (`until`), a pipe taken away (`{"place": "air"}`), `{"rain": true}` (on every plot: it is one sky). A build
+that blows up or loses a block fails whatever it made; a blast does not leave its plot. A plot's chunks are held loaded
+while it is used and for a minute after. The lab ticks as fast as the server does and no faster.
+
+Give the orders `"by": "Ada"` and whoever visits sees a figure by that name go from block to block with what it places in
+its hand, and stand by while its test runs (without `by` it is a "Lab hand"). It is a picture the clients are sent, not a
+player: it has no inventory and gets no quests. The work itself is done at once, so the figure goes over it just after.
+
+Whatever reaches out of its plot is refused, because what is put in it for nothing would come out in the real world:
+ender chests and tanks, wireless hatches, covers and redstone, AE2's quantum rings, wireless and spatial blocks,
+transceivers, teleporters, portals, mirrors, quest and vending machines, command blocks. They are not placed, used or put
+into anything, a saved build comes back without them (`refused` in the answer says which), and one that gets onto a plot
+some other way is taken off within a tick. They are told by name (`LabLinks`), so a mod nobody has looked at may have one that is missing: add it to
+`lab.refused` in the config, an id, a label or a class name with `*` for anything. That list only adds. Machines that
+use GregTech's wireless energy net by themselves (the Lapotronic Supercapacitor, the Eye of Harmony) are let in: they
+belong to the lab's own hand, so the net they use is one that no player has.
+
+An operator in the game goes to see with `/lab go <plot or agent>` and returns with `/lab back`. The client needs no mod: it is
+told the lab is a surface world.
+
+Not written in a blueprint: covers, and what is set inside other mods' blocks (`notes` says where that is so). A saved
+build has all of it.
+
 ## Building and testing
 
     ./gradlew build          # JDK 21; the jar is build/libs/gtnhagents-<version>.jar
