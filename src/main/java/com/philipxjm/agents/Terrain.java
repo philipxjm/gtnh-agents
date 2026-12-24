@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -30,6 +32,7 @@ final class Terrain {
     static final double HALF = 0.3D, HEIGHT = 1.8D, EYE = 1.62D;
     private static final double EPS = 1e-4D;
 
+    /** (UNLOADED: not in a chunk that is loaded, or never seen.) */
     static final int EMPTY = 1, WATER = 2, HAZARD = 4, LADDER = 8, DOOR = 16, UNLOADED = 32, SLOW = 64, TENDER = 128;
 
     /** Blocks no agent walks into or stands on, beyond the plain ones (lava, fire, cactus, web): from the config. */
@@ -124,8 +127,11 @@ final class Terrain {
 
     private Cell read(int x, int y, int z) {
         if (!world.blockExists(x, y, z)) return NOWHERE;
-        Block b = world.getBlock(x, y, z);
+        // (What has not been seen is as what is not loaded: no place to go, and maybe one to look at from nearer by.)
+        Block b = Sight.block(world, x, y, z);
+        if (b == null) return NOWHERE;
         if (b == Blocks.air) return VOID;
+        if (!Sight.fresh(world, x, y, z)) return remembered(b, x, y, z);
         Cell c = new Cell();
         c.block = b;
         Material m = b.getMaterial();
@@ -172,6 +178,21 @@ final class Terrain {
         return c;
     }
 
+    /** What was seen in a place that holds something else by now: as much of it as is known without asking the world. */
+    private static Cell remembered(Block b, int x, int y, int z) {
+        Cell c = new Cell();
+        c.block = b;
+        Material m = b.getMaterial();
+        if (m == Material.water) c.flags |= WATER | EMPTY;
+        else if (m.isLiquid() || m == Material.fire || m == Material.web || m == Material.portal) c.flags |= HAZARD | EMPTY;
+        else if (!m.blocksMovement()) c.flags |= EMPTY;
+        else {
+            c.boxes = new double[] { x, y, z, x + 1, y + 1, z + 1 };
+            c.top = y + 1;
+        }
+        return c;
+    }
+
     /**
      * Whether a box is free of everything a body collides with. Doors a hand opens count as open (and are noted);
      * anything in an unloaded chunk counts as solid.
@@ -184,7 +205,7 @@ final class Terrain {
             Cell c = cell(x, y, z);
             if (c.is(UNLOADED)) return false;
             if (c.is(DOOR)) {
-                if (y > ay || world.getBlock(x, y, z) instanceof BlockFenceGate) {
+                if (y > ay || c.block instanceof BlockFenceGate) {
                     sawDoor = true;
                     doorX = x;
                     doorY = y;

@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -40,6 +42,11 @@ abstract class Skill extends Routine {
     /** Why a block the order would break is left alone (null if it need not be): built by somebody, and not asked for. */
     protected final String spared(int x, int y, int z) {
         return built ? null : Built.guard(w(), x, y, z);
+    }
+
+    /** An order about a place nobody has seen tells nothing of what is there. */
+    protected final void mustHaveSeen(int x, int y, int z) {
+        if (!Sight.known(w(), x, y, z)) throw new Failed(Agent.unseen(x, y, z));
     }
 
     protected final EntityPlayerMP p() {
@@ -117,7 +124,8 @@ abstract class Skill extends Routine {
                     t = tunnel(Burrow.cell(wx, top > 0 ? top + 1 : Terrain.floor(p().posY), wz), "a way on towards " + words, end - age);
                     if (ok(t)) did.add("broke a way on to " + Agent.r(p().posX) + " " + Agent.r(p().posY) + " " + Agent.r(p().posZ));
                 } else {
-                    int ty = gy == null ? Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz), c[1]) + 1 : Terrain.floor(gy);
+                    int seen = Scan.top(w(), Terrain.floor(gx), Terrain.floor(gz), c[1]);
+                    int ty = gy != null ? Terrain.floor(gy) : seen > 0 ? seen + 1 : c[1];
                     t = tunnel(Burrow.cell(Terrain.floor(gx), ty, Terrain.floor(gz)), words, end - age);
                     if (ok(t)) {
                         Map<String, Object> m = Agent.yes();
@@ -152,7 +160,9 @@ abstract class Skill extends Routine {
     static boolean caught(World w, int x, int y, int z, int within) {
         for (int k = 1; k <= within; k++) {
             if (y - k < 0) return false;
-            Block b = w.getBlock(x, y - k, z);
+            // (What is not seen is taken for rock, as whoever digs down takes it.)
+            Block b = Sight.block(w, x, y - k, z);
+            if (b == null) return true;
             net.minecraft.block.material.Material m = b.getMaterial();
             if (m == net.minecraft.block.material.Material.lava || m == net.minecraft.block.material.Material.fire) return false;
             if (m == net.minecraft.block.material.Material.water || firm(w, x, y - k, z)) return true;
@@ -261,12 +271,36 @@ abstract class Skill extends Routine {
             if (tool.slot >= 0) Inv.hold(a, tool.slot);
             r = sub(new Tasks.Dig(x, y, z, 1200, grant != null && grant[0] == x && grant[1] == y && grant[2] == z));
             if (!ok(r)) return r;
-            // (What stood on it comes down over the next ticks.)
+            // (What stood on it comes down over the next ticks. And what was behind it is seen now.)
             pause(3);
+            Sight.near(p());
             if (w.getBlock(x, y + 1, z) instanceof BlockFalling || !w.getEntitiesWithinAABB(net.minecraft.entity.item.EntityFallingBlock.class, AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 3, z + 1))
                 .isEmpty()) pause(12);
         }
+        if (r != null && molten(x, y, z)) dam(x, y, z);
         return r != null ? r : Agent.yes();
+    }
+
+    /** Whether there is lava in an opened cell, or against it, as far as is seen. */
+    private boolean molten(int x, int y, int z) {
+        Block b = w().getBlock(x, y, z);
+        return b.getMaterial() == net.minecraft.block.material.Material.lava || gives(w(), x, y, z) && Burrow.lavaBy(w(), x, y, z);
+    }
+
+    /**
+     * Shut a hole again that turned out to have lava behind it (nobody knows before the block is out): with what is
+     * carried to fill with, from where the body stands, before the lava has run in. Whether it is shut.
+     */
+    private boolean dam(int x, int y, int z) {
+        if (Inv.count(p(), fill()) == 0 || inCell(x, y, z) || faceFor(w(), a.eye(), x, y, z, a.reach() - 0.2D) == null) return false;
+        say("lava behind the block at " + x + " " + y + " " + z + ": shutting the hole");
+        try {
+            put(x, y, z, fill(), -1, null);
+        } catch (Failed f) {
+            return false;
+        }
+        Sight.near(p());
+        return !molten(x, y, z);
     }
 
     // ---------------------------------------------------------------------------------------------- picking up
@@ -399,6 +433,7 @@ abstract class Skill extends Routine {
     private Map<String, Object> put(int x, int y, int z, Spec what, int side, int[] from) {
         World w = w();
         if (Inv.slot(p(), what) < 0) throw new Failed("no " + what + " is carried");
+        mustHaveSeen(x, y, z);
         // A flower, a sapling, a mushroom in the cell: what a player sweeps away with a hand before building there
         // (nothing of somebody's garden, and nothing that holds anything).
         if (!gives(w, x, y, z) && w.getBlock(x, y, z)
@@ -606,8 +641,9 @@ abstract class Skill extends Routine {
         String why = "out of time";
         int[] was = null;
         int still = 0;
-        for (int tries = 0; tries < 16 && age < end; tries++) {
+        for (int tries = 0; tries < 40 && age < end; tries++) {
             foot();
+            Sight.near(p());
             int[] c = cell();
             if (goal.met(c[0], c[1], c[2])) return Agent.yes();
             // (A try that left the body where it was is made once more, the world having perhaps changed, and then
@@ -682,6 +718,8 @@ abstract class Skill extends Routine {
             for (int[] d : s.digs) {
                 Block b = w.getBlock(d[0], d[1], d[2]);
                 if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null) continue;
+                // (Taken for rock when the way was reckoned, and seen now to be none: another way is looked for.)
+                if (!Burrow.breakable(p(), d[0], d[1], d[2])) return "the " + Agent.blockName(b) + " at " + d[0] + " " + d[1] + " " + d[2] + " is not broken to get by";
                 if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];
                 if (Agent.sight(w, a.eye(), d[0], d[1], d[2], a.reach(), -1, null) == null) {
                     int[] c = cell();
@@ -690,6 +728,13 @@ abstract class Skill extends Routine {
                 }
                 Map<String, Object> r = dig(d[0], d[1], d[2], false, 8);
                 if (!ok(r)) return String.valueOf(r.get("error"));
+                if (!w.getBlock(d[0], d[1], d[2])
+                    .getMaterial()
+                    .blocksMovement() && !molten(d[0], d[1], d[2])) continue;
+                // (Lava behind it: shut in again, or else backed away from, the way the body came. Another way is
+                // looked for then, with the lava known.)
+                if (molten(d[0], d[1], d[2])) for (int k = i - 1; k >= 0 && k >= i - 6; k--) into(steps.get(k), 40);
+                return "lava behind the block at " + d[0] + " " + d[1] + " " + d[2];
             }
             land();
             if (s.pillar) {
@@ -889,6 +934,7 @@ abstract class Skill extends Routine {
     /** Open what a block opens (a chest, a table, a machine): gone to, and clicked with a hand that does nothing else. */
     protected final void open(int x, int y, int z) {
         World w = w();
+        mustHaveSeen(x, y, z);
         String id = Agent.blockName(w.getBlock(x, y, z));
         shut();
         Map<String, Object> r = reach(x, y, z, 1200, 12000);

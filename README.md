@@ -150,8 +150,8 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 
 | | |
 |---|---|
-| `/find {what, radius, exposed?, y?}` | where the blocks of a kind are, the nearest first |
-| `/explore {what, far, heading?}` | the same farther off than is loaded: walked outward in a widening square till some are found |
+| `/find {what, radius, exposed?, y?}` | where the blocks of a kind are, the nearest first, of those the agents have seen |
+| `/explore {what, far, heading?}` | the same farther off than has been seen: walked outward in a widening square till some are found |
 | `/items {like}` | things by what they are called: the kind ("mod:name@meta") every other order takes |
 | `/quests {player?, like?, id?}` | the pack's quest book: what is open, what each quest wants, a quest's text |
 | `/base {near?, player?, radius?}` | what somebody has built about a place: chests, furnaces, tables, machines, beds, doors, fields; `{claim: [box], as}` keeps a place by word |
@@ -188,11 +188,22 @@ A kind is written `minecraft:log` (any sort), `minecraft:log@1`, `ore:logWood`, 
   whitelist on, an agent is put on it as it joins (ServerUtilities ends the server over a player who is not on it).
   Keep the port on the loopback.
 
+## What the agents know
+
+No x-ray. `sight/Sight` casts lines from each agent's eyes (96 blocks far, a share of each tick) and writes down every
+cell a line passes and the block it ends on. `find`, `gather`, `explore`, `block`, `region`, `ground`, `base` and the
+reckoning of ways, on foot or dug, read that map and not the world. What was never seen is unknown: no way on foot leads
+through it, and a tunnel takes it for rock and finds out what it is by digging. What was seen is remembered as it was
+then, by all the agents together, and kept with the world (`gtnhagents-seen.dat`). A machine's numbers are told only to
+one who has it in sight. What lives is heard within 16 blocks through walls; farther off, and dropped things, must be in
+sight. The dark is not reckoned with, and an agent is held to look all round itself. The config's `sight` section sets
+the ranges. That package is the referee: it is not loosened to make something work.
+
 ## Finding the way
 
 `Terrain` reads each block as the boxes the game's own collision code gives for it (so a slab, a fence, a chest and a
 mod's machine need no names), `Pathfinder` searches places a body can stand, float or cling (A*, a few milliseconds
-of each tick, 40000 places at most; a search cut short by that or by chunks not loaded gives the part of the way
+of each tick, 40000 places at most; a search cut short by that or by what nobody has seen yet gives the part of the way
 found, and the rest is searched from its end), and `Navigate` walks it with a player's keys, opening doors by hand
 and searching again when the world is not as planned. An answer says how long it took (`ticks`), how much of that
 was search (`thought`), and, when there is no way, the nearest place a body gets to.

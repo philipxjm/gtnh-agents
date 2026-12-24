@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -37,12 +39,19 @@ public final class Agents {
     private final Map<String, Agent> agents = new LinkedHashMap<>();
     private final Queue<FutureTask<?>> jobs = new ConcurrentLinkedQueue<>();
     private volatile boolean running;
+    /** Ticks since what was seen was last written down. */
+    private int sinceKept;
     /** Set while the server stops: who leaves then is of the roster still. */
     private boolean stopping;
 
     private Agents() {}
 
     void serverStarted() {
+        try {
+            Sight.load(net.minecraftforge.common.DimensionManager.getCurrentSaveRootDirectory());
+        } catch (java.io.IOException | RuntimeException e) {
+            AgentLog.error("reading what was seen", e);
+        }
         running = true;
         readRoster();
         Store.load();
@@ -57,6 +66,7 @@ public final class Agents {
         stopping = false;
         Store.save(true);
         Built.save(true);
+        Sight.save(true);
         FutureTask<?> t;
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
@@ -120,6 +130,10 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.run();
         Store.save(false);
         Built.save(false);
+        if (!agents.isEmpty() && ++sinceKept >= 6000) {
+            sinceKept = 0;
+            Sight.save(false);
+        }
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {
@@ -282,6 +296,7 @@ public final class Agents {
         players.initializeConnectionToPlayer(conn, player, handler);
         player = handler.playerEntity;
 
+        if (dim == null && at == null) Sight.arrive(player);
         Agent a = new Agent(name, conn, handler);
         agents.put(key(name), a);
         if (dim != null && dim != player.dimension) {

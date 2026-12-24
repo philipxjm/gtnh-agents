@@ -408,7 +408,7 @@ final class Navigate extends Task {
         Node n = s.best;
         String why = "no way to " + words + ": the nearest a body gets is " + n.x + " " + n.y + " " + n.z;
         if (s.expanded >= nodes) why += " (of " + s.expanded + " places searched; there may be a way further round)";
-        else if (s.t.sawUnloaded) why += " (the search stopped at chunks that are not loaded)";
+        else if (s.t.sawUnloaded) why += " (the search stopped where nothing has been seen yet)";
         return why;
     }
 

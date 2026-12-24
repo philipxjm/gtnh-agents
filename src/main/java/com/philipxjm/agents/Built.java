@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.HashMap;
@@ -811,7 +813,7 @@ public final class Built {
         for (int[] k : s.marks) {
             int[] at = { k[0], k[1], k[2] };
             Block b = w.getBlock(k[0], k[1], k[2]);
-            if (k[3] == FIELD) continue;
+            if (k[3] == FIELD || !Sight.known(w, k[0], k[1], k[2])) continue;
             if (k[3] == DOOR) doors.add(at);
             else if (k[3] == BED) beds.add(at);
             else if (k[3] == HOLDS && Store.chests()
@@ -854,17 +856,18 @@ public final class Built {
         if ((long) (s.x1 - s.x0 + 1) * (s.z1 - s.z0 + 1) * (s.y1 - s.y0 + 1) <= 600000L) for (int x = s.x0; x <= s.x1; x++) for (int z = s.z0; z <= s.z1; z++) {
             if (!s.covers(x, z) || !w.blockExists(x, 64, z)) continue;
             for (int y = s.y0; y <= s.y1; y++) {
-                if (!(w.getBlock(x, y, z) instanceof net.minecraft.block.BlockFarmland)) continue;
+                if (!(Sight.block(w, x, y, z) instanceof net.minecraft.block.BlockFarmland)) continue;
                 tilled++;
                 f[0] = Math.min(f[0], x);
                 f[2] = Math.min(f[2], z);
                 f[3] = Math.max(f[3], x);
                 f[5] = Math.max(f[5], z);
                 f[1] = f[4] = y;
-                Block on = w.getBlock(x, y + 1, z);
+                Block on = Sight.block(w, x, y + 1, z);
+                if (on == null) continue;
                 if (on.isAir(w, x, y + 1, z)) crops.computeIfAbsent("(bare)", k -> new int[2])[1]++;
                 else {
-                    int meta = w.getBlockMetadata(x, y + 1, z);
+                    int meta = Sight.meta(w, x, y + 1, z);
                     boolean ripe = on instanceof net.minecraft.block.BlockCrops && meta >= 7;
                     crops.computeIfAbsent(Agent.blockName(on), k -> new int[2])[ripe ? 0 : 1]++;
                 }

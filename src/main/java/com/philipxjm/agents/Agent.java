@@ -1,5 +1,7 @@
 package com.philipxjm.agents;
 
+import com.philipxjm.agents.sight.Sight;
+
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -84,6 +86,7 @@ final class Agent {
             fail("died");
         }
         wasAlive = alive;
+        if (alive) Sight.look(player);
         // A body's own care for its head: what comes down on it is dug away before anything else is gone on with.
         if (alive && reflex == null && Tasks.Unbury.cell(player) != null) {
             reflex = new Tasks.Unbury();
@@ -302,6 +305,7 @@ final class Agent {
      */
     MovingObjectPosition aim(int x, int y, int z, int wantSide) {
         String[] why = new String[1];
+        if (!Sight.known(player.worldObj, x, y, z)) throw new IllegalArgumentException(unseen(x, y, z));
         MovingObjectPosition hit = sight(player.worldObj, eye(), x, y, z, reach(), wantSide, why);
         if (hit == null) throw new IllegalArgumentException(why[0]);
         look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
@@ -565,6 +569,10 @@ final class Agent {
         return String.valueOf(Block.blockRegistry.getNameForObject(b));
     }
 
+    static String unseen(int x, int y, int z) {
+        return "nobody has seen what is at " + x + " " + y + " " + z;
+    }
+
     Map<String, Object> block(int x, int y, int z) {
         World w = player.worldObj;
         Map<String, Object> m = new LinkedHashMap<>();
@@ -573,9 +581,18 @@ final class Agent {
             m.put("loaded", false);
             return m;
         }
-        Block b = w.getBlock(x, y, z);
+        Block b = Sight.block(w, x, y, z);
+        m.put("seen", b != null);
+        if (b == null) {
+            m.put("note", unseen(x, y, z));
+            return m;
+        }
         m.put("id", blockName(b));
-        m.put("meta", w.getBlockMetadata(x, y, z));
+        m.put("meta", Sight.meta(w, x, y, z));
+        if (!Sight.fresh(w, x, y, z)) {
+            m.put("air", b == net.minecraft.init.Blocks.air);
+            return m;
+        }
         m.put("air", b.isAir(w, x, y, z));
         m.put("hardness", r(b.getBlockHardness(w, x, y, z)));
         TileEntity te = w.getTileEntity(x, y, z);
@@ -589,6 +606,12 @@ final class Agent {
      */
     Map<String, Object> machine(int x, int y, int z) {
         Map<String, Object> m = block(x, y, z);
+        if (!Boolean.TRUE.equals(m.get("seen"))) return m;
+        if (!Sight.inView(player, x, y, z)) {
+            m.put("inSight", false);
+            m.put("note", "not in " + name + "'s sight from here: what a machine shows is told only to one who can see it");
+            return m;
+        }
         TileEntity te = player.worldObj.getTileEntity(x, y, z);
         if (te == null) return m;
         try {
@@ -654,6 +677,9 @@ final class Agent {
         List<Object> out = new ArrayList<>();
         for (Object o : p.worldObj.getEntitiesWithinAABBExcludingEntity(p, p.boundingBox.expand(range, range, range))) {
             Entity e = (Entity) o;
+            // (What lives is heard a little way off, through walls too; all else, and from farther, is to be seen.)
+            boolean heard = e instanceof EntityLivingBase && p.getDistanceToEntity(e) <= Sight.hearing;
+            if (!heard && !p.canEntityBeSeen(e)) continue;
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("id", e.getEntityId());
             String type = EntityList.getEntityString(e);

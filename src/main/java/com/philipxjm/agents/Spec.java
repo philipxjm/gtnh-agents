@@ -91,6 +91,24 @@ final class Spec {
 
     /** A block where it stands: by its own name and kind, or as the item it is in a hand. */
     boolean matches(World w, int x, int y, int z, Block b, int meta) {
+        return matches(b, meta, () -> stack(w, x, y, z, b));
+    }
+
+    /** A block as it was last seen, which may stand there no more: the world is not asked. */
+    boolean matches(Block b, int meta) {
+        return matches(b, meta, () -> stack(b, meta));
+    }
+
+    static ItemStack stack(Block b, int meta) {
+        try {
+            Item item = Item.getItemFromBlock(b);
+            return item == null ? null : new ItemStack(item, 1, b.damageDropped(meta));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private boolean matches(Block b, int meta, java.util.function.Supplier<ItemStack> item) {
         String id = null;
         ItemStack st = null;
         boolean made = false;
@@ -100,7 +118,7 @@ final class Spec {
                 if (o.id.equals(id)) {
                     if (o.meta < 0 || o.meta == meta) return true;
                     if (!made) {
-                        st = stack(w, x, y, z, b);
+                        st = item.get();
                         made = true;
                     }
                     if (st != null && o.meta == st.getItemDamage()) return true;
@@ -108,7 +126,7 @@ final class Spec {
                 continue;
             }
             if (!made) {
-                st = stack(w, x, y, z, b);
+                st = item.get();
                 made = true;
             }
             if (st == null) continue;
