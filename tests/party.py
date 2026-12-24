@@ -7,7 +7,7 @@ Starts and stops the server by itself (run-headless.sh) and plays in a new world
 it deletes nothing. Forge, BetterQuesting with the pack's config/betterquesting and what those need are enough: no full pack.
 "Boss" stands for the player: owner of the party, away at first. (An agent by that name, for want of a client.)
 """
-import base64, hashlib, json, os, re, subprocess, sys, time, urllib.request, uuid
+import base64, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request, uuid
 
 server = sys.argv[1]
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 25670
@@ -97,7 +97,8 @@ def save():
 
 
 def start():
-    p = subprocess.Popen(["bash", "run-headless.sh"], cwd=server)
+    # (By its whole path: Windows would take the bash of its own Linux, which knows no /c/.)
+    p = subprocess.Popen([shutil.which("bash"), "run-headless.sh"], cwd=server)
     for _ in range(240):
         time.sleep(0.5)
         try:
@@ -139,6 +140,9 @@ try:
     check("what it had done alone is wiped", state("Ada", ALONE) != "done", state("Ada", ALONE))
     ask("spawn", name="Bram")
     until("a second agent too", lambda: within("Bram"), 15)
+    # (The book makes a player's list of open quests every 10 s, and looks at what is carried only as that changes:
+    # a thing that comes before the first list is not counted, for a player no more than for an agent.)
+    time.sleep(12)
     console("give Ada minecraft:dirt 8")
     until("what one does is done for both", lambda: done("Ada", DIRT) is True and done("Bram", DIRT), 20)
     ask("spawn", name="Cora")
