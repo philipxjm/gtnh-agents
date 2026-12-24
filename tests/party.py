@@ -3,15 +3,15 @@
 
     tests/party.py <server directory> [port]
 
-Starts and stops the server by itself (run-headless.sh) and plays in a world of its own, PartyTest, made anew each
-time. Forge, BetterQuesting with the pack's config/betterquesting and what those need are enough: no full pack.
+Starts and stops the server by itself (run-headless.sh) and plays in a new world each time (PartyTest-...);
+it deletes nothing. Forge, BetterQuesting with the pack's config/betterquesting and what those need are enough: no full pack.
 "Boss" stands for the player: owner of the party, away at first. (An agent by that name, for want of a client.)
 """
-import base64, hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request, uuid
+import base64, hashlib, json, os, re, subprocess, sys, time, urllib.request, uuid
 
 server = sys.argv[1]
 port = int(sys.argv[2]) if len(sys.argv) > 2 else 25670
-WORLD, failed = "PartyTest", []
+WORLD, failed = time.strftime("PartyTest-%m%d-%H%M%S"), []
 BOOK = os.path.join(server, WORLD, "betterquesting")
 
 
@@ -124,7 +124,6 @@ def setting(path, pattern, line):
 
 setting(server + "/server.properties", r"(?m)^level-name=.*", "level-name=" + WORLD)
 setting(server + "/config/gtnhagents.cfg", r"(?m)^ *S:party=.*", "    S:party=Boss")
-shutil.rmtree(os.path.join(server, WORLD), ignore_errors=True)
 os.makedirs(BOOK)
 json.dump({"parties:9": {"0:10": {"partyID:3": 0, "properties:10": {"betterquesting:10": {"name:8": "New Party"}},
            "members:9": {"0:10": {"uuid:8": who("Boss"), "status:8": "OWNER"}}}}}, open(BOOK + "/QuestingParties.json", "w"))
