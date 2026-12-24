@@ -31,7 +31,10 @@ HIGH = 8
 CORRIDOR = (7, 8)
 LINE = {"steam": 0, "item": 1, "power": 2, "fluid": 3}
 LOTS = {"NW": (0, "north"), "NE": (8, "north"), "SW": (0, "south"), "SE": (8, "south")}
+# The next chunk to the east has the same lots, and the corridor goes on into it.
+LOTS.update({k + "2": (x + 16, row) for k, (x, row) in list(LOTS.items())})
 PLOT = 32
+PUMP = "gregtech:gt.metaitem.01@32610"
 WORDS = ("place", "put", "fluid", "take", "use", "eu", "rain")
 
 
@@ -464,7 +467,12 @@ class Module:
         for s in self.raw.get("setup", []):
             if "use" in s:
                 at = tuple(s["at"])
-                if self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
+                e = self.legend[self.cells[at]] if at in self.cells else {}
+                if s["use"] == PUMP:
+                    # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
+                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) != "electric_machine":
+                        self.bad("setup: a pump goes on the side by which a machine gives, with another machine against it: %s of %s is none" % (s["side"], s["at"]))
+                elif self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
                     self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))
             elif self.role(s["at"]) not in ("drawers", "store", "buffer"):
                 self.bad("setup: nothing at %s holds things" % s["at"])
@@ -604,12 +612,15 @@ def boiler(coal, ticks, kind="small_coal_boiler"):
 
 
 class Base:
-    """Modules on the lots of one chunk, and the lines between them."""
+    """Modules on the lots of a chunk or of two side by side, and the lines between them."""
 
     def __init__(self, name="base", raw=None):
         self.raw = raw or read(name)
         self.name, self.wrong = self.raw["name"], []
         self.lots = {lot: Module(e["module"]) for lot, e in self.raw["lots"].items()}
+
+    def wide(self):
+        return 32 if any(LOTS[lot][0] >= 16 for lot in self.lots) else 16
 
     def about(self, lot):
         return LOTS[lot][1] == "south"
@@ -735,7 +746,7 @@ class Base:
 
 def compiled(m):
     """All that the lab is sent for a module or a base, with exact ids and the plot's own cells."""
-    size = (16, HIGH, 16) if isinstance(m, Base) else m.size
+    size = (m.wide(), HIGH, 16) if isinstance(m, Base) else m.size
     off = [(PLOT - size[0]) // 2, 0, (PLOT - size[2]) // 2]
     spot = m.spot if isinstance(m, Base) else (lambda at: list(at))
 
