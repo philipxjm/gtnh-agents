@@ -184,7 +184,8 @@ A kind is written `minecraft:log` (any sort), `minecraft:log@1`, `ore:logWood`, 
 - It dies like a player and stays dead until told to `/respawn`.
 - A kick or a ban removes it. An account logging in under its name makes it leave, and it cannot join while that
   account is on.
-- It is not checked against the whitelist or the player limit: whoever may reach the control port may add players.
+- It is not held to the whitelist or the player limit: whoever may reach the control port may add players. With the
+  whitelist on, an agent is put on it as it joins (ServerUtilities ends the server over a player who is not on it).
   Keep the port on the loopback.
 
 ## Finding the way

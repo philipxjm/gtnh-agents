@@ -267,6 +267,12 @@ public final class Agents {
         // Its own id, not the one an account by that name would have: an agent's things are its own.
         UUID id = UUID.nameUUIDFromBytes(("Agent:" + name).getBytes(StandardCharsets.UTF_8));
         GameProfile profile = new GameProfile(id, name);
+        // An agent is let past the whitelist, but it has to stand on it: ServerUtilities (in the pack) keeps no record of
+        // a player who does not, and then throws in every server tick that finds him in the world, which ends the server.
+        if (!players.func_152607_e(profile)) {
+            players.func_152601_d(profile);
+            AgentLog.info(name + " (" + id + ") put on the server's whitelist");
+        }
         WorldServer world = server.worldServerForDimension(0);
         EntityPlayerMP player = new EntityPlayerMP(server, world, profile, new ItemInWorldManager(world));
         AgentConnection conn = new AgentConnection();
