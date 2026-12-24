@@ -50,7 +50,7 @@ final class Scan {
             if (st != null) m.put("label", Spec.label(st));
             m.put("distance", Agent.r(far));
             // (Part of what somebody built: not for the taking.)
-            if (Built.spared(w, x, y, z)) m.put("built", true);
+            if (Built.kept(w, x, y, z) && !Built.owned(w, x, y, z)) m.put("built", true);
             return m;
         }
     }
