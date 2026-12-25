@@ -209,6 +209,8 @@
   {"place": "gregtech:gt.blockmachines@5123", "connect": ["north", "south"], "at": [16, 0, 16]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "west", "sneak": true, "at": [4, 0, 20]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "west", "sneak": true, "at": [4, 0, 18]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "west", "sneak": true, "at": [4, 0, 18]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "west", "sneak": true, "at": [4, 0, 18]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "east", "sneak": true, "at": [2, 0, 18]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "up", "sneak": true, "at": [5, 0, 20]},
   {"put": "gregtech:gt.metaitem.01@17032", "count": 1, "at": [17, 0, 13]},

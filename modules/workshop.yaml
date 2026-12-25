@@ -1,5 +1,5 @@
 name: workshop
-about: "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin or lubricant into the other; tanks with faucets take what comes in buckets."
+about: "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin and then lubricant into the other; tanks with faucets take what comes in buckets."
 status: untested
 size: [7, 3, 5]
 
@@ -71,19 +71,22 @@ runs:                   # by the batch: a guess at the time each works, taken ov
 setup:                  # an LV pump as a cover: only a sneaking click puts it on. As it comes it gives out, 32 L a tick, and wants no power
   - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [2, 0, 1]}
   - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [2, 0, 3]}
+  - {use: "gregtech:gt.metatool.01@22", side: east, sneak: true, at: [2, 0, 3]}    # a screwdriver on that pump, twice: it then gives only while the distillery is turned off
+  - {use: "gregtech:gt.metatool.01@22", side: east, sneak: true, at: [2, 0, 3]}
   - {use: "gregtech:gt.metaitem.01@32610", side: west, sneak: true, at: [4, 0, 3]}
   - {use: "gregtech:gt.metaitem.01@32610", side: up, sneak: true, at: [1, 0, 1]}
 
 steps:
   - Lay the whole cable first. A place on it without a machine harms nothing.
   - The pump goes on the reactor's east side, which the assembler hides once it stands. The assembler comes first on the way to MV, so take it up with a wrench, put the pump on with a sneaking click and set it back. The fluid extractor gets its pump on its west side before the second assembler stands.
-  - The distillery's pump goes on its east side only when the coils are done, by the same way of taking up the assembler. Until then the lubricant would keep the tin out.
+  - The distillery's pump goes on its east side before the second assembler stands too. Then click that pump twice with a screwdriver while sneaking. The first click says import and the second export, inverted condition. From then on it gives only while the distillery is turned off, so the lubricant waits and does not keep the tin out.
   - The centrifuge's pump goes on its top before the tank that stands there. A faucet is placed against its tank and not on the machine.
 
 tend:
   - The wire, the cable, the mica, the lubricant and the coils want an integrated circuit in the circuit slot. 24 for cable and lubricant, 4 for the energy hatch, 2 for mica pulp, 1 for mica sheets, plates and wire.
   - No bucket or cell empties into a machine or fills from one. Use it on the tank beside the machine, then click the faucet, which pours until the tank is empty or the machine full. The west tank is for the distillery's creosote, the one over the fluid extractor for the second assembler.
   - The first assembler holds rubber. The second holds one fluid at a time, in the route's order - tin for the coils, lubricant for the energy hatches, glue, then glass. Use one up before the next comes, or take the machine up with a wrench, which loses what is left in it.
+  - To let the lubricant go, click the distillery once with a soft mallet, which turns it off. It gives 32 L a tick, 8000 L in 13 s. A second click turns it on again and stops the flow. Do it only when the second assembler is empty, and let no more go than is wanted.
   - Tin for the coils is melted in the fluid extractor, an ingot to 144 L, and its pump brings it into the second assembler. Melt only what the coils want. The smeltery's tin is another fluid, and no assembler takes it.
   - The centrifuge's glue goes up into the tank on it, 4000 L at most, and from there into cells. When both are full the centrifuge stops.
   - Two turbines give 64 EU a tick and the cable takes a third of it. So two or three of the greater machines work at a time.
@@ -101,16 +104,29 @@ tests:
     expect:
       - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}
   - name: creosote_to_lubricant
-    about: Creosote in the tank runs by the faucet into the distillery at a click, and the lubricant by the pump into the other assembler.
+    about: Creosote in the tank runs by the faucet into the distillery at a click. A click of the soft mallet lets the lubricant go into the second assembler.
     ticks: 1800
     steps:
       - *feed
-      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [2, 0, 3]}
-      - {fluid: creosote, count: 500, at: [1, 1, 3]}
-      - {use: hand, side: south, at: [2, 1, 3], tick: 20}
+      - &brew {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [2, 0, 3]}
+      - &creosote {fluid: creosote, count: 500, at: [1, 1, 3]}
+      - &pour {use: hand, side: south, at: [2, 1, 3], tick: 20}
+      - {use: "gregtech:gt.metatool.01@14", side: south, at: [2, 0, 3], tick: 1700}
     expect:
       - {fluid: creosote, max: 0, at: [1, 1, 3]}
       - {fluid: lubricant, min: 150, max: 160, at: [3, 0, 3]}
+  - name: lubricant_waits_for_the_tin
+    about: While the distillery works its lubricant stays in it, and tin melted long after still gets into the second assembler.
+    ticks: 1800
+    steps:
+      - *feed
+      - *brew
+      - *creosote
+      - *pour
+      - {put: "gregtech:gt.metaitem.01@11057", count: 2, slot: 5, at: [4, 0, 3], tick: 1400}
+    expect:
+      - {fluid: lubricant, min: 150, max: 160, at: [2, 0, 3]}
+      - {fluid: molten.tin, min: 288, max: 288, at: [3, 0, 3]}
   - name: tank_to_assembler
     about: What is in the other tank runs into the second assembler at a click.
     ticks: 400

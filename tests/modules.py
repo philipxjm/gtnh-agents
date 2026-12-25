@@ -74,6 +74,8 @@ def rules():
     broken("workshop", "a pump on a side by which the machine gives nothing is found", "a pump goes on the side", lambda r: r["setup"][0].update(side="up"))
     broken("workshop", "a pump with no machine to take the fluid is found", "a pump goes on the side", lambda r: (cell(r, 3, 0, 1, "."), r["legend"]["w"]["joins"].remove("A"), r["legend"].pop("A")))
     broken("workshop", "a pump put on without sneaking is found", "sneaking click", lambda r: r["setup"][0].pop("sneak"))
+    broken("workshop", "two pumps that push into one machine at once are found", "holds one fluid", lambda r: r.update(setup=[s for s in r["setup"] if "metatool" not in s["use"]]))
+    broken("workshop", "a pump set half way is found", "two sneaking clicks", lambda r: r["setup"].remove(next(s for s in r["setup"] if "metatool" in s["use"])))
     broken("workshop", "a faucet that hangs on no tank is found", "hangs on no tank", lambda r: cell(r, 1, 1, 3, "."))
     broken("workshop", "a faucet over nothing is found", "pours into nothing", lambda r: (cell(r, 2, 0, 3, "."), r["legend"]["w"]["joins"].remove("D"), r["legend"].pop("D")))
     broken("storage_wall", "a drawer missing from the great store's list is found", "nothing in it", lambda r: r["setup"].pop())
