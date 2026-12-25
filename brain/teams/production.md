@@ -7,14 +7,15 @@ You keep the chests full of what comes next. Read [README.md](README.md) first.
 
 ## Start
 
-1. `watch.py production --fresh --minutes 0` and `watch.py --goals`.
-2. `python -m scheduler plan`: the shopping list and the steps, the longest chain first.
+0. Check that you talk to the play server, by [README.md](README.md), "First". Not before that:
+1. `python brain/teams/watch.py --port 25660 production --fresh --minutes 0` and `python brain/teams/watch.py --port 25660 --goals`.
+2. `python -m scheduler --port 25660 plan`: the shopping list and the steps, the longest chain first.
 3. MCP `store` at the base: what there is, how many slots are free. Full chests stop everything; make more first.
 4. Set the levels.
 
 ## Levels: work for idle hands
 
-    python -m scheduler level minecraft:clay_ball@0 512
+    python -m scheduler --port 25660 level minecraft:clay_ball@0 512
 
 The number is for every eight agents: 512 is 1,024 with 16. Done only when no goal has work, and called off when one does.
 The defaults are small (64 logs, 128 cobblestone, 32 gravel, coal and food). Raise them to what the route's table "How
@@ -28,10 +29,10 @@ come before that.
   building waits for the first, and what comes after for both.
 - Ask for the thing wanted, not its parts: the scheduler goes down the chain and counts tools.
 - `plan` says "missing" for what it has no way to make. Name the way:
-  `python -m scheduler gather ITEM --what BLOCK --seconds S --tool KIND`, or
+  `python -m scheduler --port 25660 gather ITEM --what BLOCK --seconds S --tool KIND`, or
   `pin KIND PART` to choose among recipes.
 - A machine is used only when it is known. Furnaces in the base are found; others are named:
-  `python -m scheduler machine NAME --at X Y Z`, with the name `recipes` gives. Building does it for what it builds.
+  `python -m scheduler --port 25660 machine NAME --at X Y Z`, with the name `recipes` gives. Building does it for what it builds.
 - The sulfur goal waits for building's portal by itself. Leave agents in the overworld when others go through, or the
   machines there stand still.
 
@@ -40,7 +41,7 @@ come before that.
 - **Coke and steel first.** Steel takes 4 minutes an ingot with coke, 6 with coal. An oven or blast furnace that is
   whole and empty is the dearest thing in the base. Both are fed and emptied by hand, never by hopper.
 - **Boilers**: water before fuel. Never water one that is hot and dry: it explodes. Tend them by a job that comes back:
-  `python -m scheduler task ROUTINE ARGS --every SECONDS --team production`.
+  `python -m scheduler --port 25660 task ROUTINE ARGS --every SECONDS --team production`.
 - **A steam machine that runs short starts its recipe over.** Wait for full steam, then load.
 - **The smeltery takes one metal at a time.** The scheduler sees to that for its own castings. If a cast job fails because
   another metal lies in it, have that metal cast into something first.

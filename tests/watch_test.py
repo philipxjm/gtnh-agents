@@ -2,7 +2,8 @@
 """brain/teams/watch.py, and five teams on one board, against the pretend server: python tests/watch_test.py
 
 Made-up recipes and simulated time (tests/pretend.py): nothing here is shown to work in the game."""
-import os, subprocess, sys, tempfile, unittest
+import contextlib, io, os, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain", "teams")]
 from pretend import BASE, Fake, serve
@@ -116,6 +117,24 @@ class Watching(unittest.TestCase):
         self.assertIn(id, run("building", "--fresh"))
         self.assertIn("runner does not answer", run("director", "--minutes", "0", "--runner-port", "1"))
         self.assertIn(id, run("--goals"))
+        self.assertIn("NOT the play server", subprocess.run([sys.executable, sys.modules["watch"].__file__, "--server", "--port", str(server.server_address[1])],
+                                                            capture_output=True, text=True, timeout=30).stderr)
+
+    def test_no_port_is_guessed(self):
+        r = subprocess.run([sys.executable, sys.modules["watch"].__file__, "--goals"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(2, r.returncode)
+        self.assertIn("--port", r.stderr)
+
+    def test_the_play_server_is_told_by_its_port(self):
+        import watch
+        self.start()
+        server = serve(self.fake)
+        self.addCleanup(server.server_close), self.addCleanup(server.shutdown)
+        at = str(server.server_address[1])
+        with mock.patch.object(watch, "PLAY", int(at)), mock.patch.object(sys, "argv", ["watch.py", "--server", "--port", at]), contextlib.redirect_stdout(io.StringIO()) as out:
+            watch.main()
+        self.assertIn("16 agents: ", out.getvalue())
+        self.assertIn("this is the play server's port", out.getvalue())
 
 
 if __name__ == "__main__":

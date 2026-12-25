@@ -8,17 +8,26 @@ programs, quests, talking with Richie.
 
 ## Start
 
-1. Check the programs ([START.md](START.md), steps 1 to 4). Start what does not run.
-2. `watch.py director --fresh --minutes 0` and `watch.py --goals`.
+1. Check that you talk to the play server ([README.md](README.md), "First"), then the programs ([START.md](START.md), steps 1 to 4). Start what does not run.
+2. `python brain/teams/watch.py --port 25660 director --fresh --minutes 0` and `python brain/teams/watch.py --port 25660 --goals`.
 3. Look at the base once: MCP `base`, `store {look: "new"}`, `quests` through Ada.
 4. If the route is not on the board yet, post it (below).
-5. Set down the lots in your notes: which box is for which module, where nobody digs. Look at each with `ground` first: a lot is
+5. Leave the first minutes to the scheduler (below), and plan ahead meanwhile.
+6. Set down the lots in your notes: which box is for which module, where nobody digs. Look at each with `ground` first: a lot is
    level, seen, free of `#`, `~` (water) and `%` (quicksand), with room to walk all round.
+
+## The first minutes need no Claude
+
+With the base set, runner and scheduler up and the first goals on the board, the scheduler does the opening alone: wood, table, tools,
+furnace. In a test, 16 agents with empty hands had a furnace and four stone tools in the chest after 95 to 116 seconds. That was a small
+server without the pack, whose recipes are longer, so expect more time here **(unconfirmed)**. Put the goals up, see once that
+jobs are given out, and do not steer. Use the time for the lots, the next milestones and the first searches. Look again
+when `watch.py` has news.
 
 ## The route
 
-    python -m scheduler route brain/route/lv.json --post
-    python -m scheduler route brain/route/mv.json --post --only stock_5_8 stock_9_12
+    python -m scheduler --port 25660 route brain/route/lv.json --post
+    python -m scheduler --port 25660 route brain/route/mv.json --post --only stock_5_8 stock_9_12
 
 The first puts up the way to LV, each milestone with its team and after those it needs: what leaves something standing goes to
 building, the rest to production. The second is what many agents are for: the clay, sand, gypsum and calcite of more blast
@@ -42,20 +51,20 @@ furnaces, dug from the first hour, with no machine. The rest of `mv.json` can go
 
 ## While it runs
 
-Run `watch.py director` in a loop. Between news, ask in this order:
+Run `python brain/teams/watch.py --port 25660 director` in a loop. Between news, ask in this order:
 
 1. **Do agents stand idle?** Then there is not enough work posted that can begin now. Urge a second chain
    (`urgent ID 1`), post the next stock milestones, ask production to raise levels, ask scouting to look ahead.
-2. **What does everything wait for?** `python -m scheduler limits` tells it, link by link. At first that is smeltery,
+2. **What does everything wait for?** `python -m scheduler --port 25660 limits` tells it, link by link. At first that is smeltery,
    bronze pick, diamonds, macerators, stone dust, blast furnaces, steel. Is somebody at the first link?
 3. **Is there a goal "One more ..." or "More chests"?** The scheduler asks building for those by itself, when all would end
-   sooner. If they take what matters more, `python -m scheduler extras 0` ends the asking for machines.
+   sooner. If they take what matters more, `python -m scheduler --port 25660 extras 0` ends the asking for machines.
 
 | News | Do |
 |---|---|
 | an agent is dead | MCP `respawn {name}`; nobody else does. Post a job to fetch its things if they are worth a walk |
 | the runner does not answer | start it again; jobs that were under way are opened again by themselves |
-| goals stay "open" and nothing is given out | the scheduler has stopped: start `python -m scheduler run` again. It loses nothing |
+| goals stay "open" and nothing is given out | the scheduler has stopped: start `python -m scheduler --port 25660 run` again. It loses nothing |
 | two teams want one thing or one place | settle it, and write it in your notes |
 
 **Time**: `time {rate, ticks}` only when all wait for machines and no Claude is thinking something through. It is refused
