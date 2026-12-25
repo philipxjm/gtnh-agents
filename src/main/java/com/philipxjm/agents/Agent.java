@@ -317,7 +317,7 @@ final class Agent {
         String[] why = new String[1];
         if (!Sight.known(player.worldObj, x, y, z)) throw new IllegalArgumentException(unseen(x, y, z));
         if (player.worldObj.isAirBlock(x, y, z)) throw new IllegalArgumentException("nothing at " + x + " " + y + " " + z);
-        MovingObjectPosition hit = grid(player.worldObj, eye(), x, y, z, reach(), side, toward, why, null);
+        MovingObjectPosition hit = grid(player.worldObj, eye(), x, y, z, reach(), side, toward, player.inventory.getCurrentItem(), why, null);
         if (hit == null) throw new IllegalArgumentException(why[0]);
         look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
         return hit;
@@ -416,11 +416,13 @@ final class Agent {
     /**
      * Where to click a block so that GregTech takes the click for one of its sides ('toward'). A wrench or a wire cutter
      * reads a face as a grid: its middle is the side itself, a strip along an edge the side that edge is at, a corner
-     * the side behind (GTUtility.determineWrenchingSide). With such a tool in hand a player's own game shows a pipe as
-     * a whole cube and is clicked so; and other pipes are whole cubes then too, and in the way of it.
+     * the side behind (GTUtility.determineWrenchingSide). The place must be on the block's own shape, as it is seen. Only
+     * a GregTech pipe or cable is a whole cube to a player, and only with one of GregTech's tools in hand ('held'); the
+     * other pipes are whole cubes then too, and in the way of it.
      */
-    static MovingObjectPosition grid(World w, Vec3 eye, int x, int y, int z, double reach, int side, int toward, String[] why, Entity self) {
+    static MovingObjectPosition grid(World w, Vec3 eye, int x, int y, int z, double reach, int side, int toward, ItemStack held, String[] why, Entity self) {
         String blocked = null;
+        boolean cubes = Gt.showsCubes(held), cube = cubes && Gt.pipe(w, x, y, z);
         List<Entity> bodies = bodies(w, eye, x, y, z, x + 1D, y + 1D, z + 1D, 0D, self);
         double[] from = { eye.yCoord - y, eye.zCoord - z, eye.xCoord - x };   // by axis, as the sides are numbered
         int[] faces = { toward, 0, 1, 2, 3, 4, 5 };
@@ -437,7 +439,7 @@ final class Agent {
                 if (cell(f, axis, a1, a2, u, v) != toward) continue;
                 Vec3 to = Vec3.createVectorHelper(x + c[2], y + c[0], z + c[1]);
                 if (eye.distanceTo(to) > reach) continue;
-                String in = inTheWay(w, eye, to, x, y, z);
+                String in = inTheWay(w, eye, to, x, y, z, f, cube, cubes);
                 Entity body = in == null && bodies != null ? between(bodies, eye, to, 0D) : null;
                 if (body != null) in = body.getCommandSenderName() + " stands in the way";
                 if (in == null) return new MovingObjectPosition(x, y, z, f, to);
@@ -460,17 +462,24 @@ final class Agent {
         return f;
     }
 
-    /** What a line from an eye to a place on a block's outside meets first, pipes taken for whole cubes; or null. */
-    private static String inTheWay(World w, Vec3 eye, Vec3 to, int x, int y, int z) {
+    /**
+     * Why a line from an eye does not land on a place on a block's outside: what it meets first, or that the block's
+     * shape does not come out as far as that. Null if it does. 'cube': the block is a whole cube; 'cubes': so are pipes.
+     */
+    private static String inTheWay(World w, Vec3 eye, Vec3 place, int x, int y, int z, int face, boolean cube, boolean cubes) {
+        // (A hair further than the place, so that what is there is met and not just come up to.)
+        double far = eye.distanceTo(place), on = cube ? 1D : (far + 0.02D) / far;
+        Vec3 to = Vec3.createVectorHelper(eye.xCoord + (place.xCoord - eye.xCoord) * on, eye.yCoord + (place.yCoord - eye.yCoord) * on, eye.zCoord + (place.zCoord - eye.zCoord) * on);
         MovingObjectPosition hit = w.func_147447_a(Vec3.createVectorHelper(eye.xCoord, eye.yCoord, eye.zCoord), Vec3.createVectorHelper(to.xCoord, to.yCoord, to.zCoord), false, false, false);
         if (hit != null && hit.typeOfHit == MovingObjectPosition.MovingObjectType.BLOCK && !(hit.blockX == x && hit.blockY == y && hit.blockZ == z)) return inWay(w, hit.blockX, hit.blockY, hit.blockZ);
+        if (!cube && (hit == null || hit.typeOfHit != MovingObjectPosition.MovingObjectType.BLOCK || hit.sideHit != face)) return blockName(w.getBlock(x, y, z)) + " has nothing at that place: its shape is smaller than its cube";
+        if (!cubes) return null;
         int steps = (int) Math.ceil(eye.distanceTo(to) / 0.02D);
         for (int i = 0; i < steps; i++) {
             double k = (double) i / steps;
             int bx = Terrain.floor(eye.xCoord + (to.xCoord - eye.xCoord) * k), by = Terrain.floor(eye.yCoord + (to.yCoord - eye.yCoord) * k), bz = Terrain.floor(eye.zCoord + (to.zCoord - eye.zCoord) * k);
             if (bx == x && by == y && bz == z) break;
-            net.minecraft.tileentity.TileEntity te = w.getTileEntity(bx, by, bz);
-            if (te != null && te.getClass().getName().equals("gregtech.api.metatileentity.BaseMetaPipeEntity")) return inWay(w, bx, by, bz);
+            if (Gt.pipe(w, bx, by, bz)) return inWay(w, bx, by, bz);
         }
         return null;
     }

@@ -137,6 +137,22 @@ try:
     r = me("use", at=at, toward=5, wait=60, **{"with": WRENCH})
     check("the open face does for the side behind", r["ok"] and r.get("side") == 4 and ("east" in (joints(at) or [])) != ("east" in was), [was, joints(at), r])
 
+    # A thing's own shape: beside it there is nothing to click, with a wrench or without. And a pipe is thin to a bare hand.
+    slab, pipe = [X + 3, Y + 1, Z - 3], [X + 3, Y + 2, Z]
+    console("setblock %d %d %d minecraft:stone_slab" % tuple(slab), wait=.5)
+    for tool in (WRENCH, "hand"):
+        r = me("use", at=slab, side=4, toward=1, wait=30, **{"with": tool})
+        check("the upper edge of a slab's side is not there to click (%s)" % tool.split(":")[-1], not r["ok"], r)
+        r = me("use", at=slab, side=4, toward=0, wait=30, **{"with": tool})
+        check("its lower edge is", r["ok"] and r.get("side") == 4, r)
+    was = joints(pipe)
+    for s in was or []:
+        me("use", at=pipe, toward=SIDES.index(s), wait=60, **{"with": WRENCH})
+    r = me("use", at=pipe, toward=2, wait=30, **{"with": "hand"})
+    check("with an empty hand a pipe is as thin as it looks", not r["ok"], r)
+    r = me("use", at=pipe, toward=2, wait=30, **{"with": WRENCH})
+    check("with a wrench it is a whole cube", r["ok"] and joints(pipe) == ["north"], [joints(pipe), r])
+
     for q in ({"toward": 6}, {"toward": -1}):
         r = me("use", at=at, **q)
         check("toward %s is refused" % q["toward"], not r["ok"] and "0 to 5" in r.get("error", ""), r)

@@ -509,9 +509,15 @@ final class Skills {
             boolean liquid = b.getMaterial()
                 .isLiquid();
             if (toward >= 0 && liquid) throw new Failed("toward: " + id + " has no sides to click");
+            // (What is in hand decides where a pipe can be clicked, so it is taken up before the place to stand is sought.)
+            if (toward >= 0) {
+                if (with == null) freeHand();
+                else if (!Inv.hold(a, with)) throw new Failed("carries no " + with);
+            }
+            int end = age + budget;
             Map<String, Object> r = side < 0 && toward < 0 || liquid ? approach(x, y, z, budget) : approachFace(x, y, z, side, toward, budget);
             // (No way on foot to where that face shows: to the block then, by breaking through if need be, and the click tells.)
-            if (!ok(r) && toward < 0 && !liquid) r = approach(x, y, z, budget);
+            if (!ok(r) && side >= 0 && toward < 0 && !liquid && age < end) r = approach(x, y, z, end - age);
             if (!ok(r)) return r;
             int done = 0;
             int window = p().openContainer.windowId;

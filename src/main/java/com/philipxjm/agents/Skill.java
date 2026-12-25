@@ -647,7 +647,7 @@ abstract class Skill extends Routine {
     }
 
     protected final MovingObjectPosition faced(int x, int y, int z, int side, int toward) {
-        return toward < 0 ? Agent.sight(w(), a.eye(), x, y, z, a.reach(), side, null) : Agent.grid(w(), a.eye(), x, y, z, a.reach(), side, toward, null, null);
+        return toward < 0 ? Agent.sight(w(), a.eye(), x, y, z, a.reach(), side, null) : Agent.grid(w(), a.eye(), x, y, z, a.reach(), side, toward, p().inventory.getCurrentItem(), null, null);
     }
 
     /** When this tick's share of a long reckoning began. */
