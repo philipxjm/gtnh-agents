@@ -306,15 +306,29 @@ abstract class Skill extends Routine {
 
     // ---------------------------------------------------------------------------------------------- picking up
 
-    /** The dropped things seen in this order's course (by their entity ids): one that rolls out of sight is still known of. */
-    private final java.util.Set<Integer> spotted = new java.util.HashSet<>();
+    /** The dropped things seen in this order's course (by their entity ids), and where each was seen last: one that rolls out of sight is looked for there. */
+    private final java.util.Map<Integer, double[]> spotted = new java.util.HashMap<>();
 
     /** Look for dropped things about a point: only those in sight now, or at the body, are found out. */
     private void spot(double x, double y, double z, double range) {
         for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
             EntityItem e = (EntityItem) o;
-            if (!e.isDead && !spotted.contains(e.getEntityId()) && (within(e) || p().canEntityBeSeen(e))) spotted.add(e.getEntityId());
+            if (!e.isDead && (within(e) || p().canEntityBeSeen(e))) spotted.put(e.getEntityId(), new double[] { e.posX, e.posY, e.posZ, e.onGround ? 1D : 0D });
         }
+    }
+
+    /** Where a dropped thing should lie, going by where it was seen last and by what is known to be under that. */
+    private double[] lies(EntityItem e) {
+        double[] at = spotted.get(e.getEntityId()).clone();
+        if (at[3] > 0D) return at; // (it lay still)
+        int x = Terrain.floor(at[0]), y = Terrain.floor(at[1]), z = Terrain.floor(at[2]);
+        at[1] = y;
+        for (int n = 0; n < 40; n++) {
+            Block under = Sight.block(w(), x, y - 1 - n, z);
+            if (under == null || under.getMaterial().blocksMovement() || under.getMaterial().isLiquid()) break;
+            at[1] = y - 1 - n;
+        }
+        return at;
     }
 
     /**
@@ -333,24 +347,39 @@ abstract class Skill extends Routine {
             for (Object o : w().getEntitiesWithinAABB(EntityItem.class, AxisAlignedBB.getBoundingBox(x - range, y - range - 12D, z - range, x + range, y + range, z + range))) {
                 EntityItem e = (EntityItem) o;
                 ItemStack st = e.getEntityItem();
-                if (e.isDead || st == null || !spotted.contains(e.getEntityId()) || skip.contains(e.getEntityId())) continue;
+                if (e.isDead || st == null || !spotted.containsKey(e.getEntityId()) || skip.contains(e.getEntityId())) continue;
                 if (only != null && !only.matches(st)) continue;
                 if (Inv.room(p, st) <= 0) continue;
                 items.add(e);
             }
             if (items.isEmpty()) break;
-            items.sort(Comparator.comparingDouble(e -> e.getDistanceSqToEntity(p)));
+            items.sort(Comparator.comparingDouble(e -> {
+                double[] at = spotted.get(e.getEntityId());
+                return p.getDistanceSq(at[0], at[1], at[2]);
+            }));
             EntityItem e = items.get(0);
             int before = e.getEntityItem().stackSize;
             say("picking up " + Spec.label(e.getEntityItem()));
             // (Still falling: where it comes to rest is where it is gone for, not the air it is passing through.)
-            for (int i = 0; i < 80 && !e.isDead && !e.onGround && Math.abs(e.motionY) > 0.01D; i++) pause();
+            for (int i = 0; i < 80 && !e.isDead && !e.onGround && (i < 12 || Math.abs(e.motionY) > 0.01D); i++) { // (at the top of its hop, too, it hangs still)
+                pause();
+                spot(x, y, z, range);
+            }
             if (!within(e)) {
-                Map<String, Object> r = go(Pathfinder.near(e.posX, e.posY, e.posZ, 0.9D), "the item at " + Agent.r(e.posX) + " " + Agent.r(e.posY) + " " + Agent.r(e.posZ), 400, 4000, false);
+                double[] at = lies(e), seen = spotted.get(e.getEntityId());
+                Map<String, Object> r = go(Pathfinder.near(at[0], at[1], at[2], 0.9D), "the item at " + Agent.r(at[0]) + " " + Agent.r(at[1]) + " " + Agent.r(at[2]), 400, 4000, false);
                 // (No way on foot: from the top of a pillar, down through it.)
-                if (!ok(r) && !within(e) && !e.isDead) r = tunnel(Burrow.cell(Terrain.floor(e.posX), Terrain.floor(e.posY + 0.2D), Terrain.floor(e.posZ)), "the item", 600);
-                if (!ok(r) && !within(e)) {
-                    skip.add(e.getEntityId());
+                if (!ok(r) && !within(e) && !e.isDead) {
+                    spot(x, y, z, range);
+                    at = lies(e);
+                }
+                if (!ok(r) && !within(e) && !e.isDead) r = tunnel(Burrow.cell(Terrain.floor(at[0]), Terrain.floor(at[1] + 0.2D), Terrain.floor(at[2])), "the item", 600);
+                if (!within(e)) {
+                    // (Not there any more: gone after again if it is seen from here, elsewhere than before.)
+                    spot(x, y, z, range);
+                    double[] now = spotted.get(e.getEntityId());
+                    double moved = Math.abs(now[0] - seen[0]) + Math.abs(now[1] - seen[1]) + Math.abs(now[2] - seen[2]);
+                    if (moved < 0.5D) skip.add(e.getEntityId());
                     continue;
                 }
             }
@@ -747,7 +776,7 @@ abstract class Skill extends Routine {
             }
             for (int[] d : s.digs) {
                 Block b = w.getBlock(d[0], d[1], d[2]);
-                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null) continue;
+                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null && !Terrain.quicksand(b, w.getBlockMetadata(d[0], d[1], d[2]))) continue;
                 // (Taken for rock when the way was reckoned, and seen now to be none: another way is looked for.)
                 if (!Burrow.breakable(p(), d[0], d[1], d[2])) return "the " + Agent.blockName(b) + " at " + d[0] + " " + d[1] + " " + d[2] + " is not broken to get by";
                 if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];

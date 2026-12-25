@@ -17,6 +17,7 @@ import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.JsonToNBT;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
@@ -66,6 +67,7 @@ final class LabHands {
         WorldServer w = LabWorld.get();
         String word = word(o);
         if (word.equals("rain")) return o.get("rain").getAsBoolean() ? 1 : 0;
+        if (word.equals("place") || word.equals("connect") || word.equals("use") || word.equals("layout")) p.wired = MinecraftServer.getServer().getTickCounter();
         if (word.equals("place")) return place(w, p, o);
         int[] at = p.cell(o, "at");
         TileEntity te = w.getTileEntity(at[0], at[1], at[2]);
@@ -114,6 +116,7 @@ final class LabHands {
                 // As a cable would bring it: so many amps of a voltage at a side, too high a voltage and all that comes of it.
                 long volts = o.get("eu").getAsLong(), amps = o.has("amps") ? o.get("amps").getAsLong() : 1L;
                 if (te == null || !of(te, ENERGY)) throw new IllegalArgumentException("nothing that takes GregTech's power at " + where(p, at));
+                net(p, te);
                 if (o.has("side")) return num(call(te, ENERGY, "injectEnergyUnits", side(o.get("side").getAsString()), volts, amps));
                 for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
                     long n = num(call(te, ENERGY, "injectEnergyUnits", d, volts, amps));
@@ -447,6 +450,58 @@ final class LabHands {
 
     private static long num(Object o) {
         return o instanceof Number ? ((Number) o).longValue() : 0L;
+    }
+
+    /**
+     * A cable passes power on by a map of its net that only a generator beside it draws, and draws again when the
+     * cables have changed: where the lab's hand is the generator, that is done here.
+     */
+    private static void net(Lab.Plot p, TileEntity te) {
+        String pipe = "gregtech.api.metatileentity.BaseMetaPipeEntity", graphs = "gregtech.api.graphs.", cable = "gregtech.api.metatileentity.implementations.MTECable";
+        if (!of(te, pipe) || !of(gt(te), cable)) return;
+        try {
+            Object node = call(te, pipe, "getNode");
+            Class<?> maps = Class.forName(graphs + "GenerateNodeMap");
+            if (node != null) {
+                // (A machine on the net draws it anew by itself now and then, and then the cable's end is a dead end again.)
+                if (of(node, graphs + "PowerNode") && kind(graphs + "Node").getField("mCreationTime").getInt(node) > p.wired) return;
+                maps.getMethod("clearNodeMap", kind(graphs + "Node"), int.class).invoke(null, node, -1);
+            }
+            // (A cable joined at one side only is a dead end to GregTech, and takes nothing. This one is not: the lab's
+            // hand is at another side of it, which for the drawing is joined, at a side where nothing stands.)
+            Object mte = gt(te);
+            java.lang.reflect.Field joints = kind("gregtech.api.metatileentity.MetaPipeEntity").getField("mConnections");
+            byte was = joints.getByte(mte);
+            if (Integer.bitCount(was & 63) == 1) for (ForgeDirection d : ForgeDirection.VALID_DIRECTIONS) {
+                if ((was & d.flag) != 0 || te.getWorldObj().getTileEntity(te.xCoord + d.offsetX, te.yCoord + d.offsetY, te.zCoord + d.offsetZ) != null) continue;
+                joints.setByte(mte, (byte) (was | d.flag));
+                break;
+            }
+            try {
+                Class.forName(graphs + "GenerateNodeMapPower").getConstructor(kind(pipe)).newInstance(te);
+            } finally {
+                joints.setByte(mte, was);
+            }
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("this GregTech's cables are not as the lab knows them: " + e);
+        }
+    }
+
+    /**
+     * A build put back all at once draws its cables' nets before all that hangs on them is ready, and leaves machines
+     * out for good. So, a while after, each machine is told what a cable set beside it would tell it: to draw anew.
+     */
+    static void redraw(WorldServer w, Lab.Plot p) {
+        String machine = "gregtech.api.metatileentity.BaseMetaTileEntity";
+        for (Object o : new ArrayList<Object>(w.loadedTileEntityList)) {
+            TileEntity te = (TileEntity) o;
+            if (te.isInvalid() || !p.holds(te.xCoord, te.yCoord, te.zCoord) || !of(te, machine)) continue;
+            try {
+                kind(machine).getMethod("setCableUpdateDelay", int.class).invoke(te, 5);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("this GregTech's cables are not as the lab knows them: " + e);
+            }
+        }
     }
 
     /** What a GregTech block is behind its tile entity; null for all others. */

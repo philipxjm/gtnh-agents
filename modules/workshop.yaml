@@ -1,0 +1,196 @@
+name: workshop
+about: "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin and then lubricant into the other; tanks with faucets take what comes in buckets."
+status: untested
+size: [7, 3, 5]
+
+legend:                 # what a machine gives stays in it until it is taken; those with a pump give by the side it is on
+  W: {is: wiremill, facing: north, gives: up}
+  C: {is: centrifuge, facing: north, gives: up}
+  R: {is: chemical_reactor, facing: north, gives: east}
+  A: {is: assembler, facing: north, gives: up}
+  E: {is: electrolyzer, facing: north, gives: up}
+  B: {is: bender, facing: north, gives: up}
+  M: {is: mixer, facing: north, gives: up}
+  P: {is: forming_press, facing: south, gives: up}
+  Z: {is: polarizer, facing: south, gives: up}
+  D: {is: distillery, facing: south, gives: east}
+  S: {is: assembler, facing: south, gives: up}
+  F: {is: electrolyzer, facing: south, gives: up}
+  Y: {is: electric_alloy_smelter, facing: south, gives: up}
+  X: {is: fluid_extractor, facing: south, gives: west}
+  T: {is: seared_tank}
+  h: {is: seared_faucet, hangs: west}
+  k: {is: seared_faucet, hangs: east}
+  w: {is: tin_cable_4, joins: [W, C, R, A, E, B, M, P, Z, D, S, F, Y, X]}
+
+layers:
+  - - "......."
+    - "WCRAEBM"
+    - "wwwwwww"
+    - "PZDSXFY"
+    - "......."
+  - - "......."
+    - ".T....."
+    - "....w.."
+    - ".ThkT.."
+    - "......."
+  - - "......."
+    - "......."
+    - "....w.."
+    - "....w.."
+    - "....w.."
+
+ports:
+  - {name: power, type: power, way: in, at: [4, 2, 4], face: south, by: pipe, rate: 49.15}
+  - {name: work_a, type: item, way: both, at: [0, 0, 1], to: [6, 0, 1], face: north, by: hand}
+  - {name: work_b, type: item, way: both, at: [0, 0, 3], to: [6, 0, 3], face: south, by: hand}
+  - {name: creosote, type: fluid, way: in, at: [1, 1, 3], face: south, by: hand, takes: creosote buckets}
+  - {name: other_fluids, type: fluid, way: in, at: [4, 1, 3], face: south, by: hand, takes: "glue in cells, or glass in buckets"}
+  - {name: glue, type: fluid, way: out, at: [1, 1, 1], face: north, by: hand}
+
+keep_clear:
+  - {at: [0, 0, 0], to: [6, 1, 0], why: a body stands here to use the first row}
+  - {at: [0, 0, 4], to: [6, 1, 4], why: "the same for the second row, under the cable"}
+
+runs:                   # by the batch: a guess at the time each works, taken over the way to MV
+  - {at: [0, 0, 1], recipe: draw_wire, duty: 0.3}
+  - {at: [1, 0, 1], recipe: spin_resin, duty: 0.4}
+  - {at: [2, 0, 1], recipe: mix_rubber, duty: 0.1}
+  - {at: [3, 0, 1], recipe: coat_cable, duty: 0.3}
+  - {at: [4, 0, 1], recipe: split_brick, duty: 0.6}
+  - {at: [5, 0, 1], recipe: bend_plate, duty: 0.2}
+  - {at: [6, 0, 1], recipe: mix_mica, duty: 0.1}
+  - {at: [0, 0, 3], recipe: press_mica, duty: 0.1}
+  - {at: [1, 0, 3], recipe: magnetize, duty: 0.05}
+  - {at: [2, 0, 3], recipe: lubricant, duty: 0.3}
+  - {at: [3, 0, 3], recipe: hatch, duty: 0.2}
+  - {at: [5, 0, 3], recipe: split_brick, duty: 0.6}
+  - {at: [6, 0, 3], recipe: invar, duty: 0.2}
+  - {at: [4, 0, 3], recipe: melt_tin, duty: 0.1}
+
+setup:                  # an LV pump as a cover: only a sneaking click puts it on. As it comes it gives out, 32 L a tick, and wants no power
+  - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [2, 0, 1]}
+  - {use: "gregtech:gt.metaitem.01@32610", side: east, sneak: true, at: [2, 0, 3]}
+  - {use: "gregtech:gt.metatool.01@22", side: east, sneak: true, at: [2, 0, 3]}    # a screwdriver on that pump, twice: it then gives only while the distillery is turned off
+  - {use: "gregtech:gt.metatool.01@22", side: east, sneak: true, at: [2, 0, 3]}
+  - {use: "gregtech:gt.metaitem.01@32610", side: west, sneak: true, at: [4, 0, 3]}
+  - {use: "gregtech:gt.metaitem.01@32610", side: up, sneak: true, at: [1, 0, 1]}
+
+steps:
+  - Lay the whole cable first. A place on it without a machine harms nothing.
+  - The pump goes on the reactor's east side, which the assembler hides once it stands. The assembler comes first on the way to MV, so take it up with a wrench, put the pump on with a sneaking click and set it back. The fluid extractor gets its pump on its west side before the second assembler stands.
+  - The distillery's pump goes on its east side before the second assembler stands too. Then click that pump twice with a screwdriver while sneaking. The first click says import and the second export, inverted condition. From then on it gives only while the distillery is turned off, so the lubricant waits and does not keep the tin out.
+  - The centrifuge's pump goes on its top before the tank that stands there. A faucet is placed against its tank and not on the machine.
+
+tend:
+  - The wire, the cable, the mica, the lubricant and the coils want an integrated circuit in the circuit slot. 24 for cable and lubricant, 4 for the energy hatch, 2 for mica pulp, 1 for mica sheets, plates and wire.
+  - No bucket or cell empties into a machine or fills from one. Use it on the tank beside the machine, then click the faucet, which pours until the tank is empty or the machine full. The west tank is for the distillery's creosote, the one over the fluid extractor for the second assembler.
+  - The first assembler holds rubber. The second holds one fluid at a time, in the route's order - tin for the coils, lubricant for the energy hatches, glue, then glass. Use one up before the next comes, or take the machine up with a wrench, which loses what is left in it.
+  - To let the lubricant go, click the distillery once with a soft mallet, which turns it off. It gives 32 L a tick, 8000 L in 13 s. A second click turns it on again and stops the flow. Do it only when the second assembler is empty, and let no more go than is wanted.
+  - Tin for the coils is melted in the fluid extractor, an ingot to 144 L, and its pump brings it into the second assembler. Melt only what the coils want. The smeltery's tin is another fluid, and no assembler takes it.
+  - The centrifuge's glue goes up into the tank on it, 4000 L at most, and from there into cells. When both are full the centrifuge stops.
+  - Two turbines give 64 EU a tick and the cable takes a third of it. So two or three of the greater machines work at a time.
+
+tests:
+  - name: rubber_into_cable
+    about: The reactor's rubber goes by its pump into the assembler beside it, which makes four cables of it.
+    ticks: 1800
+    steps:
+      - &feed {eu: 26, amps: 4, at: [4, 2, 4], every: 1}
+      - {put: "gregtech:gt.metaitem.01@2896", count: 9, slot: 5, at: [2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2022", count: 1, slot: 6, at: [2, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [3, 0, 1]}
+      - {put: "gregtech:gt.blockmachines@1240", count: 4, slot: 5, at: [3, 0, 1]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}
+  - name: creosote_to_lubricant
+    about: Creosote in the tank runs by the faucet into the distillery at a click. A click of the soft mallet lets the lubricant go into the second assembler.
+    ticks: 1800
+    steps:
+      - *feed
+      - &brew {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [2, 0, 3]}
+      - &creosote {fluid: creosote, count: 500, at: [1, 1, 3]}
+      - &pour {use: hand, side: south, at: [2, 1, 3], tick: 20}
+      - {use: "gregtech:gt.metatool.01@14", side: south, at: [2, 0, 3], tick: 1700}
+    expect:
+      - {fluid: creosote, max: 0, at: [1, 1, 3]}
+      - {fluid: lubricant, min: 150, max: 160, at: [3, 0, 3]}
+  - name: lubricant_waits_for_the_tin
+    about: While the distillery works its lubricant stays in it, and tin melted long after still gets into the second assembler.
+    ticks: 1800
+    steps:
+      - *feed
+      - *brew
+      - *creosote
+      - *pour
+      - {put: "gregtech:gt.metaitem.01@11057", count: 2, slot: 5, at: [4, 0, 3], tick: 1400}
+    expect:
+      - {fluid: lubricant, min: 150, max: 160, at: [2, 0, 3]}
+      - {fluid: molten.tin, min: 288, max: 288, at: [3, 0, 3]}
+  - name: tank_to_assembler
+    about: What is in the other tank runs into the second assembler at a click.
+    ticks: 400
+    steps:
+      - {fluid: molten.glass, count: 1000, at: [4, 1, 3]}
+      - {use: hand, side: south, at: [3, 1, 3], tick: 20}
+    expect:
+      - {fluid: molten.glass, max: 0, at: [4, 1, 3]}
+      - {fluid: molten.glass, min: 1000, at: [3, 0, 3]}
+  - name: cells_and_buckets
+    about: A bucket used on a tank empties into it, and an empty cell used on one fills from it.
+    ticks: 100
+    steps:
+      - {use: "minecraft:water_bucket", side: south, at: [1, 1, 3]}
+      - {fluid: glue, count: 1000, at: [1, 1, 1]}
+      - {use: "IC2:itemCellEmpty", side: north, at: [1, 1, 1], tick: 20}
+    expect:
+      - {fluid: water, min: 1000, max: 1000, at: [1, 1, 3]}
+      - {fluid: glue, max: 0, at: [1, 1, 1]}
+  - name: the_others_work
+    about: At the end of a long cable, with 26 volts at the port, each of the other ten makes its first thing. The tin goes on into the assembler, and the glue into the tank on the centrifuge.
+    ticks: 2400
+    steps:
+      - *feed
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [0, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@11057", count: 1, slot: 5, at: [0, 0, 1]}
+      - {put: "IC2:itemHarz", count: 1, slot: 5, at: [1, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 17, slot: 5, at: [4, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 17, slot: 5, at: [5, 0, 3]}
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [5, 0, 1]}
+      - {put: "minecraft:iron_ingot", count: 1, slot: 5, at: [5, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@2", count: 1, slot: 4, at: [6, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2901", count: 3, slot: 5, at: [6, 0, 1]}
+      - {put: "IC2:itemHarz", count: 1, slot: 6, at: [6, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@1", count: 1, slot: 4, at: [0, 0, 3]}
+      - {put: "dreamcraft:MicaBasedPulp", count: 4, slot: 5, at: [0, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@2946", count: 1, slot: 6, at: [0, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@23305", count: 1, slot: 5, at: [1, 0, 3]}
+      - {put: "minecraft:iron_ingot", count: 2, slot: 5, at: [6, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@11057", count: 1, slot: 5, at: [4, 0, 3]}
+      - {put: "gregtech:gt.metaitem.01@11034", count: 1, slot: 6, at: [6, 0, 3]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1240", min: 2, at: [0, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2896", min: 3, at: [1, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 5, at: [4, 0, 1]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 5, at: [5, 0, 3]}
+      - {item: "ore:plateIron", min: 1, at: [5, 0, 1]}
+      - {item: "dreamcraft:MicaBasedPulp", min: 4, at: [6, 0, 1]}
+      - {item: "dreamcraft:MicaBasedSheet", min: 4, at: [0, 0, 3]}
+      - {item: "gregtech:gt.metaitem.01@23355", min: 1, at: [1, 0, 3]}
+      - {item: "gregtech:gt.metaitem.01@11302", min: 3, at: [6, 0, 3]}
+      - {fluid: molten.tin, min: 144, max: 144, at: [3, 0, 3]}
+      - {fluid: glue, min: 100, max: 100, at: [1, 1, 1]}
+  - name: part_built
+    about: With the whole cable and only the reactor and its assembler standing, the two work as they do later.
+    ticks: 1800
+    steps:
+      - {place: air, at: [0, 0, 1], to: [1, 1, 1]}
+      - {place: air, at: [4, 0, 1], to: [6, 0, 1]}
+      - {place: air, at: [0, 0, 3], to: [6, 1, 3]}
+      - *feed
+      - {put: "gregtech:gt.metaitem.01@2896", count: 9, slot: 5, at: [2, 0, 1]}
+      - {put: "gregtech:gt.metaitem.01@2022", count: 1, slot: 6, at: [2, 0, 1]}
+      - {put: "gregtech:gt.integrated_circuit@24", count: 1, slot: 4, at: [3, 0, 1]}
+      - {put: "gregtech:gt.blockmachines@1240", count: 4, slot: 5, at: [3, 0, 1]}
+    expect:
+      - {item: "gregtech:gt.blockmachines@1246", min: 4, max: 4, at: [3, 0, 1]}

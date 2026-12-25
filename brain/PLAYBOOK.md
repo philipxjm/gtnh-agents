@@ -157,6 +157,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   agent stands in, with lava as `!`. Ways are long there (round lava lakes): give `goto` and `through` plenty of
   `ticks` (6000), and a point with a height ([x, y, z]) rather than a column.
 - Blocks with lava against them are left standing (the answer says so): look for the next ore.
+- Quicksand (`BiomesOPlenty:mud@1`, `%` on `ground`) looks like ground and swallows a body. Ways go round what of it
+  has been seen, and an agent that falls in digs itself free; do not send one to dig or build in it.
 - Stay on Peaceful with lava buckets carried: on any other difficulty they burn the carrier to death in seconds,
   and breaking ores in the Nether angers the pigmen.
 - With every agent in the Nether nothing is loaded in the overworld: furnaces and machines there stand still.
@@ -180,7 +182,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   nothing hastens it but another furnace. Count the steel a goal wants before anything else (`recipes` down the
   tree; a plate is two ingots by hand, and three make two in a forge hammer) and build the furnaces first. Two
   furnaces may share a wall (each looks only at its own 3x3x4): the second then costs 20 casings and its controller,
-  not 32. `brain/route/README.md` has the whole count, up to the first LV machines.
+  not 32. `brain/route/README.md` has the whole count, up to the first LV machines, and
+  `MV.md` beside it goes on to MV.
 - A firebrick casing wants a wrench to break, and comes back as three firebricks, not as the casing: lay them
   where they are to stay.
 - Rubber: 3 raw rubber dust + 1 sulfur dust in the alloy smelter is a rubber bar; a wire + 2 bars is a cable.

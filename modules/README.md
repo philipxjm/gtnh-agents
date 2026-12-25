@@ -3,8 +3,8 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-The steam age ones, down to `base`, have passed all their tests in the lab on the full pack. The LV ones after them have
-not been built in the game yet, and say `status: untested` until their lamps are green. The figures are read from the source of
+Those that say `status: passed` have passed all their tests in the lab on the full pack. `workshop` and
+`base_mv` say `untested` until their lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |
@@ -19,7 +19,15 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `lv_power` | 5 x 3 x 5 | 10 high pressure coal boilers, 2 steam turbines and a battery buffer: 64 EU a tick, and 4 amps at most |
 | `lv_machines` | 5 x 3 x 3 | electrolyzer, fluid extractor, wiremill, bender and assembler on one cable |
 | `electric_blast_furnace` | 5 x 5 x 5 | an Electric Blast Furnace with cupronickel coils and a battery buffer on each of its 3 energy hatches |
-| `base_lv` | one chunk | the four above, joined by a power line |
+| `electric_blast_furnace_steam` | 5 x 5 x 5 | the same furnace without cable or batteries: 4 turbines with their fronts on 4 energy hatches, no input hatch |
+| `steam_boilers` | 6 x 2 x 5 | 10 high pressure coal boilers, 150 L of steam a tick, for turbines that stand elsewhere |
+| `lv_power_direct` | 6 x 3 x 5 | the same with two turbines on the pipe and no battery: 64 EU a tick, or its steam for others |
+| `lv_power_split` | 5 x 3 x 5 | `lv_power` without its battery, each turbine on a line of its own: 32 EU a tick on each, so batteries on one never starve the other |
+| `base_furnace` | one chunk | the furnace on steam, `steam_boilers`, `lv_power_direct` and `lv_machines` |
+| `base_lv` | one chunk | `lv_power_split`, `lv_machines`, the furnace with batteries and the coke ovens. Half the power goes to the furnace |
+| `workshop` | 7 x 3 x 5 | the 14 LV machines of the way to MV on one cable; pumps and faucets bring rubber, tin, lubricant and the rest into them |
+| `storage_wall`, `storage_parts` | 8 x 5 x 3 | 18 drawers for 36 kinds each, one for raw materials and one for parts, sorted as `storage` is |
+| `base_mv` | two chunks | 30 boilers on one steam line, so that furnace and workshop run together, and the two walls. One lot is free |
 
     modules/modules.py                    check everything against the rules (needs PyYAML)
     modules/modules.py show ore_line      its orders and its materials
@@ -28,7 +36,10 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
     tests/modules.py 25620 boiler_steam   build it in the lab of a running server and run its tests
 
 `lab/*.json` holds what the lab is sent, with exact ids and the plot's cells: `do` is a list for `lab_do`, and each of
-`tests` has the `ticks`, `steps` and `expect` of a `lab_test`.
+`tests` has the `ticks`, `steps` and `expect` of a `lab_test`. A test with a `first` begins with that one: its steps are done
+once, and `tests/modules.py` looks every 200 ticks whether what it expects is so. Only then, on the same plot and without a
+reset, does the test itself run. So a furnace is loaded when its batteries are ready and not at a guessed tick. The `ticks` of
+`first` are the longest it waits.
 
 ## What the source says that shapes them
 
@@ -78,7 +89,8 @@ Pipes and cables hold to their own kind and to what they `join`, and to nothing 
 
 A chunk is four lots of 8 by 7 and a corridor two wide between them (z 7 and 8). Lots north of it take a module as
 drawn. Lots south of it take the module turned half about. So a module's south side is always to the corridor and its
-north side to the way round the outside, where bodies walk.
+north side to the way round the outside, where bodies walk. The chunk to the east
+has the same lots with a 2 to their names, and the corridor and its lines go on into it.
 
 A line runs along the corridor at its type's own height, and a port for a pipe is on the south side at that height:
 steam 0, items 1, power 2, other fluids 3. Joining two ports is then a straight pipe from each to the corridor and one
