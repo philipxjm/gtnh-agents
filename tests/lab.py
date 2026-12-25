@@ -126,10 +126,12 @@ def power():
             expect=[{"item": "minecraft:cobblestone", "max": 3, "at": [5, 0, 5]}, {"field": "getStoredEU", "at": [5, 0, 5]}])
     check("fed 32 EU a tick it works", r.get("passed") is True, r)
     # The same by a bare cable, with no generator on it; and past a cable that is taken away meanwhile nothing comes.
-    end = [2, 0, 5]
-    do("t_b", {"place": CABLE, "at": [3, 0, 5], "connect": ["east", "west"]}, {"place": CABLE, "at": [2, 0, 5], "connect": ["east"]}, {"place": CABLE, "at": [4, 0, 5], "connect": ["east", "west"]})
+    # (A new macerator each time: one that is full takes nothing by any cable.)
+    end, hungry = [2, 0, 5], [{"place": "air", "at": [5, 0, 5]}, {"place": MACERATOR, "at": [5, 0, 5], "facing": "north"}, {"put": "minecraft:cobblestone", "count": 4, "at": [5, 0, 5]}]
+    do("t_b", *hungry, {"place": CABLE, "at": [3, 0, 5], "connect": ["east", "west"]}, {"place": CABLE, "at": [2, 0, 5], "connect": ["east"]}, {"place": CABLE, "at": [4, 0, 5], "connect": ["east", "west"]})
     r = ask("lab_test", plot="t_b", ticks=600, steps=[{"eu": 32, "at": end, "every": 1}], expect=[{"item": "minecraft:cobblestone", "max": 2, "at": [5, 0, 5]}])
     check("fed at the far end of a cable it works too", r.get("passed") is True and r["steps"][0]["wentIn"] > 30, r)
+    do("t_b", *hungry)
     r = ask("lab_test", plot="t_b", ticks=100, steps=[{"eu": 32, "at": end, "every": 1, "tick": 20}, {"place": "air", "at": [3, 0, 5], "tick": 10}], expect=[{"block": MACERATOR, "at": [5, 0, 5]}], loss=True)
     check("and with a cable out nothing goes in", [s["wentIn"] for s in r.get("steps", []) if "eu" in s] == [0], r)
     r = ask("lab_test", plot="t_b", ticks=100, steps=[{"eu": 512, "at": [5, 0, 5], "tick": 5}], expect=[{"block": MACERATOR, "at": [5, 0, 5]}], **{"from": "t_macerator"})
