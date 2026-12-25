@@ -372,6 +372,9 @@ final class Skills {
         int[] area;
         /** Clicked crouching, as with the sneak key held: a block that opens does not, and a tool does its other work. */
         boolean sneak;
+        /** Clicked where GregTech's tools take the click for this side of the block (-1: wherever is in sight). */
+        int toward = -1;
+        private int clicked = -1;
         /** What the game said in chat to the clicks (a machine's setting changed by a tool). */
         private final List<String> told = new ArrayList<>();
         /** How long one block's approach may take (one of many: not long, the next is tried). */
@@ -503,7 +506,18 @@ final class Skills {
             Map<String, Integer> before = Inv.totals(p());
             say("going to " + id);
             shut();
-            Map<String, Object> r = approach(x, y, z, budget);
+            boolean liquid = b.getMaterial()
+                .isLiquid();
+            if (toward >= 0 && liquid) throw new Failed("toward: " + id + " has no sides to click");
+            // (What is in hand decides where a pipe can be clicked, so it is taken up before the place to stand is sought.)
+            if (toward >= 0) {
+                if (with == null) freeHand();
+                else if (!Inv.hold(a, with)) throw new Failed("carries no " + with);
+            }
+            int end = age + budget;
+            Map<String, Object> r = side < 0 && toward < 0 || liquid ? approach(x, y, z, budget) : approachFace(x, y, z, side, toward, budget);
+            // (No way on foot to where that face shows: to the block then, by breaking through if need be, and the click tells.)
+            if (!ok(r) && side >= 0 && toward < 0 && !liquid && age < end) r = approach(x, y, z, end - age);
             if (!ok(r)) return r;
             int done = 0;
             int window = p().openContainer.windowId;
@@ -518,8 +532,10 @@ final class Skills {
                     }
                     pause(2);
                     net.minecraft.util.MovingObjectPosition hit = top && side < 0 ? Agent.sight(w, a.eye(), x, y, z, a.reach(), 1, null) : null;
-                    if (hit == null) hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), side, null);
+                    if (hit == null) hit = faced(x, y, z, side, toward);
+                    if (hit == null && toward >= 0) throw new Failed("no place on the " + id + " at " + x + " " + y + " " + z + " that means side " + toward + " is in sight");
                     if (hit == null) throw new Failed((side < 0 ? "the " : "side " + side + " of the ") + id + " at " + x + " " + y + " " + z + " is not in sight" + (side < 0 ? "" : ": go to where it is first"));
+                    clicked = hit.sideHit;
                     a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
                     pause(2);
                     net.minecraft.item.ItemStack held = p().inventory.getCurrentItem();
@@ -551,6 +567,8 @@ final class Skills {
             Map<String, Integer> now = Inv.totals(p());
             Map<String, Object> m = Agent.yes();
             m.put("times", done);
+            m.put("side", clicked);
+            if (toward >= 0) m.put("toward", toward);
             m.put("gained", Inv.gained(before, now));
             m.put("lost", Inv.gained(now, before));
             boolean opened = !ownWindow() && p().openContainer.windowId != window;
