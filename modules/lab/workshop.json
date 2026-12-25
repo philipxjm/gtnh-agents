@@ -1,5 +1,5 @@
 {"name": "workshop", "status": "untested", "corner": [12, 0, 13],
- "about": "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin or lubricant into the other; tanks with faucets take what comes in buckets.",
+ "about": "The fourteen LV machines of the way to MV on one cable, in two rows back to back. Pumps bring rubber into one assembler, and tin and then lubricant into the other; tanks with faucets take what comes in buckets.",
  "do": [
   {"place": "gregtech:gt.blockmachines@351", "facing": "north", "output": "up", "at": [12, 0, 14]},
   {"place": "gregtech:gt.blockmachines@361", "facing": "north", "output": "up", "at": [13, 0, 14]},
@@ -33,6 +33,8 @@
   {"place": "TConstruct:SearedBlock@1", "side": "west", "at": [15, 1, 16]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "east", "sneak": true, "at": [14, 0, 14]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "east", "sneak": true, "at": [14, 0, 16]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "east", "sneak": true, "at": [14, 0, 16]},
+  {"use": "gregtech:gt.metatool.01@22", "side": "east", "sneak": true, "at": [14, 0, 16]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "west", "sneak": true, "at": [16, 0, 16]},
   {"use": "gregtech:gt.metaitem.01@32610", "side": "up", "sneak": true, "at": [13, 0, 14]}],
  "tests": [
@@ -45,15 +47,26 @@
     {"put": "gregtech:gt.blockmachines@1240", "count": 4, "slot": 5, "at": [15, 0, 14]}],
    "expect": [
     {"item": "gregtech:gt.blockmachines@1246", "min": 4, "max": 4, "at": [15, 0, 14]}]},
-  {"name": "creosote_to_lubricant", "about": "Creosote in the tank runs by the faucet into the distillery at a click, and the lubricant by the pump into the other assembler.", "ticks": 1800,
+  {"name": "creosote_to_lubricant", "about": "Creosote in the tank runs by the faucet into the distillery at a click. A click of the soft mallet lets the lubricant go into the second assembler.", "ticks": 1800,
    "steps": [
     {"eu": 26, "amps": 4, "at": [16, 2, 17], "every": 1},
     {"put": "gregtech:gt.integrated_circuit@24", "count": 1, "slot": 4, "at": [14, 0, 16]},
     {"fluid": "creosote", "count": 500, "at": [13, 1, 16]},
-    {"use": "hand", "side": "south", "at": [14, 1, 16], "tick": 20}],
+    {"use": "hand", "side": "south", "at": [14, 1, 16], "tick": 20},
+    {"use": "gregtech:gt.metatool.01@14", "side": "south", "at": [14, 0, 16], "tick": 1700}],
    "expect": [
     {"fluid": "creosote", "max": 0, "at": [13, 1, 16]},
     {"fluid": "lubricant", "min": 150, "max": 160, "at": [15, 0, 16]}]},
+  {"name": "lubricant_waits_for_the_tin", "about": "While the distillery works its lubricant stays in it, and tin melted long after still gets into the second assembler.", "ticks": 1800,
+   "steps": [
+    {"eu": 26, "amps": 4, "at": [16, 2, 17], "every": 1},
+    {"put": "gregtech:gt.integrated_circuit@24", "count": 1, "slot": 4, "at": [14, 0, 16]},
+    {"fluid": "creosote", "count": 500, "at": [13, 1, 16]},
+    {"use": "hand", "side": "south", "at": [14, 1, 16], "tick": 20},
+    {"put": "gregtech:gt.metaitem.01@11057", "count": 2, "slot": 5, "at": [16, 0, 16], "tick": 1400}],
+   "expect": [
+    {"fluid": "lubricant", "min": 150, "max": 160, "at": [14, 0, 16]},
+    {"fluid": "molten.tin", "min": 288, "max": 288, "at": [15, 0, 16]}]},
   {"name": "tank_to_assembler", "about": "What is in the other tank runs into the second assembler at a click.", "ticks": 400,
    "steps": [
     {"fluid": "molten.glass", "count": 1000, "at": [16, 1, 16]},
