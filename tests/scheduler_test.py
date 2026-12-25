@@ -272,6 +272,13 @@ class Reading(unittest.TestCase):
         self.assertFalse(plan.reading or plan.missing)
         self.assertEqual(len(asked), len(set(asked)))
 
+    def test_the_order_in_which_the_game_lists_things_is_no_difference(self):
+        a = {"crafting": [{"makes": ["A", "B"], "takes": ["C", "D"], "size": [1, 2]}, {"makes": ["E"], "takes": []}]}
+        b = {"crafting": [{"takes": [], "makes": ["E"]}, {"size": [1, 2], "makes": ["B", "A"], "takes": ["D", "C"]}]}
+        self.assertEqual(Book._sorted(a), Book._sorted(b))
+        b["crafting"][1]["makes"] = ["B"]
+        self.assertNotEqual(Book._sorted(a), Book._sorted(b))
+
     def test_a_book_of_another_server(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "recipes.json")
