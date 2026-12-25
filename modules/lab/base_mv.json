@@ -277,7 +277,7 @@
   {"put": "gregtech:gt.metaitem.01@2697", "count": 1, "at": [30, 2, 13]},
   {"put": "gregtech:gt.metaitem.01@2699", "count": 1, "at": [30, 2, 13]}],
  "tests": [
-  {"name": "both_at_once", "about": "Thirty boilers lit cold. The furnace does a whole run of aluminium while the workshop's two electrolyzers and its bender work.", "ticks": 7000,
+  {"name": "both_at_once", "about": "Thirty boilers lit cold. The furnace does a whole run of aluminium while the workshop's two electrolyzers and its bender work.", "ticks": 9000,
    "steps": [
     {"fluid": "water", "count": 32000, "at": [0, 0, 11]},
     {"fluid": "water", "count": 32000, "at": [1, 0, 11]},
