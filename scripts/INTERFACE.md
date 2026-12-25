@@ -105,11 +105,14 @@ A kind of thing is written as everywhere in the mod (`minecraft:log@1`, `ore:log
 | `bring_home` | `store`, `keep`?: [kinds] | `put` |
 | `scout` | `what` (one kind or a list), `far`? (512), `heading`?, `pin`? | `found`: {kind: place}, `looked` |
 | `build` | `blocks`: [[x, y, z, kind], ...], or `box` + `kind` + `shape` (walls, floor, hollow, fill); `but`?: cells left open; `store`? | `placed`, `stood`, `left` |
+| `assemble` | `steps`: what `modules/build.py` has worked out (facings, joints, tools, covers), `store`, `tools`? | `did`, `had` (done already), `left`, `wrong` (facings that came out otherwise) |
+| `look_over` | `site`, `cells`: [{at, is, want?, once?}], `clear`? | `checked`, `missing`, `wrong`, `clear`, `unseen`. It fails unless all is right |
 | `harvest` | `at`: [places], `ripe` (block with its meta), `want`, `count`, `store`?, `built`? (true: a field somebody tilled, known to be ours to pick; else it is left and the run fails) | `got` |
 | `rounds` | `orders`: the mod's own orders one after another, `times`? | `answers` |
 
 `scout` keeps, for all bodies together, where was looked for which kind, so no ground is searched twice. `build` given
-again goes on where it ended.
+again goes on where it ended. `assemble` and `look_over` are posted by `modules/build.py`, not by hand
+(modules/README.md, "Building one for real"); what is walled in they judge by what a body saw of it last.
 
 ## Trying a scheduler without a server
 

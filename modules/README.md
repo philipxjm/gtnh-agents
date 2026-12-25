@@ -41,6 +41,35 @@ once, and `tests/modules.py` looks every 200 ticks whether what it expects is so
 reset, does the test itself run. So a furnace is loaded when its batteries are ready and not at a guessed tick. The `ticks` of
 `first` are the longest it waits.
 
+## Building one for real
+
+    modules/build.py plan boiler_steam --at 100 64 200 --south east     the jobs, told and not posted; asks no server
+    modules/build.py post boiler_steam --at 100 64 200 --south east     the materials, the jobs, and a look at the end
+    modules/build.py check boiler_steam --at 100 64 200 --south east    only the look
+    tests/assemble.py [module ...]                                      builds in a made-up world, without a server
+    tests/assemble_live.py 25630 C:/GTNH/lab-server boiler_steam 6      builds one on a running server, with 6 agents
+
+`--at` is the north-west corner of the lot on the floor (the lowest x and z, and the y of the lowest blocks), and `--south`
+the way its south side, the one with the ports, is to look. It needs level ground that an agent has seen, and room for a
+body all round. The scheduler (`python -m scheduler run`), the runner (`scripts/run.py serve`) and `scheduler base` have to
+be there. If a goal holds the materials already (a milestone, `want --keep`), say so with `--held ID`: it is released as
+the jobs are posted, or everything would be made twice.
+
+`post` puts up a goal for the materials, which the scheduler has made, then jobs for the routine `assemble`, several at a
+time, and last one for `look_over`. Nobody need release anything. **Give the same `post` again and it goes by the last
+look**: only what that found missing or wrong is posted. If the look has not been taken yet, it posts that first. A job that
+is blocked stops the rest: read its note, `retry` or `drop` it, then `post` again.
+
+What agents may not do is left and told: they take up nothing that stands, so a wrong block, or a chest that looks the
+wrong way, is for a person. What is walled in is judged by what an agent saw of it last. What nobody saw is told as "unseen".
+
+For a whole base it is quicker, and safer, to build lot by lot: `--only NW lines`.
+
+How it is worked out: from the whole module backwards, always taking away a block that a body could have put there last,
+from a stand it can walk to and back from. A machine turns its front to whoever places it. A pipe takes hold of what it is
+put against, so most joints come of themselves and the rest take a wrench (cables: a wire cutter). The mod's `use` needs
+`toward` for that; without it the job stops and says so.
+
 ## What the source says that shapes them
 
 - **Boilers and blast furnaces are served by hand only.** The pack turns boiler automation off, and a Bricked Blast
