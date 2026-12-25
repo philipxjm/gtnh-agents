@@ -3,7 +3,7 @@
 A *kind* is written as everywhere in the mod: "mod:name@meta" (one item), "mod:name" (any meta), "ore:logWood",
 several with | between, and here also "fluid:water" (in mB).
 """
-import hashlib, json, math, os, re
+import functools, hashlib, json, math, os, re
 from dataclasses import dataclass, field
 
 from .world import Down
@@ -11,6 +11,8 @@ from .world import Down
 HAND, FURNACE, GATHER, FILL = "hand", "furnace", "gather", "fill"
 # Where a casting is poured. One smeltery feeds them, one item at a time.
 CASTING = ("casting table", "casting basin")
+# What crafts of more than two by two cells are laid out on, as an item and as a thing that stands.
+TABLE, BENCH = "minecraft:crafting_table@0", "crafting table"
 # What a craft gives back of what it took: the same few buckets go round.
 BACK = {"minecraft:water_bucket@0": "minecraft:bucket@0", "minecraft:lava_bucket@0": "minecraft:bucket@0", "minecraft:milk_bucket@0": "minecraft:bucket@0",
         "gregtech:gt.bucket.concrete@0": "minecraft:bucket@0"}
@@ -33,8 +35,10 @@ class Recipe:
     args: dict = field(default_factory=dict)    # gather: what the routine is told
     batch: int = 64
     spill: float = 0                            # a casting: mB melted for it and not poured
+    table: bool = False                         # wants a crafting table
+    gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
 
-    @property
+    @functools.cached_property
     def back(self):
         """{item: how many a run gives back}; what it is for is in `out` alone."""
         back = {}
@@ -44,18 +48,23 @@ class Recipe:
                 back[empty] = back.get(empty, 0) + n
         return back
 
-    @property
+    @functools.cached_property
     def id(self):
         some = lambda d: " + ".join("%g %s" % (n, k) for k, n in sorted(d.items()))
         return "%s: %s < %s" % (self.at, some(self.out), some(self.takes)) if self.takes else "%s: %s" % (self.at, some(self.out))
 
-    @property
+    @functools.cached_property
     def key(self):
         """Short enough for the board."""
         return "%s:%s" % (self.at[:24], hashlib.sha1(self.id.encode()).hexdigest()[:10])
 
     def yields(self, kinds, kind):
         return sum(n for item, n in self.out.items() if kinds.match(kind, item))
+
+
+def pick(level):
+    """The gate that a thing wanting this pickaxe is behind. (Every agent starts with a flint one, level 1.)"""
+    return "pick level %d" % level if level > 1 else ""
 
 
 def tidy(kind):
@@ -70,9 +79,14 @@ def tidy(kind):
     return "|".join(one(k) for k in kind.split("|"))
 
 
+@functools.lru_cache(maxsize=None)
+def _loose(kind):
+    return "|" in kind or kind.startswith(("ore:", "any:", "~")), "@" not in kind
+
+
 def narrow_first(kinds):
     """One item before any of several, or the loose ask takes what the strict one needs."""
-    return sorted(kinds, key=lambda k: ("|" in k or k.startswith(("ore:", "any:", "~")), "@" not in k))
+    return sorted(kinds, key=_loose)
 
 
 def whole(item):
@@ -81,18 +95,47 @@ def whole(item):
     return "%s@%d" % (m.group(1), int(m.group(2)) // 2 * 2) if m else item
 
 
+class Labels(dict):
+    """What items are called; `seen` goes up with every one that is new."""
+    seen = 0
+
+    def __setitem__(self, item, label):
+        self.seen += 1
+        super().__setitem__(item, label)
+
+    def setdefault(self, item, label):
+        if item not in self:
+            self[item] = label
+        return self[item]
+
+    def update(self, more):
+        for item in more:
+            self[item] = more[item]
+
+
 class Kinds:
     """Which items a kind stands for, as far as the answers seen so far tell it."""
 
     def __init__(self):
-        self.ores, self.labels = {}, {}
+        self.ores, self.labels, self.known, self.of = {}, Labels(), {}, 0
 
     def learn(self, ore, item):
-        self.ores.setdefault(ore, set()).add(item)
+        if item not in self.ores.setdefault(ore, set()):
+            self.ores[ore].add(item)
+            self.known.clear()
 
     def match(self, kind, item):
         if kind == item:
             return True
+        if self.of != self.labels.seen:
+            self.of = self.labels.seen
+            self.known.clear()
+        got = self.known.get((kind, item))
+        if got is None:
+            got = self.known[kind, item] = self._match(kind, item)
+        return got
+
+    def _match(self, kind, item):
         for k in kind.split("|"):
             if k == item:
                 return True
@@ -113,6 +156,7 @@ class Book:
     def __init__(self, ask=None, cache=None, fuels=(("minecraft:coal", 0.125), ("ore:logWood", 0.75))):
         self.ask, self.cachef, self.fuels = ask, cache, [(tidy(k), n) for k, n in fuels]
         self.kinds, self.route, self.sources, self.hints = Kinds(), [], [], {}
+        self.kits = {}          # {machine: {needs, gives, build (seconds)}}: what one more takes
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
         if cache and os.path.exists(cache):
             with open(cache, encoding="utf-8") as f:
@@ -124,7 +168,7 @@ class Book:
     # ---- what is given in files
 
     def add_source(self, s):
-        """{item, what, seconds, batch, tools, ...}: a thing had by gathering `what`, so many seconds each."""
+        """{item, what, seconds, batch, tools, tool_level, in, ...}: a thing had by gathering `what`, so many seconds each."""
         item, what = tidy(s["item"]), tidy(s.get("what") or s["item"])
         self.sources = [r for r in self.sources if item not in r.out]
         args = {"what": what}
@@ -132,7 +176,8 @@ class Book:
             args["want"] = item
         args.update(s.get("args") or {})
         self.sources.append(Recipe(GATHER, {item: 1}, tools=tuple(tidy(t) for t in s.get("tools", ())),
-                                   ticks=20 * float(s.get("seconds", 10)), args=args, batch=int(s.get("batch", 32))))
+                                   ticks=20 * float(s.get("seconds", 10)), args=args, batch=int(s.get("batch", 32)),
+                                   gate=s.get("in") or pick(s.get("tool_level") or 0)))
         self.known.clear()
 
     def add_recipe(self, r):
@@ -140,7 +185,8 @@ class Book:
         if tidy(next(iter(r["out"]))) in BACK and "fluid:water" in r.get("in", {}):
             return      # (Filling a bucket: `ways` knows of it.)
         self.route += self._fuelled(Recipe(r.get("at") or HAND, {tidy(k): n for k, n in r["out"].items()}, {tidy(k): n for k, n in r.get("in", {}).items()},
-                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt"))))
+                                           tuple(tidy(t) for t in r.get("tools", ())), r.get("ticks") or 0, bool(r.get("alt")),
+                                           table=(r.get("at") or HAND) == HAND and sum(r.get("in", {}).values()) + len(r.get("tools", ())) > 4))
         self.known.clear()
 
     def load_route(self, d):
@@ -167,6 +213,9 @@ class Book:
                 continue
             self.add_recipe(dict(r, out={kind(k): n for k, n in r["out"].items()}, tools=[kind(k) for k in r.get("tools", ())],
                                  **{"in": {kind(k): n for k, n in r.get("in", {}).items()}}))
+        for name, m in d.get("machines", {}).items():
+            if m.get("kit"):
+                self.kits[name] = {"needs": {kind(k): n for k, n in m["kit"].items()}, "gives": m.get("gives", 1), "build": 60 * m.get("build", 5)}
         for g in d.get("gather", ()):
             self.hints[kind(g["item"])] = g.get("hint", "")
             if g.get("by") in ("quest", "craft"):
@@ -210,7 +259,7 @@ class Book:
                 ways.append(s)
             elif "@" in kind and "|" not in kind and self.kinds.match(item, kind) and "want" not in s.args:
                 # (Logs of any sort can be gathered: so can one sort.)
-                ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=s.ticks, args={**s.args, "what": kind}, batch=s.batch))
+                ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
         if kind.startswith("minecraft:water_bucket"):
             ways.append(Recipe(FILL, {"minecraft:water_bucket@0": 1}, {"minecraft:bucket@0": 1}))
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
@@ -344,7 +393,7 @@ class Book:
                         tools.append(k)
                 else:
                     takes[k] = takes.get(k, 0) + 1
-            yield Recipe(HAND, {self._made(kind, r["makes"]): r["makes"]["count"]}, takes, tuple(tools))
+            yield Recipe(HAND, {self._made(kind, r["makes"]): r["makes"]["count"]}, takes, tuple(tools), table=bool(r.get("table")))
         for r in answer.get("furnace", ()):
             of = self._label(r["of"])[-1]
             yield from self._fuelled(Recipe(FURNACE, {self._made(kind, r["makes"]): r["makes"]["count"]}, {of: 1}, ticks=200))

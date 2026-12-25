@@ -5,16 +5,22 @@
                                       a machine that stands; NAME as the mod's `recipes` gives it
   gather ITEM --what BLOCK --seconds S    how a thing is had that no recipe makes
   pin KIND PART | unpin KIND          make KIND only by the recipe whose id has PART (`plan` shows the ids)
-  route FILE [--post]                 use a route file's recipes; with --post put its milestones on the board as goals
+  route FILE [--post [--only ID ...] [--team T]]
+                                      use a route file's recipes; with --post put its milestones on the board as goals
   want KIND N [KIND N ...]            a goal: so many in the chests (--keep: held till `release`)
   task ROUTINE ARGS_JSON [--needs KIND N ...]    a job of your own, begun when what it needs is there
                                       (--in S: not before; --every S: again each time, so long after it was done;
                                       seconds of the game's time, 20 ticks each)
-  level KIND N                        what idle hands lay in, up to so many (0: none)
+  begin ID ROUTINE ARGS_JSON [--machine NAME X Y Z ...]
+                                      build with what a goal holds: the goal becomes that job, and its things stay kept for it
+  level KIND N                        what idle hands lay in, up to so many for every eight agents (0: none)
+  extras N                            how many more of one machine the scheduler may ask for at once (0: none)
   searched                            what ground has been gone over for what
   plan [KIND N ...]                   the shopping list and what is still to do, the longest chain first (with KIND N: as if that were wanted)
-  stuck [--claim NAME]                blocked jobs; with --claim one is yours, and nobody else is given it
-  retry ID [--args JSON] | drop ID | release ID | urgent ID U
+  stuck [ID] [--claim NAME]           blocked jobs; with --claim one (or the one named) is yours, and nobody else is given it
+  reserve NAME | free NAME            keep an agent for yourself, and give it back
+  retry ID [--args JSON] | drop ID | release ID [--machine NAME X Y Z ...] | urgent ID U
+  limits                              what all of it waits for, link by link, and which machines are the busiest
   run [--no-runner] [--once]
 """
 import argparse, json, os, sys
@@ -36,7 +42,7 @@ def arguments():
     ap = argparse.ArgumentParser(prog="scheduler", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=25620, help="the mod's control port")
-    ap.add_argument("--token", default=os.environ.get("GTNH_AGENTS_TOKEN", ""))
+    ap.add_argument("--token", default=os.environ.get("GTNH_TOKEN") or os.environ.get("GTNH_AGENTS_TOKEN", ""), help="the control API token, if one is set (or GTNH_TOKEN, as for the script runner)")
     ap.add_argument("--dir", help="the world's directory (brain/worlds/<host>-<port>)")
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -55,40 +61,64 @@ def arguments():
     cmd("gather", A("item"), A("--what"), A("--seconds", type=float, default=10), A("--batch", type=int, default=32), A("--tool"))
     cmd("pin", A("kind"), A("part"))
     cmd("unpin", A("kind"))
-    cmd("route", A("file"), A("--post", action="store_true"))
+    stands = A("--machine", nargs=4, action="append", default=[], metavar=("NAME", "X", "Y", "Z"), help="done, it has put this machine there")
+    cmd("route", A("file"), A("--post", action="store_true"), A("--only", nargs="+"), A("--team", choices=TEAMS))
     cmd("want", A("things", nargs="+"), A("--keep", action="store_true"), *goal)
-    cmd("task", A("routine"), A("args", type=json.loads), A("--needs", nargs="+", default=[]), A("--machine", nargs=4, metavar=("NAME", "X", "Y", "Z"), help="done, it has put this machine there"),
+    cmd("task", A("routine"), A("args", type=json.loads), A("--needs", nargs="+", default=[]), stands,
         A("--in", type=float, dest="wait", default=0), A("--every", type=float), *goal)
     cmd("plan", A("things", nargs="*"))
     cmd("level", A("kind"), A("n", type=int))
+    cmd("begin", A("id"), A("routine"), A("args", type=json.loads), stands)
+    cmd("extras", A("n", type=int))
+    cmd("limits")
     cmd("searched")
-    cmd("stuck", A("--claim"), A("--team"))
+    cmd("reserve", A("name"))
+    cmd("free", A("name"))
+    cmd("stuck", A("id", nargs="?"), A("--claim"), A("--team"))
     cmd("retry", A("id"), A("--args", type=json.loads))
     cmd("drop", A("id"))
-    cmd("release", A("id"))
+    cmd("release", A("id"), stands)
     cmd("urgent", A("id"), A("urgency", type=float))
     cmd("run", A("--no-runner", action="store_true"), A("--once", action="store_true"), A("--runner-port", type=int))
     return ap.parse_args()
 
 
-def milestones(sched, d, kind):
-    """A route's milestones as goals, each after those it names. Those already on the board are left as they are."""
-    ids, new = {data(j).get("milestone"): j["id"] for j in sched.jobs() if data(j).get("milestone")}, []
-    left = [m for m in d.get("milestones", ()) if m["id"] not in ids]
-    while left:
-        ready = [m for m in left if all(a in ids for a in m.get("after", ()))]
-        if not ready:
-            raise SystemExit("milestones that wait for each other, or for one that is not there: " + ", ".join(m["id"] for m in left))
-        for m in ready:
-            job = m.get("job") or {}
-            q = {k: job[k] for k in ("routine", "args") if k in job}
-            j = sched.post(goal=m.get("name", m["id"])[:200], team="building" if q else "director", **q,
-                           data={"milestone": m["id"], "needs": {kind(k): n for k, n in m.get("needs", {}).items()}, "after": [ids[a] for a in m.get("after", ())],
-                                 # What is built with is held till those who build say `release`; what is laid by is there for all.
-                                 "then": 60 * m.get("overhead", 0), **({"lay": True} if m.get("stock") else {} if q else {"keep": True})})
-            ids[m["id"]] = j["id"]
-            new.append(j)
-        left = [m for m in left if m["id"] not in ids]
+def milestones(sched, d, kind, team=None, only=None):
+    """A route's milestones as goals, or `only` those named. Each names those it comes after, so the teams may post theirs
+    in any order and at the same time. Those on the board or reached already are left as they are."""
+    with sched.world.lock():
+        return _milestones(sched, d, kind, team, only)
+
+
+def _milestones(sched, d, kind, team, only):
+    there = {data(j).get("milestone") for j in sched.jobs()} | set(sched.world.config()["reached"])
+    if set(only or ()) - {m["id"] for m in d["milestones"]}:
+        raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {m["id"] for m in d["milestones"]})))
+    machine, new = {m["item"]: name for name, m in d.get("machines", {}).items()}, []
+    for m in d["milestones"]:
+        if m["id"] in there or only and m["id"] not in only:
+            continue
+        gives = dict(m.get("gives", {}))
+        for item, n in m.get("keep", {}).items():
+            if item in machine:
+                gives[machine[item]] = gives.get(machine[item], 0) + n
+        after = m.get("after", [])
+        def goal(name, usual, **more):
+            new.append(sched.post(goal=name[:200], team=team or m.get("team") or usual, data=more))
+
+        name, first = m.get("name", m["id"]), m.get("first")
+        if first:
+            # (What opens the way to it: a portal, before the sulfur of the Nether.)
+            goal(first["name"], "building", milestone=m["id"] + " first", needs={kind(k): n for k, n in first["needs"].items()}, after=after, gives=first["gives"],
+                 # (Where a machine stands has to be told on `release`; a dimension is simply open.)
+                 machine_new=[{"name": g} for g in first["gives"] if g not in d.get("machines", {})], then=60 * first.get("minutes", m.get("overhead", 0)), keep=True)
+            after = [m["id"] + " first"]
+        needs = {kind(k): n for k, n in m.get("needs", {}).items()}
+        if m.get("stock"):
+            goal(name, "production", milestone=m["id"], needs=needs, after=after, lay=True)
+        else:
+            # What is built with is held till those who build say `release`; what is laid by is there for all.
+            goal(name, "building" if m.get("keep") else "production", milestone=m["id"], needs=needs, after=after, keep=True, gives=gives, then=60 * m.get("overhead", 0))
     return new
 
 
@@ -103,12 +133,24 @@ def show(sched, plan):
         print("%s: about %s" % (want, span(seconds)))
 
 
+def limits(sched, s, plan):
+    goal = {j["id"]: j["goal"] for j in s.jobs}
+    at = 0
+    for w, sid, seconds in plan.limits:
+        t = plan.steps.get(sid)
+        at += seconds
+        print("%-9s %-9s %s" % (span(at), "+" + span(seconds), "%s, for %s" % (sched.does(t.recipe, t.part[w]), goal.get(w, w)) if t else "Build: " + goal.get(w, w)))
+    for m, load in sorted(plan.machines.items(), key=lambda x: -x[1] / s.planner.many(x[0])):
+        print("%-24s %d stand, %d to come; work for %s" % (m, s.machines.get(m, 0), s.planner.coming.get(m, 0), span(load / s.planner.many(m))))
+
+
 def main():
     a = arguments()
     world = World(a.dir or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "brain", "worlds", "%s-%d" % (a.host, a.port)))
     sched = Scheduler(Mod(a.host, a.port, a.token), world)
     find = lambda id: next((j for j in sched.jobs() if j["id"] == id), None) or sys.exit("no job " + id)
     c = a.command
+    new = [{"name": m[0], "at": [int(v) for v in m[1:]]} for m in getattr(a, "machine", ())]
     if c == "base":
         world.change(lambda f: f.update(base=a.at, radius=a.radius))
     elif c == "machine":
@@ -132,7 +174,7 @@ def main():
         world.change(lambda f: f.update(routes=[r for r in f.get("routes", []) if r != path] + [path]))
         if a.post:
             with world.lock():
-                for j in milestones(sched, d, Book().load_route(d)):
+                for j in milestones(sched, d, Book().load_route(d), a.team, a.only):
                     print(j["id"], j["goal"])
     elif c == "want":
         needs = pairs(a.things)
@@ -145,8 +187,8 @@ def main():
             d["ready"] = round(sched.ticks()[0] + 20 * a.wait)
         if a.every:
             d["every"] = a.every
-        if a.machine:
-            d["machine_new"] = {"name": a.machine[0], "at": [int(v) for v in a.machine[1:]]}
+        if new:
+            d["machine_new"] = new
         print(sched.post(goal=a.goal or a.routine, team=a.team, routine=a.routine, args=a.args, data=d)["id"])
     elif c == "plan":
         s = sched.look() or sys.exit("no agent is in the world")
@@ -156,25 +198,44 @@ def main():
             s.jobs.append({"id": "this", "status": "open", "updated": 0, "data": {"needs": pairs(a.things)}})
         show(sched, sched.think(s))
         sched.book.save()
+    elif c == "limits":
+        s = sched.look() or sys.exit("no agent is in the world")
+        plan = sched.think(s)
+        limits(sched, s, plan)
+    elif c == "extras":
+        world.change(lambda f: f.update(extras=a.n))
     elif c == "level":
         world.change(lambda f: f.setdefault("levels", dict(world.NEW["levels"])).update({tidy(a.kind): a.n}))
     elif c == "searched":
         print(json.dumps(world.searched(), indent=1))
+    elif c in ("reserve", "free"):
+        names = [b["name"] for b in sched.need("agents")["agents"]]
+        if c == "reserve" and a.name not in names:
+            sys.exit("no agent %s; there are: %s" % (a.name, ", ".join(names)))
+        # (What it is at now it brings to an end first.)
+        world.change(lambda f: f.update(reserved=[n for n in f.get("reserved", []) if n != a.name] + [a.name] * (c == "reserve")))
     elif c == "stuck":
         with world.lock():
             for j in sched.jobs():
                 d = data(j)
-                if j["status"] != "blocked" or d.get("claim") not in (None, a.claim) or a.team and j.get("team") != a.team:
+                if j["status"] != "blocked" or d.get("claim") not in (None, a.claim) or a.team and j.get("team") != a.team or a.id not in (None, j["id"]):
                     continue
                 if a.claim and not d.get("claim"):
                     j = sched.post(id=j["id"], data={**d, "claim": a.claim}, expect="blocked") or j
                 print(json.dumps(j))
                 if a.claim:
                     break
+    elif c == "begin":
+        with world.lock():
+            j = find(a.id)
+            if j["status"] != "taken" or j.get("routine") or not data(j).get("keep"):
+                sys.exit("%s is no goal whose things are kept" % a.id)
+            d = {k: v for k, v in data(j).items() if k != "keep"}
+            sched.post(id=a.id, expect="taken", status="open", routine=a.routine, args=a.args, note="to be built", data={**d, **({"machine_new": new} if new else {})})
     elif c in ("retry", "drop", "release", "urgent"):
         with world.lock():
             j = find(a.id)
-            d = {k: v for k, v in data(j).items() if k not in ("claim", "tries", "scout")}
+            d = {k: v for k, v in data(j).items() if k not in ("claim", "tries", "scouts")}
             if c == "retry":
                 if j["status"] != "blocked":
                     sys.exit("%s is %s, not blocked" % (a.id, j["status"]))
@@ -183,6 +244,8 @@ def main():
             elif c == "urgent":
                 sched.post(id=a.id, data={**data(j), "urgency": a.urgency})
             else:
+                if new:
+                    d["machine_new"] = new
                 sched.post(id=a.id, status="dropped" if c == "drop" else "done", data=d, note="dropped by a planner" if c == "drop" else "released")
     elif c == "run":
         if not a.no_runner:
