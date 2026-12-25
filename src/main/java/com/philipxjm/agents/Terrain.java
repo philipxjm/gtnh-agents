@@ -203,7 +203,10 @@ final class Terrain {
         int ay = floor(y0 + EPS) - 1, by = floor(y1 - EPS);
         for (int x = ax; x <= bx; x++) for (int z = az; z <= bz; z++) for (int y = ay; y <= by; y++) {
             Cell c = cell(x, y, z);
-            if (c.is(UNLOADED)) return false;
+            if (c.is(UNLOADED)) {
+                if (y == ay) continue; // (under the box itself: nothing of it is known to stand up into it)
+                return false;
+            }
             if (c.is(DOOR)) {
                 if (y > ay || c.block instanceof BlockFenceGate) {
                     sawDoor = true;
@@ -240,7 +243,8 @@ final class Terrain {
      */
     double stand(int x, int y, int z) {
         Cell c = cell(x, y, z), below = cell(x, y - 1, z);
-        if (c.is(UNLOADED) || below.is(UNLOADED)) return Double.NaN;
+        // (What holds a body up in the layer itself, as mud it sinks into does, holds it whatever may be under that.)
+        if (c.is(UNLOADED) || below.is(UNLOADED) && !(c.top >= y)) return Double.NaN;
         if (c.top >= y + 1 - EPS) return Double.NaN; // filled: a floor for the layer above
         double f = Double.NaN;
         Cell on = null;

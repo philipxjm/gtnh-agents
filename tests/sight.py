@@ -152,6 +152,9 @@ print("-- a way dug on through what is not seen")
 console('give %s TConstruct:pickaxe 1 0 {InfiTool:{Head:2,RenderHead:2,Handle:0,RenderHandle:0,Accessory:0,RenderAccessory:0,'
         'BaseDurability:900,TotalDurability:900,Damage:0,MiningSpeed:900,HarvestLevel:5,Attack:3,Modifiers:0,Broken:0b}}' % NAME)
 time.sleep(1)
+if "pickaxe" not in json.dumps(me("state").get("inventory")):  # a small server, without Tinkers' Construct
+    console("give %s minecraft:diamond_pickaxe" % NAME)
+    time.sleep(1)
 r = me("gather", what=ORE, count=1, radius=12, y=[Y - 6, Y + 12], wait=40)
 check("gather: digs to the ore it remembers", r["ok"] and r["broken"] == 1, r)
 
@@ -241,7 +244,8 @@ check("collect: goes for nothing it has not seen", r.get("pickedUp") == 0 and ce
 console(*["setblock %d %d %d minecraft:air" % (X + x, Y + y, Z) for x in (-1, -2, -3) for y in (1, 2)])
 time.sleep(1)
 r = me("collect", range=8, what="minecraft:diamond", wait=30)
-check("collect: what lies in the open is picked up, and only that", r.get("pickedUp") == 1, r)
+check("collect: what lies in the open is picked up, and only that", r.get("pickedUp") == 1,
+      [r, [cell(X + x, Y + 1, Z) for x in (-3, -2, -1)], me("state")["pos"], [X, Y, Z]])
 me("goto", to=[X + 0.5, Y + 1, Z + 0.5], walk=True, wait=10)
 
 
