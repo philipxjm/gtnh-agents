@@ -14,23 +14,22 @@ scheduler.
 
 ## One module, start to end
 
-1. **Materials**: `python modules/modules.py show NAME` (needs PyYAML) ends with the list; the same is in
-   `modules/lab/NAME.json`. Post them with `--keep`, unless a milestone holds them already.
+1. **Materials**: `post` below asks for them by itself. To have them made earlier, `python modules/modules.py show NAME`
+   (needs PyYAML) ends with the list: post it with `--keep`, unless a milestone holds them already.
 2. **Place**: a lot the director has given you, on seen ground, free of `#`. Set the box as `area` on your job.
-3. **Plain blocks**: a `build` job, `blocks: [[x, y, z, kind], ...]` or `box`, with `store`. Given again, it goes on where it
-   ended.
-4. **What faces a way** (machines, furnaces, hoppers, pipes): `build` knows no facing. Use a `rounds` job: `fetch` what it
-   needs, then `place {at, what, from}`, where `from` is the cell the agent stands in, and the machine turns to it.
-   Pipes are joined with a wrench, by `use {at, side, with}`. **(unconfirmed)** that all of a module can be done so;
-   try it on the first pipe before you post the rest.
-5. **Check**: `block {at, machine: true}`: a multiblock is whole when `mMachine` is true. Keep vents free, and the cells the
-   module lists under `keep_clear`.
+3. **Build**: `python modules/build.py plan NAME --at X Y Z --south SIDE` shows the jobs, `post` in its place puts them on the
+   board, with `--held ID` for each goal that holds the materials. It sees to facings, pipes, covers and tools. A `build`
+   job is for plain walls and floors only. **(unconfirmed)** on the full pack until `tests/assemble_live.py` has passed.
+4. **Check**: the last of those jobs looks at everything. If it is blocked, its note names the first faults: give the same
+   `post` again and only those are mended. What it says is "not for the agents" is yours to settle.
+5. **Around it**: keep vents free, and the cells the module lists under `keep_clear`.
 6. **Name it**: `python -m scheduler machine NAME --at X Y Z`, for each. Or put `machine_new: {name, at}` in the job's `data`.
-7. **Let go**: `python -m scheduler release ID`. What comes after waits for this, so do it at once.
+7. **Let go**: goals given with `--held` are released already. Any other: `python -m scheduler release ID`, at once, since what
+   comes after waits for it.
 8. Tell production what to feed it, from the module's `tend`.
 
-**The coordinates in `lab/NAME.json` are of a lab plot.** Take its `corner` from each and add the lot's own corner. South of the
-corridor a module is turned half about, facings too. No program does this for you yet; check two cells by hand.
+**The coordinates in `lab/NAME.json` are of a lab plot.** `build.py` turns and moves them. `--at` is the lowest corner of the lot
+and `--south` the way its ports look: `south` for a lot north of the corridor, `north` for one south of it.
 
 ## Mind
 

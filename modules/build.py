@@ -981,6 +981,7 @@ def main(argv=None):
     ap.add_argument("--tools", type=int, default=2, help="how many wrenches (and the like) to have made, at the most")
     ap.add_argument("--urgency", type=float, default=0)
     ap.add_argument("--untested", action="store_true", help="also a module that has not passed in the lab")
+    ap.add_argument("--held", nargs="+", default=[], metavar="ID", help="goals that hold what this is built of (a milestone, `want --keep`): released as the jobs that use it are posted")
     ap.add_argument("--anyway", action="store_true", help="though the lot is not clear and level")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=25620)
@@ -1052,6 +1053,14 @@ def run(a, site, crew, mod):
         if ground.known is not None:
             ground.known[c] = None
     jobs = cut(sequence(site, ground, **todo), a.hands, a.tools)
+    # (Held by the goal and wanted by the jobs, it would all be made twice over.)
+    held = {j["id"]: j for j in crew.sched.jobs() if j["id"] in a.held}
+    if lost := set(a.held) - set(held):
+        raise Cannot("no goal %s is on the board" % ", ".join(sorted(lost)))
+    if early := [i for i, j in held.items() if not (j.get("data") or {}).get("keep") or j.get("routine")]:
+        raise Cannot("%s holds nothing till it is released" % ", ".join(early))
+    for i in held:
+        crew.sched.post(id=i, status="done", note="released: used to build %s" % site.name)
     out = crew.post(site, jobs, a.urgency, a.tools)
     drop()
     yield words(jobs)

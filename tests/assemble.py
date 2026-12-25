@@ -282,7 +282,7 @@ class Field(fakemod.World):
             b["last"] = now
         elif b.get("mID") == 90 and side == b["mFacing"]:
             b["taped"], lost = True, self.shift(a["carries"], {}, have, 1)
-        elif have.endswith("@32610") and side == toward and "mFacing" in b:
+        elif have.endswith("@32610") and side == toward and q.get("sneak") and "mFacing" in b:
             b.setdefault("covers", {})[toward], lost = have, self.shift(a["carries"], {}, have, 1)
         else:
             self.bad.append((have, at, toward))
@@ -471,7 +471,7 @@ class Game:
         self.dir.cleanup()
 
     async def tell(self, name, command="post", south="south", **more):
-        a = type("A", (), dict(command=command, module=name, at=list(AT), south=south, only=None, hands=6, tools=2, urgency=0, untested=True, anyway=False, **more))
+        a = type("A", (), {**dict(command=command, module=name, at=list(AT), south=south, only=None, hands=6, tools=2, urgency=0, untested=True, anyway=False, held=[]), **more})
         self.site = build.Site(build.read(name), AT, south)
         return await asyncio.to_thread(lambda: list(build.run(a, self.site, self.crew, self.sched.mod)))
 
@@ -557,6 +557,17 @@ async def refused(port):
         await g.tell("boiler_steam")
         left = await g.work()
         check("a mod too old to aim a tool is named", any("too old" in (n or "") for *_, n in left), left)
+    async with Game(port + 3) as g:
+        w = g.world
+        a = w.at_once("job", {"goal": "held", "data": {"needs": {"minecraft:dirt": 1}, "keep": True}})["job"]
+        b = w.at_once("job", {"goal": "not held", "data": {"needs": {"minecraft:dirt": 1}}})["job"]
+        try:
+            await g.tell("boiler_steam", held=[a["id"], b["id"]])
+        except build.Cannot:
+            pass
+        check("a goal that holds nothing is not released, nor is anything posted", len(w.jobs) == 2 and w.jobs[a["id"]]["status"] == "open")
+        await g.tell("boiler_steam", held=[a["id"]])
+        check("the goal that held the materials is released with the posting", w.jobs[a["id"]]["status"] == "done" and w.jobs[b["id"]]["status"] == "open")
     async with Game(port + 2) as g:
         g.world.cells[(101, 64, 201)] = {"id": "minecraft:log", "meta": 0}
         await g.tell("boiler_steam", command="check")
