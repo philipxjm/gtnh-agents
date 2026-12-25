@@ -70,7 +70,8 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
 - A new line to an agent at work interrupts its planner, not its hands: the agent goes on with its order while
   the planner reads the line and decides. "stop" ends the task and the order.
 - `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
-  scheduler (`lv.json`).
+  scheduler (`lv.json`). `MV.md` and `mv.json` go on from there to the electric blast furnace and the first MV
+  machines.
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
@@ -99,7 +100,12 @@ A player has a house, chests, furnaces, a field; an agent works there as a guest
   bucket is not filled at its water. `"built": true` on an order lifts this for exactly what that order names,
   for when the player asked for it ("harvest my wheat", "take that wall down"). A place the mod cannot know for
   built (an orchard) is kept by word: `/base {claim: [box], as: "Phil's orchard"}`.
-- **The chests are used as a player uses them**: `/store`, `/fetch`, `/stow` (like to like) and `/tend` for the
+- **The agents' own home is kept too** (`Home.java`), though it may be of plain earth: a dozen blocks or more that
+  they put down near each other with a chest, a furnace, a table, a bed or a door among them, what those shut in,
+  and two blocks of the ground under them. `/base` lists it in `homes`. Crops, leaves and tall grass in it are
+  still for the taking, and `"built": true` alters it.
+- **The chests are used as a player uses them**: `/store`, `/fetch`, `/stow` (like to like;
+  a chest carried is put down beside full ones) and `/tend` for the
   one chest meant; chests of every sort count. The asker's eye says which: an ask carries the block they were
   looking at (`looking`), which is what "this chest" and "that tree" mean.
 - **Manners of the body**: it does not swing at a crop or at grass past somebody (this pack turns that into a blow
@@ -142,7 +148,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
-| `/use {at, side?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak` |
+| `/use {at, side?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak`; `told` is what the game said to it in chat |
 | `/use {release?}` | use what is in hand (eat, draw a bow) |
 | `/select {slot}` | the hotbar slot in hand |
 | `/click {slot, button, mode}`, `/close` | the open window, as a mouse does (slot -999: outside) |
@@ -330,11 +336,14 @@ The tests drive a live server and are tied to the author's two test servers (see
     tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold,
                              # a player's building left whole (built, yard, camp, bystander, follow), and the
                              # Nether (cast, portal, nether: through a portal and back)
+    tests/home.sh            # what counts as the agents' own home, by geometry alone (no server)
+    tests/home.py            # that home, full chests, fuel and tables on a small server of its own
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
     tests/scheduler_test.py  # the scheduler, on a pretend server (needs no server)
     tests/pretend_start.py 6 16    # the first minutes with so many agents in many made-up worlds: how long till stone tools and a furnace
     tests/pretend_route.py 16      # the whole route to LV with 16 agents, five teams posting at once; gathering and building times are guesses
-    tests/route.py           # the route to LV in brain/route: the data holds together (needs no server)
+    tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
+    tests/route.py           # the routes to LV and MV in brain/route: the data holds together (needs no server)
     tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
