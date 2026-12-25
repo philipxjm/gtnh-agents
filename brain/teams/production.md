@@ -51,6 +51,9 @@ come before that.
 - **Worn tools**: a pick at its end fails as `tool`. Mend at the Tool Station (`mend`); never throw a Tinkers tool away. A
   level 0 pick breaks no copper or iron.
 
+- **Quicksand**: before you send many to a pit, look at it with MCP `ground`. Where `%` lies in it, give another `near`. An
+  agent that falls in digs itself out, but it loses time.
+
 ## When something is stuck
 
 - `missing` with nothing to make it of: post a goal for the raw thing, or ask scouting.

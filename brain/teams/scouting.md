@@ -31,6 +31,12 @@ block, the pick level, a hint where to look) and have it found an hour early. On
 - A scout walks on the surface. Ores show in caves, cliffs and ravines, and small ores in tunnel walls. For what lies deep
   (diamond at y 5 to 15) it wants a mine: ask production for a tunnel at that height, and look at what it opens.
 
+## Quicksand
+
+There is some near the base. Agents go round what they have seen of it, so seen ground is safer ground. Look with MCP
+`ground` at the ways to pits, mines and lots: `%` is quicksand. Put each patch in your table of places, and tell the
+director of any on a lot and production of any at a pit. Clay and sand by the water want this look before the diggers go.
+
 ## First on the list
 
 Clay and sand by a large lake, gravel, coal, oak and rubber trees, cotton, zinc gravel (one block, on the surface), iron and
