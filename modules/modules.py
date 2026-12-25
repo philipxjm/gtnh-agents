@@ -35,6 +35,7 @@ LOTS = {"NW": (0, "north"), "NE": (8, "north"), "SW": (0, "south"), "SE": (8, "s
 LOTS.update({k + "2": (x + 16, row) for k, (x, row) in list(LOTS.items())})
 PLOT = 32
 PUMP = "gregtech:gt.metaitem.01@32610"
+SCREWDRIVER = "gregtech:gt.metatool.01@22"
 WORDS = ("place", "put", "fluid", "take", "use", "eu", "rain")
 
 
@@ -470,12 +471,32 @@ class Module:
         elif not last or min(last) <= max(others):
             self.bad("the overflow is %s pipes away and a drawer %s: it would take what the drawer should" % (last, max(others)))
 
+    def check_pumps(self):
+        """A machine holds one fluid, so of the pumps that push into one, all but one must wait to be let go."""
+        into, clicks = {}, Counter((tuple(s["at"]), s["side"]) for s in self.raw.get("setup", []) if s.get("use") == SCREWDRIVER and s.get("sneak"))
+        for s in self.raw.get("setup", []):
+            if s.get("use") == PUMP:
+                at = tuple(s["at"])
+                # (CoverIOBase: each sneaking click is a step back from 0, through 11, to 10: out, while the machine is turned off.)
+                if clicks[at, s["side"]] not in (0, 2):
+                    self.bad("setup: the pump on %s wants two sneaking clicks of a screwdriver or none" % s["at"])
+                elif not clicks[at, s["side"]]:
+                    into.setdefault(step(at, s["side"]), []).append(at)
+        for to, by in into.items():
+            if len(by) > 1:
+                self.bad("setup: %d pumps push into %s at once, which holds one fluid" % (len(by), list(to)))
+
     def check_setup(self):
+        self.check_pumps()
+        pumped = set()
         for s in self.raw.get("setup", []):
             if "use" in s:
                 at = tuple(s["at"])
                 e = self.legend[self.cells[at]] if at in self.cells else {}
+                if s["use"] == SCREWDRIVER and (at, s["side"]) in pumped:
+                    continue
                 if s["use"] == PUMP:
+                    pumped.add((at, s["side"]))
                     # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
                     if not s.get("sneak"):
                         self.bad("setup: a pump goes on %s only with a sneaking click: say sneak" % s["at"])
