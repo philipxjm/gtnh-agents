@@ -139,7 +139,7 @@ try:
 
     # A thing's own shape: beside it there is nothing to click, with a wrench or without. And a pipe is thin to a bare hand.
     slab, pipe = [X + 3, Y + 1, Z - 3], [X + 3, Y + 2, Z]
-    console("setblock %d %d %d minecraft:stone_slab" % tuple(slab), wait=.5)
+    console("setblock %d %d %d minecraft:stone_slab" % tuple(slab), wait=2)
     for tool in (WRENCH, "hand"):
         r = me("use", at=slab, side=4, toward=1, wait=30, **{"with": tool})
         check("the upper edge of a slab's side is not there to click (%s)" % tool.split(":")[-1], not r["ok"], r)
