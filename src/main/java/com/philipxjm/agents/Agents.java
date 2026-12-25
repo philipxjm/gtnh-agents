@@ -73,9 +73,6 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
 
-    /** When the agents' turn of this tick began: what they reckon at length is shared out of the time from then ({@link Skill}). */
-    static volatile long began;
-
     /** The tasks that ended, the latest last: what a planner with many agents waits on. */
     private static final List<Map<String, Object>> FEED = new ArrayList<>();
     private static long seq;
@@ -151,8 +148,14 @@ public final class Agents {
 
     @SubscribeEvent
     public void onTick(TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !running) return;
+        if (event.phase != TickEvent.Phase.END) {
+            Load.tickBegins();
+            return;
+        }
+        if (!running) return;
+        long asked = System.nanoTime();
         answer();
+        Load.add(Load.ASKED, System.nanoTime() - asked);
         Store.save(false);
         Built.save(false);
         if (!agents.isEmpty() && ++sinceKept >= 6000) {
@@ -171,8 +174,9 @@ public final class Agents {
                 AgentLog.info(name + " of the roster did not come back: " + e.getMessage());
             }
         }
-        began = System.nanoTime();
-        for (Agent a : new ArrayList<>(agents.values())) {
+        long began = System.nanoTime();
+        Load.agentsBegin(agents.size());
+        for (Agent a : Load.turns(agents.values())) {
             try {
                 if (!a.conn.isChannelOpen()) {
                     // Kicked (by a command, by a mod): gone as a client would be.
@@ -189,6 +193,8 @@ public final class Agents {
                 a.fail("error: " + e);
             }
         }
+        Load.add(Load.AGENTS, System.nanoTime() - began);
+        Load.agentsEnd();
     }
 
     /** An account by an agent's name has logged in: the name is the account's, and the agent leaves. */

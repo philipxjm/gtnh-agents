@@ -125,6 +125,8 @@ way for an agent to look at what it has not seen.
 | `control.line` | `0` | port of the line scripts hold open, always on 127.0.0.1; 0: the control port + 1000, -1: none |
 | `control.token` | empty | a secret every request must carry (`Authorization: Bearer <token>`) |
 | `agents.max` | `8` | agents in the world at once |
+| `agents.think` | `15` | ms of a tick all agents together may look for ways, in equal parts; `0`: no bound |
+| `agents.look` | `10` | ms of a tick all agents together may look about (many of them: each less than `sight.micros`); `0`: no bound |
 | `agents.rejoin` | `true` | agents in the world at a stop come back at the next start |
 | `agents.masters` | empty | who may ask in chat, comma separated (operators always may); empty: anyone |
 | `agents.party` | empty | the player whose quest party the agents belong to, by name (below); empty: none |

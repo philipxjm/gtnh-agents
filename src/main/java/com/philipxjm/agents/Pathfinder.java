@@ -247,7 +247,7 @@ final class Pathfinder {
     /** Search for no longer than the time given. True once the search is over (found or not). */
     boolean step(long nanos) {
         long end = System.nanoTime() + nanos;
-        for (int i = 1; !over; i++) {
+        while (!over) {
             Entry e = open.poll();
             if (e == null) {
                 over = true;
@@ -269,7 +269,7 @@ final class Pathfinder {
                 break;
             }
             expand(n);
-            if ((i & 7) == 0 && System.nanoTime() > end) break;
+            if (System.nanoTime() > end) break;
         }
         return over;
     }

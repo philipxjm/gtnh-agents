@@ -139,6 +139,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/agents` | who is on |
 | `/spawn {name, dimension?, at?}` | join (where it left off, if it has been before) |
 | `/despawn` | leave |
+| `/load {anew?, think?, look?, eyes?, view?}` | what a tick is spent on, in ms, the agents' own turn counted in (`/forge tps` leaves it out); `anew` counts from now on, the rest try a setting till the next start |
 | `/state` | place, health, food, inventory, the open window, what it heard |
 | `/block {at}`, `/entities {range}` | the world round it |
 | `/hold {forward, strafe, jump, sneak, sprint, ticks}` | keys held for a time |
