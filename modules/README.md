@@ -3,8 +3,8 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-Those that say `status: passed` have passed all their tests in the lab on the full pack. The others say `untested` until
-their lamps are green: `lv_power_split`, `base_lv`, `workshop` and `base_mv`. The figures are read from the source of
+Those that say `status: passed` have passed all their tests in the lab on the full pack. `base_mv` says
+`untested` until its lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |

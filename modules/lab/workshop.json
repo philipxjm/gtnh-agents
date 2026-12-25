@@ -1,4 +1,4 @@
-{"name": "workshop", "status": "untested", "corner": [12, 0, 13],
+{"name": "workshop", "status": "passed", "corner": [12, 0, 13],
  "about": "The fourteen LV machines of the way to MV on one cable, in two rows back to back. The reactor pumps its rubber into one assembler, and the distillery its lubricant into the other.",
  "do": [
   {"place": "gregtech:gt.blockmachines@351", "facing": "north", "output": "up", "at": [12, 0, 14]},
