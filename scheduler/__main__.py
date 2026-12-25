@@ -1,4 +1,4 @@
-"""python -m scheduler <command>. One `run` a world does the work; the other commands are for the planners.
+"""python -m scheduler --port P <command>. One `run` a world does the work; the other commands are for the planners.
 
   base X Y Z [--radius N]             where the chests are that all is brought to
   machine NAME [--at X Y Z] [--label L] [--count N]
