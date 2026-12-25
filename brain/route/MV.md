@@ -4,7 +4,7 @@ From the Basic Bending Machine, where the [route to LV](README.md) ends, through
 the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` is the same route as data. It `follows`
 `lv.json`, so `route.py --route mv` counts both together, and `tests/route.py` checks that this page and the data agree.
 
-**None of this has been seen in the running game, except where the page says so.** The recipes were read from the
+**The route has not been played.** What was checked in the running game is listed at the end. The other recipes were read from the
 2.9.0 sources; those not found there say `"checked": false`. Minutes are estimates, and count from the flint pickaxe.
 
 ## The goal
@@ -20,9 +20,9 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
-| 8 | 5 h 24 | 9 h 18 | 9 h 56 |
-| 12 | 4 h 38 | 6 h 56 | 7 h 29 |
-| 16 | 4 h 16 | 6 h 18 | 6 h 52 |
+| 8 | 5 h 24 | 9 h 26 | 10 h 04 |
+| 12 | 4 h 38 | 7 h 00 | 7 h 33 |
+| 16 | 4 h 16 | 6 h 23 | 6 h 58 |
 | 24 | 4 h 02 | 5 h 56 | 6 h 28 |
 | 32 or 48 | 3 h 54 | 5 h 48 | 6 h 22 |
 
@@ -31,7 +31,7 @@ steel > assembler > more steel > the other LV machines > still more steel > hatc
 Differences of ten minutes are within the guesses. No carrying between machines and no tending of boilers is counted,
 so 24 to 32 agents have more to do than this shows.
 
-1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 860 steel at
+1. **Dig for the blast furnaces from the first hour.** This is what many agents are for. The route takes 887 steel at
    four minutes each, and the first 100 minutes are a narrow chain (smeltery, bronze pick, diamonds, stone dust) that
    three or four agents walk. The others dig the clay, sand, gypsum and calcite of ten more pairs meanwhile, which
    takes no machine, so that the furnaces go up as fast as bricks are fired. Digging only after the second pair stands
@@ -53,27 +53,27 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 
 | Bricked blast furnaces | 16 agents | 24 | 32 |
 |---|---|---|---|
-| 4 | 1016 | 1016 | 1016 |
-| 8 | 599 | 596 | 596 |
-| 12 | 469 | 462 | 461 |
-| 16 | 424 | 410 | 408 |
-| 20 | 412 | 391 | 388 |
-| **24** | 412 | 388 | 382 |
-| 28 | 424 | 388 | 386 |
-| 32 | 426 | 398 | 386 |
-| 48 | 531 | 442 | 391 |
+| 4 | 1043 | 1043 | 1043 |
+| 8 | 612 | 609 | 609 |
+| 12 | 478 | 471 | 470 |
+| 16 | 430 | 416 | 414 |
+| 20 | 418 | 396 | 392 |
+| **24** | 418 | 388 | 382 |
+| 28 | 428 | 392 | 384 |
+| 32 | 432 | 402 | 388 |
+| 48 | 536 | 440 | 388 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
 for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
 
 | Machines | The plan | With fewer | With more |
 |---|---|---|---|
-| Coke ovens | 9: 382 | 3: 1076; 6: 496 | 12: 382 |
-| Steam compressors, extractors, alloy smelters | 6, 3, 3: 382 | 3, 1, 1: 513 | 9, 4, 5: 372 |
-| Furnaces | 32: 382 | 16: 390 | 48: 378 |
-| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 382 | | one more: 391; 382; 389; 378 |
+| Coke ovens | 9: 382 | 3: 1103; 6: 509 | 12: 382 |
+| Steam compressors, extractors, alloy smelters | 6, 3, 3: 382 | 3, 1, 1: 513 | 9, 4, 5: 380 |
+| Furnaces | 32: 382 | 16: 390 | 48: 380 |
+| Assemblers; electrolyzers; wiremill and bender; distilleries | 2; 2; 1 each; 1: 382 | | one more: 398; 388; 398; 388 |
 
-This second table is for 32 agents. A further LV machine costs about as much in steel as it saves before MV, or more. One EBF is
+This second table is for 32 agents. A further LV machine costs more in steel than it saves before MV. One EBF is
 enough: it works 16 minutes on this route.
 
 **Steel from the EBF does not hasten it.** The EBF stands when more than four fifths of the steel is made, and by then
@@ -94,7 +94,7 @@ EBF stands, waiting for it would take longer than not waiting. After MV it is th
 | Bender stands | 165 steel, then the first assembler and ten boilers with a second turbine (`lv_power_direct`), with the whole cable of the `workshop` | 10 | cast iron |
 | Assembler stands | Chemical reactor beside it, then the centrifuge | 4 | two Twilight Crystals, the portal |
 | Portal open | Nickel, cryolite and silver | 12 | somebody must stay with the machines |
-| 219 steel more | Distillery, then the second assembler, alloy smelter, two electrolyzers, mixer, forming press | 12 | lubricant, alumina and gallium the moment their machine stands |
+| 246 steel more | Distillery, fluid extractor, then the second assembler, alloy smelter, two electrolyzers, mixer, forming press | 12 | lubricant, alumina and gallium the moment their machine stands |
 | 229 steel more | Ten boilers (`steam_boilers`); coils, casings, hatches; the EBF with its four turbines (`electric_blast_furnace_steam`) | 14 | phenolic boards |
 | EBF lit | One gallium arsenide, then eleven runs of aluminium | 1 | 154 steel; ten more boilers, polarizer |
 | Last | MV circuits, turbine, electrolyzer, extruder | 8 | |
@@ -108,19 +108,19 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Material | To the bender | To MV |
 |---|---|---|
 | Clay | 3,952 | 23,048 |
-| Raw Brown Limonite Ore | 815 | 3,264 |
-| Raw Chalcopyrite Ore | 819 | 2,638 |
-| Sand | 641 | 2,221 |
+| Raw Brown Limonite Ore | 815 | 3,299 |
+| Raw Chalcopyrite Ore | 819 | 2,676 |
+| Sand | 641 | 2,227 |
 | Cobblestone | 502 | 1,992 |
-| Raw Coal Ore | 196 | 1,852 |
+| Raw Coal Ore | 196 | 1,910 |
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
-| Sticky Resin | 130 | 945 |
-| Gravel | 276 | 847 |
-| Raw Cassiterite Sand Ore | 245 | 749 |
-| Raw Sulfur Ore | 98 | 459 |
-| Logs | 173 | 441 |
-| Raw Redstone Ore | 39 | 424 |
+| Sticky Resin | 130 | 969 |
+| Gravel | 276 | 853 |
+| Raw Cassiterite Sand Ore | 245 | 761 |
+| Raw Sulfur Ore | 98 | 465 |
+| Logs | 173 | 453 |
+| Raw Redstone Ore | 39 | 436 |
 | Raw Garnierite Ore | 0 | 134 |
 | Raw Sphalerite Ore | 0 | 60 |
 | Raw Gold Ore | 0 | 26 |
@@ -133,7 +133,7 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 | Raw Realgar Ore | 0 | 2 |
 | Raw Silver Ore | 0 | 2 |
 | Zinc Gravel Ore | 1 | 1 |
-| Steel Ingot | 93 | 860 |
+| Steel Ingot | 93 | 887 |
 
 More than four fifths of the added clay is for blast furnaces, with all the added gypsum and calcite. Alumina takes 1,584
 clay.
@@ -170,7 +170,12 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 - **A distillery makes the lubricant.** A brewery wants a blaze rod, and there is none on Peaceful.
 - **The Twilight portal takes a Twilight Crystal,** a diamond and four LV circuits in the assembler. A bare diamond
   does nothing in this pack. Take a second one for the way home.
-- **Tin and glass are melted in the smeltery** and carried in buckets, so no fluid extractor is counted.
+- **Glass is melted in the smeltery, tin is not.** An assembler takes the smeltery's `glass.molten`, but none of
+  `tin.molten`, which by the sources is what the smeltery makes of tin. The coils want GregTech's `molten.tin`, so the
+  route has a fluid extractor for the 16 ingots.
+- **The gallium for the diodes comes from electrolyzed sphalerite.** By the source an LV electrolyzer does it. The lab has
+  found it only from a macerator, after a thermal centrifuge that wants MV. **If the electrolyzer does not do it, this
+  route has no way to MV circuits,** so this is the first thing to check.
 - **The EBF has four energy hatches,** nine heat proof casings and no input hatch, so it cannot make steel with oxygen
   until one hatch gives way.
 
@@ -181,28 +186,35 @@ tape does the whole maintenance hatch, where the tools include a soldering iron,
 wants the controller, the maintenance hatch and the muffler, so it can be claimed as the furnace is built. An assembler
 of LV cannot make duct tape.
 
-## Seen in the running game
+## Checked in the running game
 
-An EBF does nothing until its maintenance hatch has been seen to, and duct tape does it.
+"Ran" was done by the machines. "Recipe book" was read from the running server.
+
+| What | Result |
+|---|---|
+| EBF on four turbines against its hatches, no battery | ran a 1,600 tick recipe at 120 EU without a stop; on half the steam it fails |
+| Its maintenance hatch | nothing works until it is mended; duct tape does it |
+| Aluminium | ran: 10 alumina and 5 cryolite dust give 4, 1,600 ticks |
+| Alumina | recipe book: 17 brick dust give 5 alumina and 12 silicon dioxide, 1,092 ticks at 10 EU; a brick block gives 1 brick dust in 20 ticks |
+| Molten rubber | recipe book: 9 raw rubber dust and 1 sulfur give 1,296 L, 600 ticks at 15 EU; 144 L a tin cable |
+| Reactor to assembler | a pump as a cover, put on while sneaking |
+| Fluids an assembler takes | poured in by the lab: `molten.tin`, `molten.glass` and `glass.molten`, but no `tin.molten` |
+| Coil and its mica foil | recipe book: as counted here, all four steps |
+| Resin in the centrifuge | recipe book: 3 raw rubber and 100 L of refined glue, 300 ticks at 5 EU |
+| Gallium arsenide and diodes | recipe book: 1 gallium and 1 arsenic, 1,200 ticks at 120 EU; a small pile, 4 fine copper wire and 1,000 L `glass.molten` give 2 diodes |
+| High pressure boiler | measured: a coal lasts about 950 ticks while it heats, and about 3,300 at full heat |
+| Pick levels | GregTech's material table, not mined: gold and silver 2, cryolite and realgar 1 |
 
 ## Still to check
 
 The most important first.
 
-1. Four LV turbines with their fronts against four energy hatches of an EBF, with no cable and no battery, carry a 120
-   EU recipe to the end.
-2. Ten alumina and five cryolite dust give four aluminium on cupronickel coils.
-3. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
-4. Pick levels: garnierite, cryolite, sphalerite, gold, mica, asbestos, realgar, silver, lapis.
-5. A brick block macerates to one brick dust in 16 ticks, and 17 brick dust electrolyze to 5 alumina and 12 silicon
-   dioxide.
-6. Nine raw rubber and one sulfur make 1,296 L of molten rubber, and a cable takes 144. The reactor pushes it into the
-   assembler beside it.
-7. The assembler takes molten tin and molten glass from the smeltery by bucket.
-8. Coil from 8 cupronickel wire 2x, 8 mica foil and 144 L of tin, and the four steps to the foil.
-9. Creosote distills to lubricant at 25 to 8, and an energy hatch takes 2,000 L.
-10. The centrifuge makes three raw rubber and 100 L of glue of a resin; a bus takes 720 L of glue.
-11. Gallium and arsenic to a crystal in the EBF, and a diode from its dust; how often sphalerite gives gallium.
-12. *EBF Time* pays the two duct tapes.
-13. How long a coal lasts in a high pressure boiler, cold and hot.
-14. Cryolite, mica and the other new ores by hammer and cauldron, and the frame box id `gt.blockframes@302`.
+1. Two sphalerite dust in an LV electrolyzer give zinc, sulfur and, about one time in eleven, gallium.
+2. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
+3. Creosote distills to lubricant at 25 to 8, and an energy hatch takes 2,000 L.
+4. What the smeltery's tin is called, and that a bucket or cell of `glass.molten` and `molten.tin` goes into an assembler.
+5. A bus takes 720 L of refined glue.
+6. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
+   careful and asks for 3 (2 for lapis).
+7. *EBF Time* pays the two duct tapes.
+8. Cryolite, mica and the other new ores by hammer and cauldron, and the frame box id `gt.blockframes@302`.
