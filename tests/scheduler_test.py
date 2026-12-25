@@ -483,12 +483,12 @@ class Playing(unittest.TestCase):
         fake, world = Fake(16), self.world(kits={"primitiveblastfurnace": {"needs": {"minecraft:chest@0": 2}}})
         self.goal(fake, {"gt:steel@0": 24})
         s = self.sched(fake, world)
-        for _ in range(20):
+        for _ in range(120):
             fake.now += 5
             fake.work()
             s.tick()
         more = [j for j in fake.all.values() if data(j).get("extra")]
-        self.assertTrue(1 <= len(more) <= 2)
+        self.assertTrue(1 <= len(more) <= 4)
         self.assertEqual({"building"}, {j["team"] for j in more})
         # And not for what one furnace is through with before another would stand.
         fake, s.weighed = Fake(16), 0
@@ -630,6 +630,29 @@ class Playing(unittest.TestCase):
         s.tick()
         self.assertEqual([], world.config()["reached"])
         self.assertEqual(["one"], [data(j)["milestone"] for j in milestones(s, self.ROUTE, kind, "director", ["one", "two"])])
+
+    def test_a_dropped_way_to_a_milestone_can_be_put_up_again(self):
+        fake, world = Fake(3), self.world(levels={})
+        s, kind = self.sched(fake, world), Book().load_route(self.ROUTE)
+        first = next(j for j in milestones(s, self.ROUTE, kind) if data(j)["milestone"] == "three first")
+        self.assertEqual([], milestones(s, self.ROUTE, kind))
+        fake.do_job(id=first["id"], status="dropped")
+        self.assertEqual(["three first"], [data(j)["milestone"] for j in milestones(s, self.ROUTE, kind)])
+        for j in list(fake.all.values()):
+            if data(j)["milestone"] == "three" or data(j)["milestone"] == "three first" and j["status"] == "open":
+                fake.do_job(id=j["id"], status="done" if data(j)["milestone"] == "three" else "dropped")
+        self.assertEqual([], milestones(s, self.ROUTE, kind))
+
+    def test_what_nobody_has_seen_is_tried_by_one(self):
+        """What is laid in for the stock and may not be about: one goes for it, then scouts, not one after another."""
+        fake = Fake(12)
+        fake.unseen = {"minecraft:iron_ore"}
+        s = self.sched(fake, self.world(levels={"minecraft:iron_ore@0": 64}, gather=[{"item": "minecraft:iron_ore@0", "what": "minecraft:iron_ore", "seconds": 10}]))
+        for _ in range(100):
+            fake.now += 2
+            fake.work()
+            s.tick()
+        self.assertEqual(1, sum(l[2] == "gather" for l in fake.log))
 
     def test_a_route_broken_off_is_gone_on_with(self):
         """Between what opens the way to a milestone and the milestone itself."""

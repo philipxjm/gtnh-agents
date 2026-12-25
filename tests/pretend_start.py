@@ -22,8 +22,8 @@ CRAFTS = {"minecraft:planks@0": (4, {"minecraft:log@0": 1}, False), "minecraft:p
           "minecraft:stone_pickaxe@0": (1, {COBBLE: 3, STICK: 2}, True), "minecraft:stone_axe@0": (1, {COBBLE: 3, STICK: 2}, True),
           "minecraft:stone_shovel@0": (1, {COBBLE: 1, STICK: 2}, True), "minecraft:stone_sword@0": (1, {COBBLE: 2, STICK: 1}, True)}
 TABLE = "minecraft:crafting_table@0"
-WALK = 2                    # blocks a second as the crow flies, pauses and all
-CHOP, DIG = 4, 8            # seconds a log by hand, a stone with a wooden pickaxe, picked up and all
+WALK = 2.3                  # blocks a second as the crow flies, pauses and all
+CHOP, DIG = 4, 6            # seconds a log by hand, a stone with a wooden pickaxe, picked up and all
 CHESTS = 3                  # seconds at the chests, each time
 
 

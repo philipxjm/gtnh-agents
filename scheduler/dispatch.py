@@ -314,6 +314,9 @@ class Scheduler:
         self.drew &= set(by)
         # (What follows on a job says so: if the answer to its post was lost, it is there all the same.)
         follows = {data(j)["of"]: j for j in jobs if data(j).get("of")}
+        got = {j["args"]["what"] for j in jobs if j["status"] == "done" and j.get("routine") == "gather"} - set(self.world.config()["seen"])
+        if got:
+            self.world.change(lambda c: c.update(seen=sorted({*c.get("seen", []), *got})))
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             d, idle = data(j), now - j["updated"] / 1000
@@ -406,7 +409,6 @@ class Scheduler:
                 s.tried[data(j)["step"]] = 0 if j["status"] == "done" else data(j).get("tries", 0)
         s.posted, s.top = 0, max((t.rank for t in plan.steps.values()), default=0)
         self.stow(s, plan)
-        self.enlarge(s, plan)
         self.laid(s)
 
         # Everything that may be begun or that keeps things back, the longest chain first. For the stock nothing is made
@@ -416,7 +418,7 @@ class Scheduler:
         # (Those at work for the stock, who can be called off it.)
         s.idlers = [j for j in s.jobs if j["status"] == "taken" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
         s.waiting, s.digs = 0, sum(t.recipe.at == GATHER and not t.idle and s.planner.stands(t.recipe) for t in plan.steps.values())
-        line = [(rank, 1, (step, rank, runs, wants)) for step in plan.steps.values() for rank, runs, wants in step.slices() if not step.idle or not (step.wants <= set(plan.missing) or goals and step.recipe.takes)]
+        line = [(rank, 1, (step, rank, runs, wants)) for step in plan.steps.values() for rank, runs, wants in step.slices(600 if step.recipe.ticks < 1200 else 0, 8 * max((n for _, n in s.banks), default=0) if step.recipe.at == FURNACE else 0) if not step.idle or not (step.wants <= set(plan.missing) or goals and step.recipe.takes)]
         for j in s.jobs:
             if j["status"] == "open" and data(j).get("phase") == "collect" and data(j).get("ready", 0) <= s.tick:
                 line.append((data(j).get("rank", 0), 2, j))
@@ -433,6 +435,7 @@ class Scheduler:
         for js in s.left.values():
             for j in js:
                 self.post(id=j["id"], status="dropped", expect="open", note="not needed any more, or not to be begun yet")
+        self.enlarge(s, plan)
         if self.runner:
             # Work for a goal, and nobody free: those who only lay in stock are called off it. (Each is told once, and is on
             # his way then.)
@@ -480,12 +483,13 @@ class Scheduler:
             if m and m != "room" and j["status"] in GOING and not j.get("routine") and not plan.machines.get(m):
                 self.post(id=j["id"], status="dropped", note="there is nothing left for it to do")
         s.more = {}
-        if s.now - self.weighed < 60 or not s.config["extras"]:
+        # (Only while there are hands for it: before, all are at what the first machines take.)
+        if s.now - self.weighed < 60 or not s.config["extras"] or len(s.free) + len(s.idlers) < len(s.bodies) / 4:
             return
         self.weighed = s.now
         s.more = more_machines(plan, s.planner, self.book.kits)
         # (A few at a time, those that save most first; and more of the same only once those asked for stand.)
-        room = max(1, len(s.bodies) // 8) - sum(own.values()) + own["room"]
+        room = max(1, len(s.bodies) // 4) - sum(own.values()) + own["room"]
         for m, (n, saved) in sorted(s.more.items(), key=lambda x: -x[1][1]):
             kit = self.book.kits[m]
             if own[m]:
@@ -494,7 +498,9 @@ class Scheduler:
                 room -= 1
                 self.log("one more %s would save about %s" % (m, span(saved)))
                 self.post(goal="One more %s" % m if kit["gives"] == 1 else "%d more %s" % (kit["gives"], m), team="building", note="all would end about %s sooner with %d more" % (span(saved), n * kit["gives"]),
-                          data={"needs": kit["needs"], "keep": True, "extra": m, "gives": {m: kit["gives"]}, "then": kit["build"]})
+                          data={"needs": kit["needs"], "keep": True, "extra": m, "gives": {m: kit["gives"]}, "then": kit["build"],
+                                # (Of what the goals leave over: the first machines are not to wait for the second.)
+                                "urgency": -1})
 
     def wish(self, s, plan, j, waits, early):
         """A goal is met, or a team's own job can begin, when all it needs is there; till then what is there is kept for it."""
@@ -562,10 +568,16 @@ class Scheduler:
             full, empty = (sum(s.chest.have(k) for k in d) for d in (r.out, r.takes))
             go = kept = min(go, max(0, math.ceil((full + empty) / 2) - full))
         if r.at == GATHER:
-            # As many as can go at once, if it is worth the way: twenty seconds' work each at least, less with hands to spare.
+            # As many as can go at once, if it is worth the way: half a minute's work each. (A log in a job of five took 4 to
+            # 9 s, in a job of one to three up to 34: the walk is the same.)
             # What is for the stock is got a little at a time while there are goals: he is soon to be had again.
             if step.idle and s.goals and len(s.free) <= len(s.bodies) // 3:
                 return
+            if step.idle and r.args["what"] not in s.config["seen"]:
+                # (Nobody has brought any yet, so there may be none in sight: one goes and sees, not five.)
+                if any(j["status"] in GOING and (j.get("args") or {}).get("what") == r.args["what"] for j in s.jobs):
+                    return
+                go = total = min(total, max(1, int(30 / max(each, 0.01))))
             hands = max(1, hands // max(1, s.digs))
             for k in s.planner.tools(r):
                 # (Those still to be made too: they get their share when there are.)
@@ -574,7 +586,7 @@ class Scheduler:
             # short there and waited for.)
             if s.away >= len(s.bodies) - len(s.bodies) // 6:
                 return
-            size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else 300) / max(each, 0.01))), max(math.ceil((10 if many else 20) / max(each, 0.01)), math.ceil(total / hands))), total
+            size, most = min(r.batch, max(1, int((30 if step.idle and s.goals else 300) / max(each, 0.01))), max(math.ceil((24 if many else 30) / max(each, 0.01)), math.ceil(total / hands))), total
         elif r.at in (HAND, FILL):
             size, most = max(1, min(120, int(1200 / max(1, sum(solid.values()))))), total
         elif r.at == FURNACE:
