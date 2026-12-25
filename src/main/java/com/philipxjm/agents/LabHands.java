@@ -487,6 +487,23 @@ final class LabHands {
         }
     }
 
+    /**
+     * A build put back all at once draws its cables' nets before all that hangs on them is ready, and leaves machines
+     * out for good. So, a while after, each machine is told what a cable set beside it would tell it: to draw anew.
+     */
+    static void redraw(WorldServer w, Lab.Plot p) {
+        String machine = "gregtech.api.metatileentity.BaseMetaTileEntity";
+        for (Object o : new ArrayList<Object>(w.loadedTileEntityList)) {
+            TileEntity te = (TileEntity) o;
+            if (te.isInvalid() || !p.holds(te.xCoord, te.yCoord, te.zCoord) || !of(te, machine)) continue;
+            try {
+                kind(machine).getMethod("setCableUpdateDelay", int.class).invoke(te, 5);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("this GregTech's cables are not as the lab knows them: " + e);
+            }
+        }
+    }
+
     /** What a GregTech block is behind its tile entity; null for all others. */
     static Object gt(TileEntity te) {
         return te == null ? null : call(te, TILE, "getMetaTileEntity");

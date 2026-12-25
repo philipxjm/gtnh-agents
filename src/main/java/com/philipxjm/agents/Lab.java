@@ -60,6 +60,9 @@ public final class Lab {
         }
     }
 
+    /** How long a build put back is given before its nets are drawn anew: GregTech's machines do nothing in their first second. */
+    private static final int SETTLED = 45;
+
     static final class Plot {
 
         final String name;
@@ -70,6 +73,8 @@ public final class Lab {
         LabTest test;
         /** The server's tick at which a block on it was last set or joined: a cable's net told before that is out of date. */
         int wired;
+        /** When the machines put back on it are to draw their cables' nets again ({@link LabHands#redraw}); 0: not. */
+        private long redraw;
         /** What was not let onto it since it was last emptied ({@link LabLinks}), the first few; and the tile entities seen to be fit. */
         final java.util.Set<String> refused = new java.util.LinkedHashSet<>();
         java.util.Set<TileEntity> known = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
@@ -231,7 +236,10 @@ public final class Lab {
         clear(w, p);
         floor(w, p);
         p.refused.clear();
-        if (saved != null) LabSave.put(w, p, saved);
+        if (saved != null) {
+            LabSave.put(w, p, saved);
+            p.redraw = ticks + SETTLED;
+        }
         p.test = null;
         light(p, Light.IDLE, "");
         return p;
@@ -272,6 +280,7 @@ public final class Lab {
         clear(w, p);
         floor(w, p);
         LabSave.put(w, p, was);
+        p.redraw = ticks + SETTLED;
         INSTANCE.light(p, p.light, p.said);
     }
 
@@ -347,6 +356,10 @@ public final class Lab {
         boolean rain = false;
         for (Plot p : plots.values()) {
             if (p.ticket != null) LabLinks.sweep(LabWorld.get(), p, false);
+            if (p.ticket != null && p.redraw != 0 && ticks >= p.redraw) {
+                p.redraw = 0;
+                LabHands.redraw(LabWorld.get(), p);
+            }
             if (p.running()) {
                 p.until = ticks + AWAKE;
                 try {
