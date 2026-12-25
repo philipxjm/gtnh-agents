@@ -82,6 +82,16 @@ for yourself, `free NAME` gives it back.
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
+The recipe book is read from the mod as it is needed, on a thread of its own: a round waits 3 s for it at most, and till all
+is there a goal says "the recipe book is still being read" while what is known already is begun. The first read of the full
+pack takes some minutes. The answers are kept in `recipes.json` in the world's directory. A copy from another world of the same
+pack may be put there before the start; six of its recipes are held against the server's, and if one differs all are read
+anew. That finds another pack, not a version that differs in a few recipes: delete the file after an update. A recipe that
+cannot be made out is left out, with a warning.
+
+A craft or a machine's job goes to whoever is there first: to one far off only if nobody at the chests is done sooner. When
+nobody has work, one clears logs left hanging in the trees, every ten minutes, if the runner has a routine `tidy`.
+
 ## What it does not know
 
 - Liquids and power: water is taken to be there, a machine to be fed. A kit for one more steam machine has boilers in it, but
@@ -89,6 +99,7 @@ that. Whoever posts the job does, and only for a field our own agents planted.
 - Alloys that mix in a smeltery. A casting is planned as a job of the routine `cast`, one item at a time, from things
   that melt to its metal. A metal left over in the smeltery is used up before another is melted, while there is use for
   it; else the job for the other fails and says so, and somebody has to empty it. It needs `machine "casting table"` (or `basin`) to be told of.
+- All of a very common thing's recipes, with a mod from before 2026-12-25: that never tells more than 40, and a warning says so.
 - Which of a machine's recipes its tier can run. Only machines that `machine` or the base's furnaces name are used.
 - How long gathering takes: `gather.json` holds guesses.
 - Tools that wear out. A hammer in the chests counts as good.

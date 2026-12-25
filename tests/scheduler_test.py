@@ -504,6 +504,35 @@ class Playing(unittest.TestCase):
         self.play(fake, self.sched(fake), lambda: all(fake.all[i]["status"] == "done" for i in ids))
         self.assertEqual({"Body01"}, {l[1] for l in fake.log if l[2] == "craft"})
 
+    def test_a_craft_waits_for_one_near_who_is_free_before_the_far_one_could_come(self):
+        # (Seen in the game: 23 and 47 s for a craft of 2, by one who walked home for it.)
+        for busy, far, goes in (8, 60, ["Body01"]), (8, 12, ["Body00"]), (60, 60, ["Body00"]):
+            fake = Fake(2, {"minecraft:log@0": 4})
+            fake.pos = {"Body00": [far, 64, 0], "Body01": [3, 64, 0]}
+            s = self.sched(fake)
+            at = s.post(goal="at the table", routine="craft", args={}, data={"secs": busy})
+            fake.do_job(id=at["id"], status="taken", who="Body01")
+            fake.runs["Body01"] = {"job": at["id"], "until": fake.now + busy, "phase": 9}
+            fake.at_craft, craft = lambda b, run, a: fake.end(b) if run["phase"] == 9 else craft(b, run, a), fake.at_craft
+            id = self.goal(fake, {"minecraft:planks@0": 8})
+            self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+            self.assertEqual(goes, [l[1] for l in fake.log if l[2] == "craft"])
+
+    def test_the_trees_are_tidied_when_nobody_has_work(self):
+        fake, world = Fake(3), self.world()
+        s = self.sched(fake, world)
+        for _ in range(300):
+            fake.now += 5
+            fake.work(), s.tick()
+        self.assertFalse([l for l in fake.log if l[2] == "tidy"])       # (The runner knows no such routine.)
+        fake.at_tidy = lambda body, run, a: fake.end(body)
+        for _ in range(300):
+            fake.now += 5
+            fake.work(), s.tick()
+        self.assertEqual(2, len([l for l in fake.log if l[2] == "tidy"]))
+        id = self.goal(fake, {"minecraft:planks@0": 8})
+        self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+
     def test_more_hands_get_more_tools(self):
         CRAFTS.append(("gt:pick@0", 1, {"ore:plankWood": 3, "minecraft:stick@0": 2}, 0))
         NAMES["gt:pick@0"] = "Pick"

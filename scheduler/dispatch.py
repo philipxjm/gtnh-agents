@@ -18,7 +18,8 @@ TRIES = 3
 FORGET = 1800           # seconds after which old failures of a step count no more
 STOCK = "stock "        # who wants what idle hands lay in: this and the kind
 APART = 24              # furnaces farther from each other are lit and emptied by themselves (the mod looks 16 blocks about it)
-WALK = 4.3              # blocks a second
+WALK = 2.3              # blocks a second, pauses for doors and trees and all (1.6 to 3.1 were measured)
+SOON = 8                # seconds of walking that are not worth waiting for anybody
 HEADINGS = ("north", "east", "south", "west", "northeast", "southeast", "southwest", "northwest")
 LATER = -1000           # the urgency of what is not to begin yet: done only by hands with nothing better to do
 CHEST = "minecraft:chest@0"
@@ -70,6 +71,7 @@ class Scheduler:
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
+        self.tidied = 0
         self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
     # ------------------------------------------------------------------------------------------ the board
@@ -410,7 +412,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
-        s.given = []        # the jobs handed out this round
+        s.given, s.awaited = [], set()      # the jobs handed out this round; the bodies a job waits for
         s.left, s.steps = {}, list(plan.steps.values())
         for j in s.jobs:
             if j["status"] == "open" and "step" in data(j) and data(j).get("phase") != "collect":
@@ -425,7 +427,7 @@ class Scheduler:
 
         # Everything that may be begun or that keeps things back, the longest chain first. For the stock nothing is made
         # that could not be ended, nor anything that takes from the chests while there is a goal.
-        goals = s.goals = any(not t.idle for t in plan.steps.values()) or any(w[0].get("routine") != "scout" and not w[2] for w in s.wishes)
+        goals = s.goals = any(not t.idle for t in plan.steps.values()) or any(w[0].get("routine") != "scout" and not data(w[0]).get("idle") and not w[2] for w in s.wishes)
         s.away = sum(j["status"] == "taken" and j.get("routine") in ("gather", "scout") and IDLE not in (data(j).get("step") or "") for j in s.jobs)
         # (Those at work for the stock, who can be called off it.)
         s.idlers = [j for j in s.jobs if j["status"] == "taken" and (IDLE in (data(j).get("step") or "") or data(j).get("idle")) and data(j).get("phase") != "collect"]
@@ -448,6 +450,7 @@ class Scheduler:
             for j in js:
                 self.post(id=j["id"], status="dropped", expect="open", note="not needed any more, or not to be begun yet")
         self.enlarge(s, plan)
+        self.tidying(s)
         if self.runner:
             # Work for a goal, and nobody free: those who only lay in stock are called off it. (Each is told once, and is on
             # his way then.)
@@ -788,10 +791,30 @@ class Scheduler:
         if j.get("routine") == "gather" and not args.get("near") and all(s.tools[b].have(k) for k in args.get("tools") or () for b in bodies):
             return sorted(bodies, key=lambda b: -walk(b))
         bodies = sorted(bodies, key=walk)
-        if bodies and walk(bodies[0]) > 30:
-            if any(k["status"] == "taken" and k.get("routine") in ("craft", "smelt", "collect", "machine") and k.get("who") in s.pos and walk(k["who"]) < 10 for k in s.jobs + s.given):
-                return None
+        if bodies and walk(bodies[0]) > SOON:
+            # (Only those whose work is at the chests or the machines, for where another will end nobody knows; and each is
+            # waited for by one job at a time.)
+            for k in s.jobs + s.given:
+                who, d = k.get("who"), data(k)
+                if k["status"] != "taken" or k.get("routine") not in ("craft", "smelt", "collect", "machine") or who not in s.pos or who in s.awaited:
+                    continue
+                since = 0 if any(k is g for g in s.given) else s.now - k["updated"] / 1000
+                left = max(2, (d.get("secs") or 12) - since)
+                if since < 2 * (d.get("secs") or 12) + 30 and left + walk(who) + 3 < walk(bodies[0]):
+                    s.awaited.add(who)
+                    return None
         return bodies
+
+    def tidying(self, s):
+        """Nobody has work: one clears the logs left hanging in the treetops, if the runner has a routine for it."""
+        if not self.runner or not s.free or s.now - self.tidied < 600:
+            return
+        self.tidied = s.now
+        takes = self.runner.takes("tidy")
+        if takes is None or any(j.get("routine") == "tidy" and j["status"] in GOING for j in s.jobs):
+            return
+        self.assign(s, self.post(goal="Take down logs left hanging in the trees", routine="tidy", team="production", args={"near": s.config["base"]} if "near" in takes else {},
+                                 data={"urgency": 3 * LATER, "idle": True}))
 
     def stow(self, s, plan):
         """What a free body still carries is of no use to the others: what is needed goes in the chests first."""

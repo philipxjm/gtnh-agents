@@ -61,6 +61,10 @@ class Runner:
     def start(self, body, job):
         return self.order("start", body=body, job=job)
 
+    def takes(self, routine):
+        """What a routine takes, {argument: "needed" or its default}; None if there is no such routine."""
+        return ((self.order("routines").get("routines") or {}).get(routine) or {}).get("takes")
+
     def free(self):
         """The bodies that are free."""
         a = self.order("bodies")
