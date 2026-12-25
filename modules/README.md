@@ -25,7 +25,7 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `lv_power_split` | 5 x 3 x 5 | `lv_power` without its battery, each turbine on a line of its own: 32 EU a tick on each, so batteries on one never starve the other |
 | `base_furnace` | one chunk | the furnace on steam, `steam_boilers`, `lv_power_direct` and `lv_machines` |
 | `base_lv` | one chunk | `lv_power_split`, `lv_machines`, the furnace with batteries and the coke ovens. Half the power goes to the furnace |
-| `workshop` | 7 x 3 x 5 | the 13 LV machines of the way to MV on one cable; pumps bring rubber and lubricant into the assemblers beside |
+| `workshop` | 7 x 3 x 5 | the 14 LV machines of the way to MV on one cable; pumps bring rubber and lubricant into the assemblers beside |
 | `storage_wall`, `storage_parts` | 8 x 5 x 3 | 18 drawers for 36 kinds each, one for raw materials and one for parts, sorted as `storage` is |
 | `base_mv` | two chunks | 30 boilers on one steam line, so that furnace and workshop run together, and the two walls. One lot is free |
 
