@@ -78,6 +78,7 @@ class Plan:
     prio: dict = field(default_factory=dict)        # {want: the same from the start of its longest chain}
     limits: list = field(default_factory=list)      # the longest chain of all: [(want, step's id or None, seconds)]
     machines: dict = field(default_factory=dict)    # {machine: seconds of work for it}
+    reading: bool = False                           # not all of the recipes were there in time
 
     def gathered(self):
         """The shopping list: what has to come out of the world for it, {item: how many}."""
@@ -198,8 +199,16 @@ class Planner:
     def plan(self, wants, stock, tools=None, idly=None):
         """`stock` {item: how many}: all that is had or being made. `tools`: of it (or besides), what is not to be used up.
         `idly`: what is being laid in for the stock. A goal does not wait for that."""
+        # (What is had needs no recipe looked up, and the first look at the pack's book takes minutes.)
+        out = self._plan(wants, stock, tools, idly, False)
+        return self._plan(wants, stock, tools, idly, True) if out is None else out
+
+    def _plan(self, wants, stock, tools, idly, whole):
+        """With ways looked up for the `whole` of what is wanted, or only for what there is too little of: None if that was not
+        enough, because one goal used up what another was thought to have."""
         self.pool, self.kept, self.digging, self.more = Counter({k: n for k, n in stock.items() if n > 0}), Counter(tools or {}), Counter(), False
         self._ways.clear()
+        self.whole, self.short, self.vain = whole, False, 0
         self._of, self._order_of, self.round = {}, None, set()
         out = self.out = Plan()
         self.coming, self.givers = {}, {}
@@ -209,7 +218,15 @@ class Planner:
                 self.givers.setdefault(name, []).append(w.id)
         self.gives = {w.id: w.gives for w in wants}
         wants = self._order(wants)
-        self.cost = self._costs(self._explore([k for w in wants for k in w.needs]))
+        late, pool, look = self.book.late, Counter(self.pool), []
+        for w in wants:
+            for k in narrow_first(w.needs):
+                if self._take(k, w.needs[k]) > 0 or whole:
+                    look.append(k)
+        self.pool = pool
+        self._of.clear()        # (Which items go by a kind may be known only once its ways are.)
+        self.cost = self._costs(self._explore(look))
+        self.reading = out.reading = self.book.late > late
         for w in wants:
             if w.idle and idly:
                 for item, n in idly.items():
@@ -220,6 +237,8 @@ class Planner:
             self.shut = {name for name, by in self.givers.items() if not self.machines.get(name) and all(w.id in self.over[g] for g in by)}
             for kind in narrow_first(w.needs):
                 self._need(kind, w.needs[kind], (), None)
+                if self.short:
+                    return None
                 if w.lay and kind not in out.missing.get(w.id, ()):
                     self.pool[kind] += w.needs[kind]
         self._rank(wants)
@@ -276,6 +295,19 @@ class Planner:
     def _need(self, kind, n, path, user):
         n = self._take(kind, n)
         kinds = self.book.kinds
+        if n > 1e-9 and self.cost.get(kind, DEAD) >= DEAD:
+            if self.reading:
+                # (Any way taken now would be the first to come, not the best.)
+                self.out.missing.setdefault(self.want, {})[kind] = "the recipe book is still being read"
+                return
+            if kind not in self.cost and not self.whole:
+                self.short = True
+                return
+            # (There is no whole way to it. What can be done of it is done all the same, but the pack has endless such chains.)
+            self.vain += 1
+            if len(path) > 100 or self.vain > 3000:
+                self.out.missing.setdefault(self.want, {})[kind] = "too many steps away"
+                return
         while n > 1e-9:
             best, least, lit = None, INF, []
             ways = self.ways(kind)

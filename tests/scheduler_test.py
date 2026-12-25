@@ -149,6 +149,89 @@ class Planning(unittest.TestCase):
         self.assertEqual("gregtech:gt.metaitem.01@13", whole("gregtech:gt.metaitem.01@13"))
 
 
+class Reading(unittest.TestCase):
+    """A recipe book that is slow to come, cut short, or another server's."""
+
+    def slow(self, seconds, asked, fake=None):
+        fake = fake or Fake()
+
+        def ask(order, **q):
+            asked.append((order, q["what"]))
+            time.sleep(seconds)
+            return fake(order, **q)
+        return ask
+
+    def test_what_is_had_is_not_looked_up(self):
+        asked = []
+        plan = Planner(book(self.slow(0, asked))).plan([Want("w", {"gt:hull@0": 2})], {"gt:hull@0": 2})
+        self.assertFalse(plan.steps or plan.missing or asked)
+
+    def test_a_goal_that_used_up_what_another_counted_on(self):
+        plan = Planner(book(Fake())).plan([Want("a", {"minecraft:chest@0": 1}, 1), Want("b", {"minecraft:planks@0": 8})], {"minecraft:planks@0": 8})
+        self.assertFalse(plan.missing)
+        self.assertEqual(8, sum(s.runs * n for s in plan.steps.values() for k, n in s.recipe.out.items() if "plank" in k))
+
+    def test_work_goes_on_while_the_book_is_read(self):
+        asked = []
+        b = book(self.slow(0.05, asked))
+        wants, notes = [Want("logs", {"ore:logWood": 5}), Want("hull", {"gt:hull@0": 1})], []
+        for _ in range(100):
+            begun = time.monotonic()
+            b.hurry(0.02)
+            plan = Planner(b, {"furnace": 2, "primitiveblastfurnace": 1}).plan(wants, {})
+            self.assertLess(time.monotonic() - begun, 1)
+            self.assertGreaterEqual(plan.gathered()["ore:logWood"], 5)
+            if not plan.reading:
+                break
+            notes += plan.missing.get("hull", {}).values()
+            time.sleep(0.02)
+        b.close()
+        self.assertEqual({"the recipe book is still being read"}, set(notes))
+        self.assertFalse(plan.reading or plan.missing)
+        self.assertEqual(len(asked), len(set(asked)))
+
+    def test_a_book_of_another_server(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "recipes.json")
+            b = Book(Fake(), path)
+            b.ways("gt:hull@0"), b.ways("gt:steel@0"), b.save()
+            with open(path) as f:
+                kept = json.load(f)
+            for foreign in False, True:
+                if foreign:
+                    for k, a in kept.items():
+                        for r in a.get("crafting", ()):
+                            r["takes"] = ["Mud [other:mud@0]"]
+                        a.pop("machines", None)
+                    with open(path, "w") as f:
+                        json.dump(kept, f)
+                asked, told = [], io.StringIO()
+                with contextlib.redirect_stderr(told):
+                    b = Book(self.slow(0, asked), path)
+                    for _ in range(20):
+                        b.hurry(1)
+                        ways = b.ways("gt:hull@0")
+                        time.sleep(0.01)
+                    b.close()
+                self.assertEqual(foreign, "are not this server's" in told.getvalue())
+                self.assertFalse(any("other:mud@0" in r.takes for r in ways))
+
+    def test_an_answer_that_was_cut(self):
+        ores = [{"makes": {"id": "gt:ingot", "meta": 1, "count": 1}, "of": "Ore %d [gt:ore@%d]" % (i, i)} for i in range(90)]
+        for most, there in (1000, 90), (40, 40):
+            asks, told = [], io.StringIO()
+
+            def ask(order, what, limit, machine=None):
+                asks.append(what)
+                return {"ok": True, "furnace": ores[:min(limit, most)], "crafting": []} if order == "recipes" else {"ok": True, "items": []}
+            with contextlib.redirect_stderr(told):
+                b = Book(ask)
+                for i in range(1, 6):
+                    self.assertEqual(there if i == 1 else 0, len({min(r.takes) for r in b.ways("gt:ingot@%d" % i)}))
+            # (A mod that never tells more is not asked twice for ever.)
+            self.assertEqual((10, False) if most == 1000 else (8, True), (len(asks), "gives no more than 40" in told.getvalue()))
+
+
 class Playing(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

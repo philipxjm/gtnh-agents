@@ -496,7 +496,8 @@ final class Control {
             // 'of': what is made of a thing, instead of what makes it.
             boolean of = q.has("of");
             Spec what = new Spec(str(q, of ? "of" : "what"));
-            int limit = Math.max(1, Math.min(40, num(q, "limit", 8).intValue()));
+            // (The scheduler wants every way there is; a planner who asks for eight gets eight.)
+            int limit = Math.max(1, Math.min(2000, num(q, "limit", 8).intValue()));
             String machine = q.has("machine") ? str(q, "machine") : null;
             List<Map<String, Object>> machines = Machines.recipes(what, of, machine, limit);
             if (of) {

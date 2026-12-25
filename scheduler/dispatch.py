@@ -70,6 +70,7 @@ class Scheduler:
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
         self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
+        self.patience = None        # seconds a round waits for recipes that are not known yet; None: till all are
 
     # ------------------------------------------------------------------------------------------ the board
 
@@ -110,6 +111,14 @@ class Scheduler:
 
     def tick(self):
         """Look, plan and hand out once. Answers with the plan."""
+        try:
+            return self._tick()
+        finally:
+            # (Whatever broke off, what was read of the recipe book is kept.)
+            if self.book:
+                self.book.save()
+
+    def _tick(self):
         self.ticks()
         if self.held:
             # (A planner has stopped time to think. A job posted now would let it go on.)
@@ -128,7 +137,6 @@ class Scheduler:
                     return None
                 plan = self.think(seen)
             self.act(seen, plan)
-        self.book.save()
         return plan
 
     @staticmethod
@@ -140,6 +148,8 @@ class Scheduler:
         c = self.world.config()
         told = json.dumps([c["gather"], c["routes"], c["kits"], c.get("fuels")])
         if told != self.told:
+            if self.book:
+                self.book.close()
             book = Book(self.mod, "%s/recipes.json" % self.world.dir, **({"fuels": c["fuels"]} if c.get("fuels") else {}))
             for g in c["gather"]:
                 book.add_source(g)
@@ -153,6 +163,8 @@ class Scheduler:
     def look(self):
         s = Seen()
         s.config = self.rules()
+        if self.patience is not None:
+            self.book.hurry(self.patience)
         if not s.config["base"]:
             raise Down("nobody has said where the base is: scheduler base X Y Z")
         s.jobs = self.jobs()
@@ -526,6 +538,8 @@ class Scheduler:
         lost = plan.missing.get(j["id"])
         if there:
             status, note = "taken", "all there, and kept for you: release it when it is used"
+        elif lost and plan.reading:
+            status, note = "taken", "the recipe book is still being read"
         elif lost:
             k, reason = next(iter(lost.items()))
             status, note = "blocked", "missing: %s: %s%s" % (self.name(k), reason, " (and %d more)" % (len(lost) - 1) if len(lost) > 1 else "")
@@ -809,7 +823,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ for good
 
     def run(self, rest=2):
-        down = None
+        down, self.patience = None, 3
         while True:
             try:
                 self.tick()
