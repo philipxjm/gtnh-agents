@@ -146,8 +146,8 @@ final class Tools {
             "player:string!:whom to follow", "range:number:how near to keep, in blocks (3 unless given)",
             "ticks:integer:for how long (12000 unless given, 72000 at most)", WAIT);
         tool("items", "Find things by what they are called: every kind a recipe or the ore dictionary knows whose name (or id) has all the words given. Answers with "
-            + "each one's kind (\"mod:name@meta\", as every other tool takes it) and label. Use it before guessing an id.", "like:string!:words of the name (\"bronze plate\")",
-            "limit:integer:how many to list (20 unless given)");
+            + "each one's kind (\"mod:name@meta\", as every other tool takes it) and label. Use it before guessing an id.", "like:string:words of the name (\"bronze plate\")",
+            "what:string:instead: every kind these words stand for, as for 'find' (\"ore:logWood\")", "limit:integer:how many to list (20 unless given)");
         tool("quests", "The pack's quest book (the game's own guide to what to do next), for a player: with nothing more, each quest line's count and the "
             + "quests open now with what each wants; with 'like', the quests whose name or text has the words; with 'id', one quest in full (its text explains "
             + "the how and why of the pack). Read only.", NAME, "player:string:whose book (a player in the world); the agent's own unless given",
