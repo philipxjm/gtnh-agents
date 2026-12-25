@@ -662,6 +662,23 @@ abstract class Skill extends Routine {
         return reach(x, y, z, 200, 2000, beside);
     }
 
+    /**
+     * Come, on foot, to where a face of a block can be touched, or with 'toward' a place on it that means that side to
+     * GregTech's tools.
+     */
+    protected final Map<String, Object> approachFace(int x, int y, int z, int side, int toward, int ticks) {
+        if (faced(x, y, z, side, toward) != null && settled()) return Agent.yes();
+        Navigate n = new Navigate(Pathfinder.reach(p(), x, y, z, false, side, toward), "where the block at " + x + " " + y + " " + z + " can be clicked " + (toward < 0 ? "on side " + side : "for side " + toward), 3D, false, ticks);
+        n.nodes = 6000;
+        Map<String, Object> r = sub(n);
+        land();
+        return r;
+    }
+
+    protected final MovingObjectPosition faced(int x, int y, int z, int side, int toward) {
+        return toward < 0 ? Agent.sight(w(), a.eye(), x, y, z, a.reach(), side, null) : Agent.grid(w(), a.eye(), x, y, z, a.reach(), side, toward, p().inventory.getCurrentItem(), null, null);
+    }
+
     /** When this tick's share of a long reckoning began. */
     private long reckoning;
 

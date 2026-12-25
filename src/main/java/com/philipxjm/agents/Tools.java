@@ -315,6 +315,9 @@ final class Tools {
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled); a full bucket is "
                 + "emptied against the face clicked (lava or water put into the cell on that side of the block)",
+            "toward:integer:with 'at' and a GregTech wrench, wire cutter or the like: the side of the block (0-5) the tool is to act on: a pipe or cable is joined or "
+                + "parted there, a machine's output turned there. The place clicked is chosen so (the middle of a face is that face, its edges the sides they are at, its "
+                + "corners the side behind), from where the agent can see it",
             "sneak:boolean:with 'at' or 'on': click it crouching (a chest or a machine is not opened but built against; a GregTech screwdriver, wrench or "
                 + "soldering iron does its other work)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
