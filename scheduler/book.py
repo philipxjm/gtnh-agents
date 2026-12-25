@@ -3,7 +3,7 @@
 A *kind* is written as everywhere in the mod: "mod:name@meta" (one item), "mod:name" (any meta), "ore:logWood",
 several with | between, and here also "fluid:water" (in mB).
 """
-import functools, hashlib, json, math, os, re
+import functools, hashlib, json, math, os, re, sys
 from dataclasses import dataclass, field
 
 from .world import Down
@@ -158,6 +158,7 @@ class Book:
         self.kinds, self.route, self.sources, self.hints = Kinds(), [], [], {}
         self.kits = {}          # {machine: {needs, gives, build (seconds)}}: what one more takes
         self.answers, self.known, self.dirty, self.deaf = {}, {}, False, False
+        self.unread = set()     # recipes that could not be made out, each told of once
         if cache and os.path.exists(cache):
             with open(cache, encoding="utf-8") as f:
                 self.answers = json.load(f)
@@ -329,17 +330,33 @@ class Book:
 
     def _names(self, kind, answer):
         """Learn from an answer which items go by an ore name: those it says are made for it, and those cells name."""
-        for r in answer.get("crafting", []) + answer.get("furnace", []):
+        def made(r):
             self._made(kind, r["makes"])
             for cell in r.get("takes", ()):
                 if cell:
                     self._cell(cell)
+
+        def machine(r):
+            made = [self._words(w) for w in r.get("makes", ())]
+            # (Which of several outputs goes by the name is not said.)
+            if len(made) == 1:
+                self.kinds.learn(kind, made[0][0])
+
+        for r in answer.get("crafting", []) + answer.get("furnace", []):
+            self._try(kind, made, r)
         if "|" not in kind and kind.startswith("ore:"):
             for r in answer.get("machines", ()):
-                made = [self._words(w) for w in r.get("makes", ())]
-                # (Which of several outputs goes by the name is not said.)
-                if len(made) == 1:
-                    self.kinds.learn(kind, made[0][0])
+                self._try(kind, machine, r)
+
+    def _try(self, kind, how, r):
+        """how(r); None and a warning if the recipe cannot be made out. One that is odd must not stop all the others."""
+        try:
+            return how(r)
+        except (LookupError, TypeError, ValueError, AttributeError) as e:
+            words = json.dumps(r, default=str)
+            if words not in self.unread:
+                self.unread.add(words)
+                print("a recipe for %s was left out, it could not be read (%s: %s): %s" % (kind, type(e).__name__, e, words[:300]), file=sys.stderr, flush=True)
 
     def _made(self, kind, st):
         item = "%s@%s" % (st["id"], st["meta"])
@@ -371,7 +388,8 @@ class Book:
 
     def _words(self, w):
         """"3 Iron Ingot [minecraft:iron_ingot@0] (25% of the time)" or "144 mB molten.iron": (kind, how many)."""
-        m = re.match(r"(\d+) mB (\S+)$", w)
+        # (Some liquids go by names with spaces: "1000 mB formic acid". An item always has its id in brackets.)
+        m = re.match(r"(\d+) mB ([^\[\]]+)$", w)
         if m:
             return "fluid:" + m.group(2), int(m.group(1))
         ids = self._label(w)
@@ -382,39 +400,44 @@ class Book:
         return ids[-1], (int(n.group(1)) if n else 1) * (int(chance.group(1)) / 100 if chance else 1)
 
     def _read(self, kind, answer):
-        for r in answer.get("crafting", ()):
-            takes, tools = {}, []
-            for cell in r.get("takes", ()):
-                k = self._cell(cell) if cell else None
-                if k is None:
-                    continue
-                if TOOL.match(k):
-                    if k not in tools:
-                        tools.append(k)
-                else:
-                    takes[k] = takes.get(k, 0) + 1
-            yield Recipe(HAND, {self._made(kind, r["makes"]): r["makes"]["count"]}, takes, tuple(tools), table=bool(r.get("table")))
-        for r in answer.get("furnace", ()):
-            of = self._label(r["of"])[-1]
-            yield from self._fuelled(Recipe(FURNACE, {self._made(kind, r["makes"]): r["makes"]["count"]}, {of: 1}, ticks=200))
-        for r in answer.get("machines", ()):
-            if "more" in r:
+        for sort, how in (("crafting", self._crafted), ("furnace", self._smelted), ("machines", self._machined)):
+            for r in answer.get(sort, ()):
+                yield from self._try(kind, functools.partial(how, kind), r) or ()
+
+    def _crafted(self, kind, r):
+        takes, tools = {}, []
+        for cell in r.get("takes", ()):
+            k = self._cell(cell) if cell else None
+            if k is None:
                 continue
-            out, takes, tools = {}, {}, []
-            for w in r.get("makes", ()):
-                k, n = self._words(w)
-                if n > 0:
-                    out[k] = out.get(k, 0) + n
-            for w in r.get("takes", ()):
-                k, n = self._words(w)
-                if n:
-                    takes[k] = takes.get(k, 0) + n
-                else:
+            if TOOL.match(k):
+                if k not in tools:
                     tools.append(k)
-            made = Recipe(r["machine"], out, takes, tuple(tools), r.get("ticks", 0))
-            if r["machine"] in CASTING:
-                # (The mod says in words what melts to the metal, if one thing does.)
-                m = re.search(r"; 1 [^;]*\[([^\[\]]+)\] melts to (\d+) mB", r.get("note") or "")
-                yield from self._cast(made, {k: (m.group(1), int(m.group(2))) for k in takes if k.startswith("fluid:")} if m else {})
-            elif out:
-                yield made
+            else:
+                takes[k] = takes.get(k, 0) + 1
+        return [Recipe(HAND, {self._made(kind, r["makes"]): r["makes"]["count"]}, takes, tuple(tools), table=bool(r.get("table")))]
+
+    def _smelted(self, kind, r):
+        of = self._label(r["of"])[-1]
+        return self._fuelled(Recipe(FURNACE, {self._made(kind, r["makes"]): r["makes"]["count"]}, {of: 1}, ticks=200))
+
+    def _machined(self, kind, r):
+        if "more" in r:
+            return []
+        out, takes, tools = {}, {}, []
+        for w in r.get("makes", ()):
+            k, n = self._words(w)
+            if n > 0:
+                out[k] = out.get(k, 0) + n
+        for w in r.get("takes", ()):
+            k, n = self._words(w)
+            if n:
+                takes[k] = takes.get(k, 0) + n
+            else:
+                tools.append(k)
+        made = Recipe(r["machine"], out, takes, tuple(tools), r.get("ticks", 0))
+        if r["machine"] in CASTING:
+            # (The mod says in words what melts to the metal, if one thing does.)
+            m = re.search(r"; 1 [^;]*\[([^\[\]]+)\] melts to (\d+) mB", r.get("note") or "")
+            return self._cast(made, {k: (m.group(1), int(m.group(2))) for k in takes if k.startswith("fluid:")} if m else {})
+        return [made] if out else []
