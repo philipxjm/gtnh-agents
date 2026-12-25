@@ -35,8 +35,9 @@ the director, who picks the moment. **Java changes are never tried on the server
 
 Everything in a lab plot may be looked at. That holds for the lab alone.
 
-The steam age modules have passed on the full pack. Go by the `status` lines for the rest, in the order of the route: `coke_ovens`,
-then LV power and machines, then the electric blast furnace. `brain/route/MV.md` ends with what is still to check, the most
+Most modules have passed on the full pack; the `status` lines say which have not. How agents build them for real is
+`modules/build.py`. It has been tried in a made-up world only: `tests/assemble_live.py`, on a test server, is what
+is still to pass, and comes before new modules. `brain/route/MV.md` ends with what is still to check, the most
 important first. What only a test server can answer there is your work as well.
 
 ## The first of a kind
@@ -53,6 +54,7 @@ more than a clever one nobody posts. A new routine goes into the table of `scrip
 ## When something is stuck
 
 - Not to be mended soon: say so on the job (`job {id, note}`), tell its team a way round by the ordinary orders, and drop it.
+  Never a milestone: what comes after it would wait.
 - A stuck `still` is told to the job's own team. If it comes again and again from one routine, it is yours.
 - The mod itself is wrong: write what was ordered, what came back and the line of `logs/gtnhagents.log`; tell the director.
 

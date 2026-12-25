@@ -89,13 +89,13 @@ tests:
       - {put: "gregtech:gt.metaitem.01@2697", count: 10, at: [NE, 1, 0, 1], tick: 4500}
       - {put: "gregtech:gt.metaitem.01@2699", count: 5, at: [NE, 1, 0, 1], tick: 4500}
       - {put: "gregtech:gt.metaitem.01@2625", count: 34, slot: 5, at: [SW, 4, 0, 1], tick: 4500}
-      - {put: "gregtech:gt.metaitem.01@2625", count: 34, slot: 5, at: [SW, 4, 0, 3], tick: 4500}
+      - {put: "gregtech:gt.metaitem.01@2625", count: 34, slot: 5, at: [SW, 5, 0, 3], tick: 4500}
       - {put: "gregtech:gt.integrated_circuit@1", slot: 4, at: [SW, 5, 0, 1], tick: 4500}
       - {put: "minecraft:iron_ingot", count: 16, slot: 5, at: [SW, 5, 0, 1], tick: 4500}
     expect:
       - {item: "ore:ingotAluminium", min: 4, max: 4, at: [NE, 3, 0, 1]}
       - {item: "gregtech:gt.metaitem.01@2697", min: 10, at: [SW, 4, 0, 1]}
-      - {item: "gregtech:gt.metaitem.01@2697", min: 10, at: [SW, 4, 0, 3]}
+      - {item: "gregtech:gt.metaitem.01@2697", min: 10, at: [SW, 5, 0, 3]}
       - {item: "ore:plateIron", min: 16, at: [SW, 5, 0, 1]}
   - name: before_the_last_boilers
     about: Without the boilers of SE, those of NW and SW2 carry the furnace through a whole run of aluminium while the workshop rests.

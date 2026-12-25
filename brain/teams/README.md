@@ -81,11 +81,14 @@ itself. Do not poll `state`, `jobs` or `runs`.
 | `unseen` | scouting's; scouts go by themselves. **Never work round it**: what nobody has seen is not known |
 | `bug`, a script that does not load | engineering's |
 | `args` on a job of your own | mend it: `python -m scheduler retry ID`, with the new `args` set by `job {id, args}` first |
-| `still`, `other`, or failed three times | read the note, change something, then `retry ID`; or `drop ID` and go another way |
+| `still`, `other`, or failed three times | read the note, change something, then `retry ID`; or `drop ID` and go another way (not a milestone, see below) |
 
 - Never retry a thing unchanged twice.
 - `drop` does not stop an agent already at it: `python scripts/run.py stop rN` does (`run.py runs` tells which). Drop
   first, then stop: a job that is only stopped is handed out again.
+- **Never drop a milestone to be rid of it.** A dropped one is not a reached one: what comes after it waits until it is put up
+  again. If it is not needed after all, `python -m scheduler release ID` lets the rest go on. To have it back, ask the
+  director. A dropped job of your own holds up nothing.
 - A team with two Claudes claims what it takes on: `python -m scheduler stuck ID --claim NAME`. A claimed job is not tried
   again by itself, so end with `retry` or `drop`.
 
@@ -113,6 +116,9 @@ Say so in your notes. One agent a team at the most.
 - **Agents know what they have seen, no more.** Do not get at the world another way: no commands, no reading of the
   save, no seed. Not finding a thing is a result; send a scout.
 - **Only Ada claims quest rewards.** Any agent may tick a quest (`tick`) or hand things in (`handin`).
+- **Mind quicksand.** It looks like ground and swallows whoever steps in; some lies near the base. `ground` marks it `%`.
+  Agents steer round what they have seen of it, and one that falls in digs itself out. So order nobody to dig, build, stand
+  or lay a path on it, and write in your notes where it is.
 - **Never teleport an agent that has an order running.** Only the director moves agents so, at a start, with the order stopped
   first.
 - **`"built": true` on a harvest** only for a field our own agents planted. Never to make a way or get materials.

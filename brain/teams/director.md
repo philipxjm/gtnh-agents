@@ -12,7 +12,8 @@ programs, quests, talking with Richie.
 2. `watch.py director --fresh --minutes 0` and `watch.py --goals`.
 3. Look at the base once: MCP `base`, `store {look: "new"}`, `quests` through Ada.
 4. If the route is not on the board yet, post it (below).
-5. Set down the lots in your notes: which box is for which module, where nobody digs.
+5. Set down the lots in your notes: which box is for which module, where nobody digs. Look at each with `ground` first: a lot is
+   level, seen, free of `#`, `~` (water) and `%` (quicksand), with room to walk all round.
 
 ## The route
 
@@ -29,7 +30,10 @@ furnaces, dug from the first hour, with no machine. The rest of `mv.json` can go
   twenty-four. More do not pay (`brain/route/MV.md`).
 - Name what you want of the rest of `mv.json` with `--only`: without it all goes up, those two as well.
 - What comes after a held milestone waits for its `begin` or `release`. See that the teams do it at once.
-- A dropped milestone is not a reached one: what comes after it waits until `route.py --post` puts it up again or somebody uses `release`. So never drop a milestone that others wait for just to tidy up.
+- A dropped milestone is not a reached one: what comes after it waits until `route ... --post` puts it up again, or until
+  `release ID` lets the rest go on without it. So never drop one that others wait for just to tidy up.
+- "The way to the Nether" (or to the Twilight Forest) is put up again only when the milestone it opens the way for is dropped too:
+  drop both, then post the route again. Do not `release` it instead: the scheduler would take the way for open.
 - The start of the play world is before the route: it begins with a flint pickaxe in hand. The first goals of a session
   come from the session's plan, which also says what each team is to have done and when. Where it and these pages differ
   on who does what, the plan holds.
