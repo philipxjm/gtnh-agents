@@ -33,10 +33,21 @@ final class Load {
     static boolean bound = true;
     /** The least worth beginning with, and the most one agent takes at a turn. */
     private static final long CRUMB = 300_000L, SLICE = 3_000_000L;
+    /** Who has waited for so many ticks has a turn whatever comes of the tick. */
+    private static final int PATIENCE = 20;
 
     private static long tickBegan = System.nanoTime(), tickEnded = tickBegan, allowed, thought, beside;
+    /** What was thought over the bound in the last tick; how many asked for time in this tick and in the last. */
+    private static long over;
+    private static int asking, askedBefore;
     /** Whose turn is first in the next tick. */
     private static int first;
+
+    /** An agent that looks for a way: for how many ticks it was left without time for it. */
+    static final class Think {
+
+        private int waited;
+    }
 
     /** A server tick begins. */
     static void tickBegins() {
@@ -51,20 +62,32 @@ final class Load {
         share(agents);
         long gone = System.nanoTime() - tickBegan;
         // (What the agents' turn takes beside the reckoning, their eyes and bodies, comes yet: as much as of late.)
-        allowed = Math.max(least, Math.min(most, until - gone - beside));
+        // (And what a single step ran over in the last tick is made up for in this one.)
+        allowed = Math.max(least, Math.min(most, until - gone - beside) - over);
         thought = 0L;
+        askedBefore = asking;
+        asking = 0;
     }
 
     /** And ends. */
     static void agentsEnd() {
         tickEnded = System.nanoTime();
+        over = bound ? Math.max(0L, thought - allowed) : 0L;
     }
 
-    /** How long an agent may reckon now, in nanoseconds: none when this tick's share is used up. */
-    static long slice() {
+    /**
+     * How long an agent may reckon now, in nanoseconds; 0: not in this tick. Those that look for a way have equal parts
+     * of the time (as many are reckoned with as asked in the last tick, or in this one so far).
+     */
+    static long slice(Think t) {
         if (!bound) return SLICE;
-        long left = allowed - thought;
-        return left < CRUMB ? 0L : Math.min(SLICE, left);
+        long turn = Math.min(allowed - thought, Math.max(CRUMB, allowed / Math.max(++asking, askedBefore)));
+        if (turn < CRUMB) {
+            if (++t.waited <= PATIENCE) return 0L;
+            turn = CRUMB;
+        }
+        t.waited = 0;
+        return Math.min(SLICE, turn);
     }
 
     /** How much of a tick all the agents together may reckon, in milliseconds; 0 for no bound. */
@@ -110,11 +133,12 @@ final class Load {
         add(SEARCH, nanos);
     }
 
-    /** The agents in the order of this tick: another one first each time, so that the last is not always left without. */
+    /** The agents in the order of this tick: who has waited longest for time to think, and else another one first each time. */
     static List<Agent> turns(java.util.Collection<Agent> all) {
         List<Agent> out = new ArrayList<>(all);
         if (out.size() > 1) java.util.Collections.rotate(out, -(first++ % out.size()));
         if (first < 0) first = 0;
+        out.sort((a, b) -> Integer.compare(b.think.waited, a.think.waited));
         return out;
     }
 

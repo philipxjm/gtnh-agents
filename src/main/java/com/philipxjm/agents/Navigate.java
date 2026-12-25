@@ -92,7 +92,7 @@ final class Navigate extends Task {
             }
             thought++;
             // (Out of the time all of them share: with none left this tick, it stands and thinks on in the next.)
-            long slice = Load.slice();
+            long slice = Load.slice(a.think);
             if (slice == 0L) return null;
             long since = System.nanoTime();
             boolean done = search.step(slice);

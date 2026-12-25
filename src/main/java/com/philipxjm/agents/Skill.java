@@ -676,9 +676,13 @@ abstract class Skill extends Routine {
         long now = System.nanoTime();
         if (now - reckoning < share) return;
         Load.thought(now - reckoning);
-        do {
-            pause();
-        } while ((share = Load.slice()) == 0L);
+        pause();
+        reckon();
+    }
+
+    /** Begin a reckoning, or go on with it: when there is time for it. */
+    private void reckon() {
+        while ((share = Load.slice(a.think)) == 0L) pause();
         reckoning = System.nanoTime();
     }
 
@@ -700,8 +704,7 @@ abstract class Skill extends Routine {
                 if (++still >= 2) break;
             } else still = 0;
             was = c;
-            reckoning = System.nanoTime();
-            share = Load.slice();
+            reckon();
             Burrow.Plan plan = Burrow.plan(p(), c[0], c[1], c[2], goal, Inv.count(p(), fill()), 40000, 3, raising, this::breathe);
             // (Aloft with no way down, on a tree's top, a ledge: a drop that hurts is taken, as far as the body can bear.)
             int deep = Math.min(9, 3 + (int) (p().getHealth() - 8F));
@@ -766,7 +769,7 @@ abstract class Skill extends Routine {
             }
             for (int[] d : s.digs) {
                 Block b = w.getBlock(d[0], d[1], d[2]);
-                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null) continue;
+                if (b.isAir(w, d[0], d[1], d[2]) || b.getCollisionBoundingBoxFromPool(w, d[0], d[1], d[2]) == null && !Terrain.quicksand(b, w.getBlockMetadata(d[0], d[1], d[2]))) continue;
                 // (Taken for rock when the way was reckoned, and seen now to be none: another way is looked for.)
                 if (!Burrow.breakable(p(), d[0], d[1], d[2])) return "the " + Agent.blockName(b) + " at " + d[0] + " " + d[1] + " " + d[2] + " is not broken to get by";
                 if (Burrow.lavaBy(w, d[0], d[1], d[2])) return "lava by the block at " + d[0] + " " + d[1] + " " + d[2];

@@ -25,6 +25,23 @@ each, so small differences mean nothing. Times are ms of a 50 ms tick.
 - Not measured: with a game client running, longer than half a minute, the bounds `agents.look` and `agents.think` as they
   are now (they leave room for the eyes and bodies), a big base.
 
+## The time for ways
+
+24 agents that only walk, view-distance 6, three counts of 20 to 25 s each in turns, other programs running. How far
+they get varies by a fifth and more from count to count.
+
+| Eyes, each | Ways, shared | TPS | Tick, 95 % under | Ways, 95 % under | Walked, each |
+|---|---|---|---|---|---|
+| 400 us | no bound | 17 | 76 | 28 | 2.05 blocks/s |
+| 400 us | 15 ms, equal parts | 20 | 60 | 13 | 1.2 |
+| 100 us | no bound | 17 | 86 | 35 | 1.7 |
+| 100 us | 15 ms, equal parts | 21 | 48 | 15 | 1.9 |
+
+- The second pair was counted with an earlier form of the equal parts, not again with this one.
+- In a full tick (first pair) the ways get what is left, and the agents stand longer. With eyes that cost less there is
+  no such price: what is saved elsewhere is walked.
+- Young searches first, before long ones, was tried: no better than equal parts.
+
 ## The chunk that loaded itself
 
 Once, with 24 agents set down anew over land saved before, an 8 GB heap filled in seconds. Hodgepodge gives every thread
