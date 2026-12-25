@@ -548,6 +548,95 @@ class Playing(unittest.TestCase):
         id = self.goal(fake, {"gt:steel@0": 2})
         self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
 
+    def test_what_is_laid_by_is_not_drawn_on_by_who_waits(self):
+        """Sixty-four planks to lay by, and a chest that will use some: nobody is free to make it, for many rounds."""
+        fake = Fake(1, {"minecraft:planks@0": 16})
+        lay = self.goal(fake, {"ore:plankWood": 64}, lay=True)
+        self.goal(fake, {"minecraft:chest@0": 2}, after=[lay])
+        fake.do_job(goal="Something of a team's own", routine="rounds", args={}, status="taken", who="Body00", data={"needs": {}})
+        fake.runs["Body00"] = {"job": "j3", "until": fake.now + 1e6, "phase": 0}
+        s = self.sched(fake, self.world(levels={}))
+        for _ in range(6):
+            fake.now += 2
+            s.tick()
+        self.assertEqual(64, data(fake.all[lay])["needs"]["ore:plankWood"])
+        self.assertNotEqual("done", fake.all[lay]["status"])
+
+    def lossy(self, fake, lose):
+        """The answer to the first post that `lose` holds for is lost, though it was carried out."""
+        do, lost = fake.do_job, []
+
+        def job(**q):
+            a = do(**q)
+            if not lost and lose(q):
+                lost.append(q)
+                return {"ok": False, "error": "timed out"}
+            return a
+        fake.do_job = job
+        return lost
+
+    def rounds(self, fake, s, done, most=3000):
+        for _ in range(most):
+            fake.now += 2
+            fake.work()
+            try:
+                s.tick()
+            except Down:
+                pass
+            if done():
+                return
+        self.fail("never done")
+
+    def test_a_lost_answer_does_not_double_what_comes_after(self):
+        fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})
+        lost = self.lossy(fake, lambda q: "id" not in q and (q.get("data") or {}).get("phase") == "collect")
+        id = self.goal(fake, {"gt:steel@0": 2})
+        self.rounds(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
+        self.assertTrue(lost)
+        self.assertEqual(1, sum(j.get("routine") == "collect" for j in fake.all.values()))
+
+        fake = Fake(2)
+        fake.do_job(goal="Water the field", routine="rounds", args={}, data={"every": 100})
+        lost = self.lossy(fake, lambda q: "id" not in q and (q.get("data") or {}).get("every"))
+        self.rounds(fake, self.sched(fake, self.world(levels={})), lambda: sum(j["status"] == "done" for j in fake.all.values()) == 4)
+        self.assertTrue(lost)
+        self.assertLessEqual(sum(j["status"] in ("open", "taken") for j in fake.all.values()), 1)
+
+    def test_who_left_since_the_look_blocks_nothing(self):
+        fake = Fake(2, {"minecraft:log@0": 4})
+        start = fake.start
+
+        def gone(body, job):
+            if body == "Body00":
+                fake.names = ["Body01"]
+                return {"ok": False, "kind": "args", "error": "no agent Body00 in the world"}
+            return start(body, job)
+        fake.start = gone
+        id = self.goal(fake, {"minecraft:planks@0": 8})
+        s = self.sched(fake, self.world(levels={}))
+        self.play(fake, s, lambda: fake.all[id]["status"] == "done")
+        self.assertEqual([], [j for j in fake.all.values() if j["status"] == "blocked"])
+
+    def test_a_dropped_milestone_can_be_put_up_again(self):
+        fake, world = Fake(3), self.world(levels={})
+        s, kind = self.sched(fake, world), Book().load_route(self.ROUTE)
+        one, two = milestones(s, self.ROUTE, kind, "director", ["one", "two"])
+        fake.do_job(id=one["id"], status="dropped")
+        s.tick()
+        self.assertEqual([], world.config()["reached"])
+        self.assertEqual(["one"], [data(j)["milestone"] for j in milestones(s, self.ROUTE, kind, "director", ["one", "two"])])
+
+    def test_a_route_broken_off_is_gone_on_with(self):
+        """Between what opens the way to a milestone and the milestone itself."""
+        fake, world = Fake(3), self.world(levels={})
+        s, kind = self.sched(fake, world), Book().load_route(self.ROUTE)
+        self.assertTrue(self.lossy(fake, lambda q: q["goal"] == "the way there") == [])
+        with self.assertRaises(Down):
+            milestones(s, self.ROUTE, kind)
+        milestones(s, self.ROUTE, kind)
+        self.assertEqual({"one", "two", "three first", "three"}, {data(j)["milestone"] for j in fake.all.values()})
+        self.assertEqual(4, len(fake.all))
+
     def test_each_is_called_off_once(self):
         """He puts away what he has first, and is told no more than once meanwhile."""
         fake, told = Fake(2), []
