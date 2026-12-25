@@ -224,7 +224,8 @@ class Scheduler:
             own = j["status"] == "taken" and j.get("routine") and d.get("needs")
             if not (own or j["status"] == "taken" and "step" in d or cooking or d.get("phase") == "collect" and j["status"] in GOING):
                 continue
-            makes = d.get("makes") or {}
+            # (What nobody can get out of a machine is not counted on; the machine is taken all the same.)
+            makes = {} if j["status"] == "blocked" else d.get("makes") or {}
             if s.free and j["status"] == "taken" and d.get("secs") and s.now - j["updated"] / 1000 > 30 + 2 * d["secs"]:
                 # (He is long over his time, and hands are free: only what he has already is counted on, and another goes too.)
                 mine = s.carried.get(j.get("who"), Pool(self.book.kinds))
@@ -328,7 +329,7 @@ class Scheduler:
                 elif kind == "full" and ours and d.get("phase") != "collect":
                     # (Nothing is wrong with the way. It is begun afresh when there is room.)
                     self.post(id=j["id"], status="dropped", expect="blocked", note="there was no room: begun again when there is")
-                elif kind in AGAIN and d.get("tries", 0) + 1 < TRIES and not d.get("claim"):
+                elif kind in AGAIN and d.get("tries", 0) + 1 < (3 * TRIES if kind == "time" and d.get("phase") == "collect" else TRIES) and not d.get("claim"):
                     self.again(j, "%s: %s" % (kind, words), "blocked")
             elif j["status"] == "done" and d.get("machine_new"):
                 new = d.pop("machine_new")
@@ -350,7 +351,8 @@ class Scheduler:
     def again(self, j, note, was, team=None):
         d = {**data(j), "tries": data(j).get("tries", 0) + 1}
         if d.get("phase") == "collect":
-            d["ready"] = self.ticks()[0] + 600
+            # (Slow for want of steam, say. Each time it is left alone for longer.)
+            d["ready"] = self.ticks()[0] + 600 * min(16, 2 ** (d["tries"] - 1))
         self.log("%s again (%d): %s" % (j["id"], d["tries"], note))
         self.post(id=j["id"], status="open", expect=was, note=("try %d after: %s" % (d["tries"] + 1, note))[:300], data=d, **({"team": team} if team else {}))
 

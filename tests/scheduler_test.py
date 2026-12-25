@@ -533,6 +533,21 @@ class Playing(unittest.TestCase):
         self.assertEqual("done", fake.all[id]["status"])
         self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
 
+    def test_a_slow_machine_is_waited_for(self):
+        """Short of steam it takes longer than told: nobody gives it up after three looks, and nobody makes it all again."""
+        fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})
+        fake.breaks["collect"] = ["time: not done yet"] * 5
+        id = self.goal(fake, {"gt:steel@0": 4})
+        self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
+        self.assertEqual(1, sum(l[2] == "machine" for l in fake.log))
+
+    def test_what_is_stuck_in_a_machine_is_not_counted_on(self):
+        fake = Fake(3, {"minecraft:iron_ingot@0": 8, "minecraft:coal@0": 32})
+        fake.blast.append([19, 64, 0])
+        fake.breaks["collect"] = ["other: its door is walled up"]
+        id = self.goal(fake, {"gt:steel@0": 2})
+        self.play(fake, self.sched(fake, self.world(levels={})), lambda: fake.all[id]["status"] == "done")
+
     def test_each_is_called_off_once(self):
         """He puts away what he has first, and is told no more than once meanwhile."""
         fake, told = Fake(2), []
