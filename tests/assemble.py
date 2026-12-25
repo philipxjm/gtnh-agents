@@ -268,6 +268,7 @@ class Field(fakemod.World):
                     side = f
         if side is None:
             return {"ok": False, "error": f"no point of {at} that means {toward} is in sight"}
+        said = []
         n, lost = int(have.split("@")[1]) if "metatool" in have else None, {}
         self.used.append((a["name"], have, at, toward))
         if n in (16, 17, 26, 27) and "mConnections" in b:
@@ -278,6 +279,10 @@ class Field(fakemod.World):
             b["mMainFacing" if q.get("sneak") else "mFacing"] = toward
         elif n in (16, 17) and "mFacing" in b:
             b["mFacing"] = toward
+        elif n in (22, 23) and q.get("sneak") and side in b.get("covers", {}):
+            b.setdefault("clicks", {}).setdefault(side, 0)
+            b["clicks"][side] += 1
+            said = ["Export, Conditional"]
         elif n in (22, 23) and q.get("sneak") and side in (b["mMainFacing"], b["mFacing"]):
             b["mDisableFilter"] ^= 1
         elif "Dir" in b and side == b["Dir"]:
@@ -295,7 +300,7 @@ class Field(fakemod.World):
             self.shift(a["carries"], a["carries"], have, 0)
             a["carries"].pop(have)
             a["carries"][have.replace(f"@{n}", f"@{n + 1}")] = 1
-        return {"times": 1, "gained": {}, "lost": lost, **({} if self.old else {"side": side, "toward": toward})}
+        return {"times": 1, "gained": {}, "lost": lost, **({"told": said} if said else {}), **({} if self.old else {"side": side, "toward": toward})}
 
     async def do_tend(self, a, q):
         b, put = self.cells[tuple(q["at"])], {}
@@ -434,7 +439,10 @@ def right(world, module, at, south):
         held = b.get("holds") or []
         if "put" in s and not any(h and fakemod.match(s["put"], h) for h in (held.values() if isinstance(held, dict) else held)):
             wrong.append((s, b))
-        if "use" in s and (b.get("mDisableFilter", 1) if "metatool" in s["use"] else num[way(s["side"])] not in b.get("covers", {})):
+        if "use" in s and "metatool" in s["use"] and num[way(s["side"])] in b.get("covers", {}):
+            if b.get("clicks", {}).get(num[way(s["side"])], 0) != sum(o == s for o in module.orders([0, 0, 0])):
+                wrong.append((s, "clicked", b.get("clicks")))
+        elif "use" in s and (b.get("mDisableFilter", 1) if "metatool" in s["use"] else num[way(s["side"])] not in b.get("covers", {})):
             wrong.append((s, "filter"))
     for c, b in world.cells.items():
         if c not in cells and c != CHEST and not (b["id"] + str(b["meta"])).startswith("gregtech:gt.blockcasings"):
@@ -614,11 +622,14 @@ class Hung:
     name, size, lots, cells, raw = "hung", (4, 2, 3), {}, {}, {"status": "passed"}
     row = [{"place": f"{GT}@551", "facing": "south", "output": "up", "at": [x, 0, 1]} for x in (1, 2)]
 
+    # On the side that the second machine hides: a pump, and a screwdriver on it twice.
+    pump = [{"use": i, "side": "east", "sneak": True, "at": [1, 0, 1]} for i in ("gregtech:gt.metaitem.01@32610", *["gregtech:gt.metatool.01@22"] * 2)]
+
     def __init__(self, side="east"):
         self.side = side
 
     def orders(self, corner):
-        return [*self.row, {"place": "TConstruct:LavaTank@0", "at": [1, 1, 1]}, {"place": build.FAUCET, "side": self.side, "at": [2, 1, 1]}]
+        return [*self.row, {"place": "TConstruct:LavaTank@0", "at": [1, 1, 1]}, {"place": build.FAUCET, "side": self.side, "at": [2, 1, 1]}, *self.pump]
 
     def clear(self):
         return []
@@ -634,7 +645,7 @@ async def hung(port):
                 await g.tell("hung", south=south)
                 left = await g.work()
                 wrong = right(w, Hung(), AT, south)
-                check(f"a faucet hangs on its tank, the south side to the {south}", not left and not wrong and not w.bad, (left, wrong, w.bad))
+                check(f"a faucet hangs on its tank, and a hidden pump is clicked twice, the south side to the {south}", not left and not wrong and not w.bad, (left, wrong, w.bad))
                 if south == "west":
                     at = next(c for c, b in w.cells.items() if "Direction" in b)
                     del w.cells[at]

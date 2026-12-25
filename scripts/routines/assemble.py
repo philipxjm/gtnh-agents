@@ -126,13 +126,16 @@ class Builder:
                 a = await body.use(at, with_=s["use"], side=s.get("side"), toward=s["toward"], sneak=s.get("sneak"))
                 if a.get("toward") != s["toward"]:
                     raise Final("this server's mod is too old: its 'use' knows no 'toward', and a tool cannot be aimed without", "other")
+                if "once" in s:
+                    # (A tool is not used up: that it did something to a cover the player is told in chat. Kept before
+                    # anything else, for once more would set it another step on.)
+                    if not a.get("told" if "metatool" in s["use"] else "lost"):
+                        raise Final(f"{told(at)} took no {s['use'].split('|')[0]}", "other")
+                    self.known[s["once"]] = True
                 await body.hold(ticks=BETWEEN)
                 await remember(body, at, side_of(at, s["toward"]))
                 if "once" in s:
-                    if a.get("lost"):
-                        self.known[s["once"]] = True
-                        return
-                    raise Final(f"{told(at)} took no {s['use']}", "other")
+                    return
                 bad = off(await look(body, at), want)
                 if not bad:
                     return

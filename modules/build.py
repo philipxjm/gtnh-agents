@@ -206,7 +206,7 @@ class Site:
 
     def checked(self):
         """The acts made ready: which are done with a tool, and what each shows when it is done."""
-        filled = Counter()
+        filled, again = Counter(), Counter()
         for b in self.blocks.values():
             if b.id == FAUCET and b.on not in ROUND:
                 raise Cannot("the faucet at %s is to hang on a side of something: say which" % list(b.at))
@@ -226,6 +226,10 @@ class Site:
             # What it shows, where it shows something; otherwise it is remembered that it was done.
             a["want"] = [["mDisableFilter", 0, 1]] if a["tool"] == SCREWDRIVER and a["sneak"] and b.out and a["side"] == b.face else []
             a["key"] = " ".join(map(str, (*a["at"], a["toward"] if a["slot"] is None else a["slot"], a["item"])))
+            # (Told twice, it is done twice: a second click of a screwdriver sets a cover another step on.)
+            again[a["key"]] += 1
+            if again[a["key"]] > 1:
+                a["key"] += " #%d" % again[a["key"]]
             # (A controller that finds itself out of repair turns itself off: what mends it is used before it is there.)
             ends = [c for c, o in self.blocks.items() if o.role == "controller"] if a["finish"] else []
             a["before"] = min(ends, key=lambda c: math.dist(c, a["at"])) if ends else None
