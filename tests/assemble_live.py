@@ -3,11 +3,12 @@
 are, no LLM. Then it is spoilt in two places, and the same order given again must mend those and nothing else.
 
     tests/assemble_live.py <control port> <server directory> [module] [agents] [minutes] [south]
-    tests/assemble_live.py 25630 C:/GTNH/lab-server boiler_steam 6 20 east     (these unless given)
+    tests/assemble_live.py 25630 C:/GTNH/lab-server boiler_steam 6 20 east     (from the module on, these unless given)
 
 Needs GregTech, the mod with `use`'s "toward", room for the agents in the config (agents.max) and PyYAML. A stone platform is
 put up in the air near the world's spawn, with chests that hold the materials, and taken away after. The server is commanded
-through the file its console reads (console.in). Do not run it on a world that matters."""
+through the file its console reads (console.in). Every open job on that server's board is dropped, so do not run it on a
+world that matters: it refuses the server of the game that is played, and any that is not the one in the folder named."""
 import json
 import math
 import os
@@ -20,11 +21,15 @@ import urllib.error
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / "modules")]
+sys.path[:0] = [str(ROOT), str(ROOT / "modules"), str(ROOT / "tests")]
 import build  # noqa: E402
+import same_server  # noqa: E402
 
+if len(sys.argv) < 3:
+    sys.exit("say which server: tests/assemble_live.py <control port> <server directory> [module] [agents] [minutes] [south]")
 given = sys.argv[1:] + [None] * 6
-PORT, SERVER = int(given[0] or 25630), pathlib.Path(given[1] or "C:/GTNH/lab-server")
+PORT, SERVER = int(given[0]), pathlib.Path(given[1])
+TOKEN = os.environ.get("GTNH_TOKEN") or os.environ.get("GTNH_AGENTS_TOKEN", "")
 MODULE, MANY, MINUTES, SOUTH = given[2] or "boiler_steam", int(given[3] or 6), float(given[4] or 20), given[5] or "east"
 Y = 200
 STATS = '{GT.ToolStats:{PrimaryMaterial:"Steel",SecondaryMaterial:"Wood",MaxDamage:51200L,Damage:0L}}'
@@ -33,8 +38,8 @@ failed = []
 
 def ask(order, **q):
     r = urllib.request.Request(f"http://127.0.0.1:{PORT}/{order}", json.dumps(q).encode())
-    if os.environ.get("GTNH_AGENTS_TOKEN"):
-        r.add_header("Authorization", "Bearer " + os.environ["GTNH_AGENTS_TOKEN"])
+    if TOKEN:
+        r.add_header("Authorization", "Bearer " + TOKEN)
     try:
         return json.load(urllib.request.urlopen(r, timeout=120))
     except urllib.error.HTTPError as e:
@@ -59,7 +64,12 @@ def check(what, ok, got=""):
 
 def main():
     names = [f"Mason{i}" for i in range(1, MANY + 1)]
-    for n in names:
+    # (Before anything is asked of the port: what follows wipes its board.)
+    if why := same_server.other(PORT, SERVER):
+        sys.exit(f"refused: {why}")
+    if not same_server.joins(ask, names[0], SERVER):
+        sys.exit(f"refused: an agent called on port {PORT} did not come into the server in {SERVER}")
+    for n in names[1:]:
         a = ask("spawn", name=n)
         if a.get("ok") is False and "already" not in str(a.get("error")):
             sys.exit(f"{n} does not come: {a.get('error')} (agents.max?)")
@@ -145,9 +155,13 @@ def main():
         scheduler("base", *chests[1])
         for k in ("ore:logWood", "minecraft:cobblestone@0", "minecraft:gravel@0", "minecraft:coal@0", "any:food"):
             scheduler("level", k, 0)
-        env = {**os.environ, "GTNH_TOKEN": os.environ.get("GTNH_AGENTS_TOKEN", "")}
+        env = {**os.environ, "GTNH_TOKEN": TOKEN}
         going.append(subprocess.Popen([sys.executable, str(ROOT / "scripts" / "run.py"), "--port", str(PORT), "serve"], stdout=log, stderr=log, env=env))
         time.sleep(3)
+        # (Only what an agent has seen is planned with: one goes to each corner of the lot.)
+        for n, (a, b) in zip(names, ((x - 1, z - 1), (x + w, z - 1), (x - 1, z + d), (x + w, z + d))):
+            ask("goto", name=n, to=[a + .5, Y, b + .5], wait=30)
+        time.sleep(2)
         order("post")
         going.append(subprocess.Popen([sys.executable, "-u", "-m", "scheduler", "--port", str(PORT), "--dir", dir, "run"], cwd=ROOT, stdout=log, stderr=log))
         left, most = wait(MINUTES)

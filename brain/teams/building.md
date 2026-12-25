@@ -17,10 +17,11 @@ scheduler.
 
 1. **Materials**: `post` below asks for them by itself. To have them made earlier, `python modules/modules.py show NAME`
    (needs PyYAML) ends with the list: post it with `--keep`, unless a milestone holds them already.
-2. **Place**: a lot the director has given you, on level ground that agents have seen, free of `#`, with room to walk all round. Look
-   at it with MCP `ground` yourself: `build.py` takes quicksand (`%`) and water (`~`) for firm ground and does not warn.
-3. **Build**: `python modules/build.py plan NAME --at X Y Z --south SIDE` shows the jobs, `post` in its place puts them on the
-   board, with `--held ID` for each goal that holds the materials. It sees to facings, pipes, covers and tools. A `build`
+2. **Place**: a lot the director has given you, on level ground, free of `#`, `~` and `%` on MCP `ground`, with room to walk all
+   round. `build.py` refuses quicksand (`%`), water (`~`) and a lot that agents have not seen all of, the air in it too: send
+   one there to look first.
+3. **Build**: `python modules/build.py plan NAME --at X Y Z --south SIDE` shows the jobs, `post` in its place and `--port`, the
+   control port of the server you play on, puts them on the board, with `--held ID` for each goal that holds the materials. It sees to facings, pipes, covers and tools. A `build`
    job is for plain walls and floors only. **(unconfirmed)** on the full pack until `tests/assemble_live.py` has passed.
 4. **Check**: the last of those jobs looks at everything. If it is blocked, its note names the first faults: give the same
    `post` again and only those are mended. What it says is "not for the agents" is yours to settle.
