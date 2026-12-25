@@ -85,8 +85,9 @@ for yourself, `free NAME` gives it back.
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
-The recipe book is read from the mod as it is needed, on a thread of its own: a round waits 3 s for it at most, and till all
-is there a goal says "the recipe book is still being read" while what is known already is begun. The first read of the full
+The recipe book is read from the mod as it is needed, on a thread of its own: a round waits 3 s for it at most. What can be begun
+now is read and planned first, then what comes after that, and so on: the goals that are left out meanwhile have no jobs yet.
+What is gathered in 10 s or less each (`QUICKLY` in book.py), like cobblestone, logs or food, is not looked up at all. The first read of the full
 pack takes some minutes. The answers are kept in `recipes.json` in the world's directory. A copy from another world of the same
 pack may be put there before the start; six of its recipes are held against the server's, and if one differs all are read
 anew. That finds another pack, not a version that differs in a few recipes: delete the file after an update. A recipe that
