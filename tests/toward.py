@@ -153,6 +153,19 @@ try:
     r = me("use", at=pipe, toward=2, wait=30, **{"with": WRENCH})
     check("with a wrench it is a whole cube", r["ok"] and joints(pipe) == ["north"], [joints(pipe), r])
 
+    # Before a thing that stops no one, a body in the line is in the way, an agent's too; without it the click lands.
+    web, other = [X + 9, Y + 1, Z - 3], "Bystander"
+    console("setblock %d %d %d minecraft:web" % tuple(web))
+    me("goto", to=[X + 6.5, Y + 1, Z - 2.5], wait=30)
+    ask("spawn", name=other, at=[X + 7.7, Y + 1, Z - 2.5])
+    time.sleep(3)
+    r = me("use", at=web, side=4, toward=4)
+    check("whoever stands before a cobweb is not clicked past", not r["ok"] and other in r.get("error", ""), [r, ask("state", name=other).get("pos")])
+    ask("despawn", name=other)
+    time.sleep(1)
+    r = me("use", at=web, side=4, toward=4)
+    check("and with nobody there it is clicked", r["ok"], r)
+
     for q in ({"toward": 6}, {"toward": -1}):
         r = me("use", at=at, **q)
         check("toward %s is refused" % q["toward"], not r["ok"] and "0 to 5" in r.get("error", ""), r)
@@ -161,6 +174,7 @@ try:
 finally:
     console("tp %s %d 90 %d" % (NAME, X, Z), "clear " + NAME)
     me("despawn")
+    ask("despawn", name="Bystander")
     console(*fill(Y, Y + 4, "minecraft:air"))
 
 print("\n%s" % ("%d FAILED" % len(failed) if failed else "all good"))

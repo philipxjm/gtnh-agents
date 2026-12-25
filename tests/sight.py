@@ -151,7 +151,15 @@ print("-- a way dug on through what is not seen")
 # (A Tinkers one: no other digs in this pack.)
 console('give %s TConstruct:pickaxe 1 0 {InfiTool:{Head:2,RenderHead:2,Handle:0,RenderHandle:0,Accessory:0,RenderAccessory:0,'
         'BaseDurability:900,TotalDurability:900,Damage:0,MiningSpeed:900,HarvestLevel:5,Attack:3,Modifiers:0,Broken:0b}}' % NAME)
-time.sleep(1)
+# (Not before it is in the bag. A server without Tinkers gives none: a plain one does there.)
+for i in range(20):
+    time.sleep(0.5)
+    if "pickaxe" in json.dumps(me("state")["inventory"]).lower():
+        break
+    if i == 9:
+        console("give %s minecraft:diamond_pickaxe" % NAME)
+else:
+    sys.exit("the agent got no pickaxe")
 r = me("gather", what=ORE, count=1, radius=12, y=[Y - 6, Y + 12], wait=40)
 check("gather: digs to the ore it remembers", r["ok"] and r["broken"] == 1, r)
 
