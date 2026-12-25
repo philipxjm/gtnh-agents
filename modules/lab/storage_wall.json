@@ -1,4 +1,4 @@
-{"name": "storage_wall", "status": "untested", "corner": [12, 0, 14],
+{"name": "storage_wall", "status": "passed", "corner": [12, 0, 14],
  "about": "Eighteen drawers for thirty-six raw materials, ingots and dusts, wide and high enough for many agents at once.",
  "do": [
   {"place": "StorageDrawers:fullDrawers2", "at": [13, 0, 15]},

@@ -73,6 +73,7 @@ def rules():
     broken("lv_machines", "a cable on a machine's front is found", "takes no power", lambda r: r["legend"]["B"].update(facing="south"))
     broken("workshop", "a pump on a side by which the machine gives nothing is found", "a pump goes on the side", lambda r: r["setup"][0].update(side="up"))
     broken("workshop", "a pump with no machine to take the fluid is found", "a pump goes on the side", lambda r: (cell(r, 3, 0, 1, "."), r["legend"]["w"]["joins"].remove("A"), r["legend"].pop("A")))
+    broken("workshop", "a pump put on without sneaking is found", "sneaking click", lambda r: r["setup"][0].pop("sneak"))
     broken("storage_wall", "a drawer missing from the great store's list is found", "nothing in it", lambda r: r["setup"].pop())
     broken("electric_blast_furnace", "a furnace without its maintenance hatch is found", "no hatch for maintenance", lambda r: (cell(r, 1, 0, 2, "F"), r["legend"].pop("m"), r.pop("finish")))
     broken("electric_blast_furnace", "a furnace that takes oxygen without a hatch for it is found", "no hatch for fluid in", lambda r: (cell(r, 3, 0, 2, "F"), r["legend"].pop("q")))
