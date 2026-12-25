@@ -97,6 +97,11 @@ final class Pathfinder {
 
     /** The same; with 'beside', never from on top of the block (it is to be broken, and nothing under it would catch who stood on it). */
     static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz, final boolean beside) {
+        return reach(p, bx, by, bz, beside, -1, -1);
+    }
+
+    /** The same for a face of it, or for a place on it that means a side to GregTech's tools ({@link Agent#grid}); -1: any. */
+    static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz, final boolean beside, final int side, final int toward) {
         return new Goal() {
 
             private double far(Node n) {
@@ -119,7 +124,7 @@ final class Pathfinder {
                 // rest on the very middle, and a sight had by a hair there is none.
                 for (double[] o : OFF) {
                     Vec3 eye = Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]);
-                    if (Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, -1, null, p) == null) return false;
+                    if ((toward < 0 ? Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, side, null, p) : Agent.grid(p.worldObj, eye, bx, by, bz, 4.3D, side, toward, p.inventory.getCurrentItem(), null, p)) == null) return false;
                 }
                 return true;
             }

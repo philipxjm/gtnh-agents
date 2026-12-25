@@ -584,6 +584,9 @@ final class Control {
         });
         route("/use", q -> {
             boolean sneak = flag(q, "sneak");
+            int toward = q.has("toward") ? num(q, "toward", -1).intValue() : -1;
+            if (q.has("toward") && (toward < 0 || toward > 5)) throw new IllegalArgumentException("toward: 0 to 5, a side of the block");
+            if (toward >= 0 && !q.has("at") && !(q.has("on") && q.get("on").isJsonArray())) throw new IllegalArgumentException("toward: only with 'at', the block clicked");
             if (sneak && !q.has("at") && !q.has("on")) throw new IllegalArgumentException("sneak: only with 'at' or 'on', the block clicked");
             if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
             // ('on' a place is 'at' it.)
@@ -615,13 +618,14 @@ final class Control {
                 String with = q.has("with") ? str(q, "with") : null;
                 Skills.Apply one = new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
                 one.sneak = sneak;
+                one.toward = toward;
                 return skill(q, one, 1200);
             }
             // A right click on a block from where the agent stands: over at once.
             return now(() -> {
                 Agent a = living(q);
                 EntityPlayerMP p = a.player;
-                MovingObjectPosition hit = a.aim(at[0], at[1], at[2], side);
+                MovingObjectPosition hit = toward < 0 ? a.aim(at[0], at[1], at[2], side) : a.aim(at[0], at[1], at[2], side, toward);
                 ItemStack held = p.inventory.getCurrentItem();
                 int before = p.openContainer.windowId;
                 // (Down for the click and up again at once, unless the body crouches as it is.)
@@ -637,6 +641,7 @@ final class Control {
                 p = a.handler.playerEntity;
                 Map<String, Object> m = Agent.yes();
                 m.put("side", hit.sideHit);
+                if (toward >= 0) m.put("toward", toward);
                 m.put("opened", p.openContainer != p.inventoryContainer && p.openContainer.windowId != before);
                 m.put("window", a.window());
                 m.put("sleeping", p.isPlayerSleeping());
