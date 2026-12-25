@@ -3,8 +3,8 @@
 A module is a small build with known ways in and out: a puzzle solved once, tried in the lab, and then put down as one
 piece. A base is modules on lots with lines between their ports, so most of building is joining ports of one type.
 
-Those that say `status: passed` have passed all their tests in the lab on the full pack. `base_mv` says
-`untested` until its lamps are all green. The figures are read from the source of
+Those that say `status: passed` have passed all their tests in the lab on the full pack. `workshop` and
+`base_mv` say `untested` until their lamps are all green. The figures are read from the source of
 GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 
 | Module | Size (x, y, z) | What it does |
@@ -25,7 +25,7 @@ GTNH 2.9.0's own mod versions, and `facts.yaml` names the file for each.
 | `lv_power_split` | 5 x 3 x 5 | `lv_power` without its battery, each turbine on a line of its own: 32 EU a tick on each, so batteries on one never starve the other |
 | `base_furnace` | one chunk | the furnace on steam, `steam_boilers`, `lv_power_direct` and `lv_machines` |
 | `base_lv` | one chunk | `lv_power_split`, `lv_machines`, the furnace with batteries and the coke ovens. Half the power goes to the furnace |
-| `workshop` | 7 x 3 x 5 | the 14 LV machines of the way to MV on one cable; pumps bring rubber and lubricant into the assemblers beside |
+| `workshop` | 7 x 3 x 5 | the 14 LV machines of the way to MV on one cable; pumps and faucets bring rubber, tin, lubricant and the rest into them |
 | `storage_wall`, `storage_parts` | 8 x 5 x 3 | 18 drawers for 36 kinds each, one for raw materials and one for parts, sorted as `storage` is |
 | `base_mv` | two chunks | 30 boilers on one steam line, so that furnace and workshop run together, and the two walls. One lot is free |
 

@@ -140,6 +140,13 @@ class Module:
             self.bad("a module has at least one test")
         return self.wrong
 
+    def check_faucet(self, at):
+        """It hangs on a tank and pours downward. A GregTech machine takes a fluid by every side but its front."""
+        if self.role(step(at, self.legend[self.cells[at]]["hangs"])) != "tank":
+            self.bad("the faucet at %s hangs on no tank" % list(at))
+        if self.role(step(at, "down")) not in ("electric_machine", "tank"):
+            self.bad("the faucet at %s pours into nothing" % list(at))
+
     def check_boiler(self, at):
         if self.legend[self.cells[at]]["facing"] in ("up", "down"):
             self.bad("a boiler's front is a wall side")
@@ -472,8 +479,8 @@ class Module:
                     # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
                     if not s.get("sneak"):
                         self.bad("setup: a pump goes on %s only with a sneaking click: say sneak" % s["at"])
-                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) != "electric_machine":
-                        self.bad("setup: a pump goes on the side by which a machine gives, with another machine against it: %s of %s is none" % (s["side"], s["at"]))
+                    if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) not in ("electric_machine", "tank"):
+                        self.bad("setup: a pump goes on the side by which a machine gives, with another machine or a tank against it: %s of %s is none" % (s["side"], s["at"]))
                 elif self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
                     self.bad("setup: %s is to be used on the front of a machine, and %s of %s is none" % (s["use"], s["side"], s["at"]))
             elif self.role(s["at"]) not in ("drawers", "store", "buffer"):
@@ -533,13 +540,16 @@ class Module:
                 b["meta"] = META[way(e["to"])]
             elif k["id"] in ("minecraft:chest", "minecraft:furnace"):
                 b["meta"] = META[way(e["facing"])]
+            elif k["role"] == "faucet":
+                # ("side" is the face of the tank that it is placed against.)
+                b["side"] = way(OTHER[e["hangs"]])
             elif "facing" in e:
                 b["facing"] = way(e["facing"])
                 if "vent" in e or "gives" in e:
                     b["output"] = way(e.get("vent") or e["gives"])
             out.append((self.spot(at, about), b))
-        # A controller looks at its walls when it is placed, so it comes after them.
-        return sorted(out, key=lambda o: (o[1]["place"] in CONTROLLERS, o[0][1], o[0][2], o[0][0]))
+        # A controller looks at its walls when it is placed, so it comes after them; a faucet after the tank it hangs on.
+        return sorted(out, key=lambda o: (o[1]["place"] in CONTROLLERS or o[1]["place"] == KINDS["seared_faucet"]["id"], o[0][1], o[0][2], o[0][0]))
 
     def spot(self, at, about=False):
         x, y, z = at
