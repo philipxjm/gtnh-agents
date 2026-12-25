@@ -113,10 +113,10 @@ async def part_line(line, x, z):
     console(*[f"setblock {i} {j} {k} minecraft:gold_block" for i, j, k in lots])
     a = await line.order("watch", name="Lena", what="minecraft:gold_block", radius=16)
     async def every():
-        return len(seen) >= len(lots)
+        return seen >= {tuple(b) for b in lots}  # (There may be more, of an earlier run.)
     await until(every, 10)
     off()
-    check(f"line: all {len(lots)} of many are told of", seen == {tuple(b) for b in lots}, len(seen))
+    check(f"line: all {len(lots)} of many are told of", seen >= {tuple(b) for b in lots}, len(seen))
     await line.order("unwatch", watch=a["watch"])
     e = asyncio.create_task(line.event(lambda e: e["event"] == "ask", 5))
     await asyncio.sleep(0.1)
@@ -148,7 +148,7 @@ async def part_errands(line, x, z, runner):
     chest, table, oven = [x - 6, Y, z - 6], [x - 4, Y, z - 6], [x - 2, Y, z - 6]
     logs = [(x + i, Y, z + 6) for i in range(-6, 7, 2)] + [(x + i, Y + 1, z + 6) for i in range(-6, 7, 2)]
     console(f"setblock {x - 6} {Y} {z - 6} minecraft:chest", f"setblock {x - 4} {Y} {z - 6} minecraft:crafting_table", f"setblock {x - 2} {Y} {z - 6} minecraft:furnace 3",
-            *[f"setblock {a} {b} {c} minecraft:log" for a, b, c in logs], "give Ella minecraft:cobblestone 40", "give Ella minecraft:bread 5", "give Ella minecraft:stone_pickaxe 1")
+            *[f"setblock {a} {b} {c} minecraft:log" for a, b, c in logs], "give Ella minecraft:cobblestone 40", "give Ella minecraft:flint 8", "give Ella minecraft:bread 5", "give Ella minecraft:stone_pickaxe 1")
 
     async def go(routine, seconds=60, job=None, **args):
         r = await runner.order("start", body="Ella", routine=routine, args=args, job=job)
@@ -166,7 +166,7 @@ async def part_errands(line, x, z, runner):
 
     await until(lambda: bag())
     await asyncio.sleep(2)
-    j = (await line.order("job", goal="8 logs", routine="gather", args={"what": "minecraft:log", "count": 8, "radius": 16, "store": chest}))["job"]["id"]
+    j = (await line.order("job", goal="8 logs", routine="gather", args={"what": "minecraft:log", "count": 8, "radius": 16, "y": [Y, Y + 3], "store": chest}))["job"]["id"]
     r = await runner.order("start", body="Ella", job=j)
     r = await runner.order("wait", run=r.get("run"), seconds=90)
     job = next(k for k in (await line.order("jobs"))["jobs"] if k["id"] == j)
@@ -338,7 +338,7 @@ async def main():
     # (By the world's spawn, a new place each time: what was seen before is remembered.)
     sx, sz = SPAWN = (int(px) + random.randrange(-60, 20), int(pz) + random.randrange(-60, 20))
     print("at", SPAWN, flush=True)
-    parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 40, sz, runner),
+    parts = {"line": lambda: part_line(line, sx, sz), "jobs": lambda: part_jobs(line, sx, sz), "errands": lambda: part_errands(line, sx + 76, sz, runner),
              "crowd": lambda: part_crowd(line, sx, sz + 40, runner),
              "more": lambda: part_more(line, sx, sz - 24, runner), "scout": lambda: part_scout(line, sx, sz, runner, r.memory), "lives": lambda: part_lives(line, sx - 40, sz, runner),
              "cast": lambda: part_cast(line, sx + 40, sz + 24, runner)}

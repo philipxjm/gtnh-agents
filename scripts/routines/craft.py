@@ -38,6 +38,9 @@ async def run(body, what, count=1, store=None, table=None, using=None, keep=Fals
                 if all(carried[k] + stored[k] >= n for k, n in want.items()):
                     await fetch({k: n - carried[k] for k, n in want.items()})
                     break
+            # The store's own table, before the mod makes one more of the planks that are for the thing itself.
+            if not table and await body.takes_table(what) and not await body.find(TABLE, radius=8, limit=1):
+                benched = await fetch({TABLE: 1 - await body.count(TABLE)})
         if table:
             await body.reach(table)
         for tries in range(8):

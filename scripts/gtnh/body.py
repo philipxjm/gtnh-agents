@@ -194,6 +194,11 @@ class Body:
             self.say("eating")
             await self.attempt("eat")
 
+    async def takes_table(self, what):
+        """Whether every way to craft it by hand is too big for the body's own grid."""
+        ways = (await self.order("recipes", what=what, limit=8)).get("crafting", [])
+        return bool(ways) and all(r.get("table") for r in ways)
+
     async def ingredients(self, what, limit=8):
         """The ways to craft a thing by hand, as {kind: how many for one round}, each with how many a round makes."""
         out = []
