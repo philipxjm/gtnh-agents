@@ -11,6 +11,7 @@ import json
 import math
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -20,6 +21,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "modules"), str(ROOT / "scripts"), str(ROO
 import build  # noqa: E402
 import fakemod  # noqa: E402
 import modules as lib  # noqa: E402
+import same_server  # noqa: E402
 from gtnh.runner import Runner  # noqa: E402
 from scheduler.dispatch import Scheduler  # noqa: E402
 from scheduler.world import World as Kept  # noqa: E402
@@ -50,7 +52,7 @@ class Field(fakemod.World):
         super().__init__(speed)
         self.cells, self.chest, self.at_once_most, self.old = {}, {}, 0, False
         self.cells[CHEST] = {"id": "minecraft:chest", "meta": 3}
-        self.bad, self.used = [], []
+        self.bad, self.used, self.dark, self.under = [], [], set(), {}
 
     def spawn(self, name):
         super().spawn(name)
@@ -227,6 +229,9 @@ class Field(fakemod.World):
             return {"id": id, "meta": to}
         if id in ("minecraft:chest", "minecraft:furnace", "minecraft:trapped_chest"):
             return {"id": id, "meta": level}
+        if kind == build.FAUCET:
+            # (It is told the side clicked, and heeds it if that is a wall; else it goes by the look.)
+            return {"id": id, "meta": 1, "Direction": to ^ 1 if to > 1 else level}
         if id.startswith("StorageDrawers:"):
             return {"id": id, "meta": 0, "Dir": front, "holds": [None, None], "last": 0}
         if id != GT:
@@ -357,7 +362,7 @@ class Field(fakemod.World):
                 for z in range(b[2], b[5] + 1):
                     for y in range(b[1], b[4] + 1):
                         c = self.cells.get((x, y, z))
-                        k = f"{c['id']}@{c['meta']}" if c else kinds[y < 64]
+                        k = "unseen" if (x, y, z) in self.dark else f"{c['id']}@{c['meta']}" if c else self.under.get((x, y, z), kinds[y < 64])
                         if k not in kinds:
                             kinds.append(k)
                         cells.append(kinds.index(k))
@@ -372,7 +377,7 @@ class Field(fakemod.World):
                 return out
             if math.dist(self.eye(a), at) > 40 or not self.face_far(a, at):
                 return {**out, "inSight": False}
-            keeps = {k: v for k, v in b.items() if k.startswith("m") and k != "meta" or k == "Dir"}
+            keeps = {k: v for k, v in b.items() if k.startswith("m") and k != "meta" or k in ("Dir", "Direction")}
             return {**out, "hardness": 1, "keeps": keeps, **({"gregtech": {"mMachine": self.whole(at), "isAllowedToWork": self.repaired(at)}} if b.get("wants") else {})}
         a = super().at_once(order, q)
         if order == "job" and a.get("ok") is not False:
@@ -419,6 +424,8 @@ def right(world, module, at, south):
             if b["mConnections"] != want:
                 wrong.append((c, "holds", want, b["mConnections"]))
         elif "output" in o and (b["mMainFacing"], b["mFacing"]) != (num[way(o["facing"])], num[way(o["output"])]) or "facing" in o and "output" not in o and b["mFacing"] != num[way(o["facing"])]:
+            wrong.append((c, o, b))
+        elif "side" in o and b.get("Direction") != num[way(o["side"])]:
             wrong.append((c, o, b))
         elif "meta" in o and not o["place"].startswith("StorageDrawers") and b["meta"] != num[way(list(num)[o["meta"]])]:
             wrong.append((c, o, b))
@@ -568,6 +575,27 @@ async def refused(port):
         check("a goal that holds nothing is not released, nor is anything posted", len(w.jobs) == 2 and w.jobs[a["id"]]["status"] == "open")
         await g.tell("boiler_steam", held=[a["id"]])
         check("the goal that held the materials is released with the posting", w.jobs[a["id"]]["status"] == "done" and w.jobs[b["id"]]["status"] == "open")
+    async with Game(port + 4) as g:
+        w = g.world
+
+        async def why(**more):
+            try:
+                await g.tell("boiler_steam", **more)
+            except build.Cannot as e:
+                return str(e)
+        w.dark = {(101, 65, 201)}
+        told = [await why(), await why(anyway=True)]
+        check("a cell over the ground that nobody has seen is not taken for free, whatever is said", all("nobody has seen 1 of" in (t or "") for t in told) and not w.jobs, told)
+        w.dark = set()
+        for k, says in (("BiomesOPlenty:mud@1", "holds nothing up"), ("minecraft:water@0", "holds nothing up"), ("chisel:thing@0", "does not know")):
+            w.under = {(101, 63, 201): k}
+            told = await why()
+            check(f"ground of {k.split('@')[0]} is refused", says in (told or "") and not w.jobs, told)
+        # Beside the lot it may be, but nobody is sent to stand on it.
+        w.under = {(x, 63, z): "BiomesOPlenty:mud@1" for x in range(95, 108) for z in (199, 198)}
+        told = await why()
+        stood = {tuple(f[1]) for j in w.jobs.values() for s in (j.get("args") or {}).get("steps", ()) for f in s.get("from", [[0, s.get("stand", [0, 0, 0])]])}
+        check("nobody stands on quicksand beside the lot", told is None and stood and not any((x, y - 1, z) in w.under for x, y, z in stood), (told, stood))
     async with Game(port + 2) as g:
         g.world.cells[(101, 64, 201)] = {"id": "minecraft:log", "meta": 0}
         await g.tell("boiler_steam", command="check")
@@ -579,6 +607,105 @@ async def refused(port):
         except build.Cannot:
             pass
         check("no job is posted twice over", len(g.world.jobs) >= n)
+
+
+class Hung:
+    """What build.py asks of a module: machines in a row, a tank on the first and a faucet on the tank, over the second."""
+    name, size, lots, cells, raw = "hung", (4, 2, 3), {}, {}, {"status": "passed"}
+    row = [{"place": f"{GT}@551", "facing": "south", "output": "up", "at": [x, 0, 1]} for x in (1, 2)]
+
+    def __init__(self, side="east"):
+        self.side = side
+
+    def orders(self, corner):
+        return [*self.row, {"place": "TConstruct:LavaTank@0", "at": [1, 1, 1]}, {"place": build.FAUCET, "side": self.side, "at": [2, 1, 1]}]
+
+    def clear(self):
+        return []
+
+
+async def hung(port):
+    """A block that is told by which face of its neighbour it is put there."""
+    for south in ("south", "west", "north", "east"):
+        async with Game(port) as g:
+            w = g.world
+            read, build.read = build.read, lambda name: Hung()
+            try:
+                await g.tell("hung", south=south)
+                left = await g.work()
+                wrong = right(w, Hung(), AT, south)
+                check(f"a faucet hangs on its tank, the south side to the {south}", not left and not wrong and not w.bad, (left, wrong, w.bad))
+                if south == "west":
+                    at = next(c for c, b in w.cells.items() if "Direction" in b)
+                    del w.cells[at]
+                    await g.tell("hung", south=south, command="check")
+                    await g.work()
+                    await g.tell("hung", south=south)
+                    left = await g.work()
+                    check("  one that is gone is hung there again", not left and not right(w, Hung(), AT, south), left)
+                    w.cells[at]["Direction"] ^= 1
+                    await g.tell("hung", south=south, command="check")
+                    await g.work()
+                    said = await g.tell("hung", south=south)
+                    check("  one that hangs the wrong way is told of, and no wrench is sent", any("looks the wrong way" in s for s in said) and not any(j["status"] == "open" and j.get("routine") == "assemble" for j in w.jobs.values()), said)
+            finally:
+                build.read = read
+        port += 1
+    try:
+        build.Site(Hung("up"), AT)
+        check("a faucet on top of something is refused", False)
+    except build.Cannot:
+        check("a faucet on top of something is refused", True)
+
+
+def asked():
+    """What the command line asks for before it does anything."""
+    run = lambda *a: subprocess.run([sys.executable, str(ROOT / "modules" / "build.py"), *a, "--at", "0", "64", "0"], capture_output=True, text=True)
+    r = [run(c, "boiler_steam") for c in ("post", "check")]
+    check("no server is guessed", all(p.returncode == 2 and "say --port" in p.stderr for p in r), [p.stderr for p in r])
+
+    class Of:
+        def __init__(self, name, status, **lots):
+            self.name, self.raw, self.lots = name, {"status": status}, lots
+    base = Of("base", "untested", NW=Of("a", "passed"), NE=Of("b", "untested"))
+    got = [build.untested(base, only) for only in (None, ["lines"], ["nw"], ["NW", "ne"], ["nw", "LINES"])]
+    check("a base's lines count as tested with the base", got == [["base"], ["base"], [], ["b"], ["base"]], got)
+
+
+def which():
+    """tests/same_server.py: a test that wipes a board is let near no server but the one in the folder it names."""
+    import threading
+    with tempfile.TemporaryDirectory() as d:
+        def folder(name, port, last="control API on 127.0.0.1:%d (MCP at /mcp)", more=""):
+            s = pathlib.Path(d) / name
+            (s / "config").mkdir(parents=True)
+            (s / "logs").mkdir()
+            (s / "config" / "gtnhagents.cfg").write_text("agents {\n    I:max=8\n%s}\n\ncontrol {\n    # Port\n    I:port=%d\n}\n\nlab {\n    I:port=1\n}\n" % (more, port))
+            (s / "logs" / "gtnhagents.log").write_text("2026 control API on 127.0.0.1:%d (MCP at /mcp)\n2026 %s\n" % (port, last % port if "%d" in last else last))
+            (s / "logs" / "console.log").write_text("There are 0/20 players online:\n")
+            return s
+
+        def console(s, stop):
+            while not stop.wait(.05):
+                if (s / "console.in").exists():
+                    with open(s / "logs" / "console.log", "a") as f:
+                        f.write("[Server thread/INFO]: There are 0/20 players online:\n")
+                    return
+        good, stop = folder("lab-server", 25630), threading.Event()
+        threading.Thread(target=console, args=(good, stop), daemon=True).start()
+        got = same_server.other(25630, good)
+        check("the server in the folder named is known", got is None, got)
+        for what, port, s, says in (
+                ("the port of the played game", 25620, good, "is played"),
+                ("a folder of another port", 25631, good, "set to port 25630"),
+                ("a folder of the played game", 25632, folder("play-server", 25632), "is played"),
+                ("a server that belongs to a player's party", 25633, folder("x", 25633, more="    S:claims=Ada\n    S:party=somebody\n"), "is played"),
+                ("a server that did not get the port", 25634, folder("y", 25634, "ERROR control API failed to start: in use"), "has not got port"),
+                ("a server that does not run", 25635, folder("z", 25635), "not running"),
+                ("a folder with no server", 25636, pathlib.Path(d) / "none", "no server's folder")):
+            got = same_server.other(port, s, wait=1)
+            check(f"{what} is refused", says in (got or ""), got)
+        stop.set()
 
 
 async def all_at_once(names):
@@ -606,6 +733,9 @@ async def main():
     if given == ["faults"]:
         await mended(port)
         await refused(port + 1)
+        await hung(port + 6)
+        asked()
+        which()
     else:
         name, south = given[0].split(":")
         try:

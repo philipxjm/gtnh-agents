@@ -2,8 +2,8 @@
 """A tested module built in the real world: its blocks moved and turned to a lot, and cut into jobs for the board.
 
     modules/build.py plan boiler_steam --at 100 64 200                the jobs, told and not posted; asks no server
-    modules/build.py post boiler_steam --at 100 64 200 --south east   the materials, the jobs and a check at the end
-    modules/build.py check boiler_steam --at 100 64 200 --south east  only the check of what stands there
+    modules/build.py post boiler_steam --at 100 64 200 --south east --port 25620   the materials, the jobs and a check at the end
+    modules/build.py check boiler_steam --at 100 64 200 --south east --port 25620  only the check of what stands there
 
 `--at` is the lot's north-west corner on the floor: the lowest x and z of the module as it is to stand, and the y of its
 lowest blocks. `--south` is the way the module's south side (its ports, the corridor) is to look; south leaves it as drawn.
@@ -40,12 +40,22 @@ BY_ID = {k["id"]: k for k in KINDS.values() if "id" in k}
 # What a player sweeps away with a hand before building there: `place` does it by itself.
 SWEPT = ("minecraft:tallgrass", "minecraft:deadbush", "minecraft:yellow_flower", "minecraft:red_flower", "minecraft:snow_layer", "minecraft:double_plant",
          "BiomesOPlenty:foliage", "BiomesOPlenty:flowers", "BiomesOPlenty:flowers2", "BiomesOPlenty:plants")
+# What a lot may lie on. Of any other ground only a person can say that it is firm (--anyway).
+FIRM = {"minecraft:" + n for n in ("stone grass dirt mycelium cobblestone mossy_cobblestone sand gravel clay sandstone red_sandstone hardened_clay stained_hardened_clay snow planks log log2 "
+                                   "stonebrick brick_block double_stone_slab obsidian netherrack nether_brick end_stone coal_ore iron_ore gold_ore").split()} | {
+        "BiomesOPlenty:" + n for n in "bopGrass newBopGrass newBopDirt originGrass longGrass driedDirt hardDirt hardSand rocks planks".split()}
+FIRM_TOO = ("gregtech:gt.blockcasings", "gregtech:gt.blockconcretes", "gregtech:gt.blockstones", "gregtech:gt.blockgranites", "gregtech:gt.blockores")
+# What looks like ground on a map and holds nobody up: BiomesOPlenty's mud (its other sort, @1, is quicksand) and what flows.
+LOOSE = ("BiomesOPlenty:mud", "minecraft:water", "minecraft:flowing_water", "minecraft:lava", "minecraft:flowing_lava", "minecraft:web", "minecraft:fire")
+FAUCET = "TConstruct:SearedBlock@1"
+HOLDS = ("TConstruct:LavaTank", "TConstruct:SearedBlock")      # what has a tank or an inventory, besides GregTech's
 EYE, ARM = 1.62, 4.5
 SLACK = 0.2             # how far from the middle of its cell a body may come to stand
 STEEP = 60              # degrees; from 65 on a machine takes it for looking up or down
 HIGHEST = 6             # blocks a body raises itself
 MOST = 12               # steps in one job
 LEAST = 3               # steps that are ready to be begun, for each body that is sent
+OVER = 2                # cells over it that are looked at too
 MARGIN = 4              # cells about the module that are looked at too
 
 
@@ -77,6 +87,7 @@ class Block:
         self.gt = id.startswith(GT + "@")
         self.face = self.out = self.to = None       # its front; the side it gives out or vents by; where a hopper points
         self.joins = None                           # of a pipe or cable: the sides it holds to
+        self.on = None                              # the side it has to be put against, if only one will do
         self.drawers = id.startswith("StorageDrawers:")
 
     @property
@@ -86,7 +97,7 @@ class Block:
     @property
     def full(self):
         """Whether it fills its cell and may be stood on: only what is nothing but wall."""
-        return not (self.gt or self.drawers or self.face or self.to) and not self.pipe
+        return not (self.gt or self.drawers or self.face or self.to or self.on or self.id.startswith(HOLDS)) and not self.pipe
 
     def tool(self):
         return CUTTER if self.known.get("net") in ("power", "cable") else WRENCH
@@ -95,6 +106,9 @@ class Block:
         """What it shows once it is put down the right way: [key, value, the bits that count]."""
         if self.to:
             return [["meta", ORD[self.to], 7]]
+        if self.id == FAUCET:
+            # (It keeps the face it was hung on: Tinkers' FaucetLogic, Mantle's InventoryBlock.)
+            return [["Direction", ORD[OTHER[self.on]], 7]] if self.on else []
         if not self.face:
             return []
         if self.drawers:
@@ -165,6 +179,9 @@ class Site:
             b = self.blocks[at] = Block(at, o["place"])
             if "connect" in o:
                 b.joins = {way(s) for s in o["connect"]}
+            if "side" in o:
+                # (The face of the neighbour that it is put against.)
+                b.on = OTHER[way(o["side"])]
             if "facing" in o:
                 b.face = way(o["facing"])
             if "output" in o:
@@ -190,6 +207,9 @@ class Site:
     def checked(self):
         """The acts made ready: which are done with a tool, and what each shows when it is done."""
         filled = Counter()
+        for b in self.blocks.values():
+            if b.id == FAUCET and b.on not in ROUND:
+                raise Cannot("the faucet at %s is to hang on a side of something: say which" % list(b.at))
         for a in self.acts:
             b = self.blocks.get(a["at"])
             if b is None:
@@ -271,22 +291,25 @@ class Ground:
         self.floor, self.known, self.unseen = floor, solid, set(unseen)
 
     def solid(self, at):
+        # (What nobody has seen is nobody's to walk through, look through or build in.)
+        if at in self.unseen:
+            return True
         if self.known is None or at not in self.known:
             return at[1] < self.floor
         return self.known[at] is not None
 
     def firm(self, at):
         """Whether a body may stand on it, or a block be put against it (nothing with a will of its own)."""
-        if not self.solid(at):
+        if not self.solid(at) or at in self.unseen:
             return False
         k = self.known.get(at) if self.known else None
-        return k is None or not k.startswith((GT, "minecraft:chest", "minecraft:hopper", "minecraft:furnace", "StorageDrawers:"))
+        return k is None or k.split("@")[0] not in LOOSE and not k.startswith((GT, "minecraft:chest", "minecraft:hopper", "minecraft:furnace", "StorageDrawers:"))
 
 
 def survey(mod, site):
     """The lot as the agents have seen it, by the mod's `region`, which tells nothing that nobody has seen."""
     (x, y, z), (w, h, d) = site.corner, site.size
-    box = [x - MARGIN - 1, y - 1, z - MARGIN - 1, x + w + MARGIN, y + h + 1, z + d + MARGIN]
+    box = [x - MARGIN - 1, y - 1, z - MARGIN - 1, x + w + MARGIN, y + h + OVER, z + d + MARGIN]
     a = mod("region", box=box)
     if not a.get("ok"):
         raise Cannot("the lot cannot be looked at: %s" % a.get("error"))
@@ -302,19 +325,31 @@ def survey(mod, site):
     return Ground(y, solid, unseen)
 
 
+def unlooked(site, ground):
+    """The cells of the lot, and of the ground under it, that no agent has ever seen."""
+    (x, y, z), (w, h, d) = site.corner, site.size
+    return sorted(c for c in ground.unseen if x <= c[0] < x + w and y - 1 <= c[1] < y + h and z <= c[2] < z + d)
+
+
 def fits(site, ground):
     """What is wrong with the lot, in words; and the module's cells where something stands already."""
     wrong, stands = [], []
     x, y, z = site.corner
     w, _, d = site.size
-    unseen = [c for c in ground.unseen if c[1] == y - 1 and x <= c[0] < x + w and z <= c[2] < z + d]
-    if unseen:
-        wrong.append("nobody has seen the ground at %d of its cells (as %s): send somebody there to look first" % (len(unseen), list(min(unseen))))
     holes = [c for c in ((cx, y - 1, cz) for cx in range(x, x + w) for cz in range(z, z + d)) if c not in ground.unseen and not ground.solid(c)]
     if holes:
         wrong.append("the ground is not level: nothing under %d cells (as %s)" % (len(holes), list(holes[0])))
+    under = {}
+    for cx in range(x, x + w):
+        for cz in range(z, z + d):
+            k = (ground.known or {}).get((cx, y - 1, cz))
+            if k and k.split("@")[0] not in FIRM and not k.startswith(FIRM_TOO):
+                under.setdefault(k, []).append([cx, y - 1, cz])
+    for k, at in sorted(under.items()):
+        loose = k.split("@")[0] in LOOSE
+        wrong.append("the ground is %s under %d cells (as %s): %s" % (k, len(at), at[0], "that holds nothing up" if loose else "build.py does not know whether that is firm"))
     for c in sorted(set(site.blocks) | set(site.clear)):
-        if ground.solid(c):
+        if c not in ground.unseen and ground.solid(c):
             if c in site.blocks:
                 stands.append(c)
             else:
@@ -691,7 +726,7 @@ def against(site, ground, blocks, b):
     """The sides on which `b` may be put against something: [(0 if that makes a joint that is wanted, else 1, side)]."""
     sides = []
     # (A hopper points at what it is put against.)
-    for to in [b.to] if b.to else ("down", "north", "south", "west", "east", "up"):
+    for to in [b.to or b.on] if b.to or b.on else ("down", "north", "south", "west", "east", "up"):
         n = step(b.at, to)
         if n in blocks:
             j = joining(b, blocks[n], to, site)
@@ -869,7 +904,7 @@ def amends(site, found):
                 formed.append("%s at %s is not whole" % (b.id, list(at)))
             elif key == "isAllowedToWork":
                 formed.append("%s at %s has turned itself off: mend what is wrong with it, then click it once with a soft mallet" % (b.id, list(at)))
-            elif key in ("meta", "Dir"):
+            elif key in ("meta", "Dir", "Direction"):
                 hand.append("%s at %s looks the wrong way: take it up and put it again" % (b.id, list(at)))
             elif at not in turns:
                 turns.append(at)
@@ -970,6 +1005,14 @@ def read(name):
     return lib.Module(name)
 
 
+def untested(module, only=None):
+    """What of it has not passed in the lab. A base's lines pass with the base: no lot's own tests ask anything of them."""
+    lots = {w.upper() for w in only or ()}
+    parts = [module] if not lots or "LINES" in lots else []
+    parts += [module.lots[w] for w in sorted(lots) if w in module.lots]
+    return [m.name for m in parts if str(m.raw["status"]) != "passed"]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=("plan", "post", "check"))
@@ -984,11 +1027,13 @@ def main(argv=None):
     ap.add_argument("--held", nargs="+", default=[], metavar="ID", help="goals that hold what this is built of (a milestone, `want --keep`): released as the jobs that use it are posted")
     ap.add_argument("--anyway", action="store_true", help="though the lot is not clear and level")
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=25620)
+    ap.add_argument("--port", type=int, help="the mod's control port on the server meant; `post` and `check` guess none")
     ap.add_argument("--runner-port", type=int)
-    ap.add_argument("--token", default=os.environ.get("GTNH_AGENTS_TOKEN", ""))
+    ap.add_argument("--token", default=os.environ.get("GTNH_TOKEN") or os.environ.get("GTNH_AGENTS_TOKEN", ""))
     ap.add_argument("--dir", help="the world's directory (brain/worlds/<host>-<port>)")
     a = ap.parse_args(argv)
+    if a.command != "plan" and a.port is None:
+        ap.error("say --port: which server's agents are to do it")
     module = read(a.module)
     wrong = module.check()
     if wrong:
@@ -997,9 +1042,8 @@ def main(argv=None):
     if a.command == "plan":
         print(words(cut(sequence(site, Ground(a.at[1])), a.hands, a.tools)))
         return 0
-    parts = [module] if not a.only else [module.lots[w.upper()] for w in a.only if w.upper() in module.lots]
-    if a.command == "post" and any(str(m.raw["status"]) != "passed" for m in parts) and not a.untested:
-        raise Cannot("%s has not passed in the lab: have engineering test it, or say --untested" % a.module)
+    if a.command == "post" and not a.untested and (new := untested(module, a.only)):
+        raise Cannot("%s has not passed in the lab: have engineering test it, or say --untested" % ", ".join(new))
     from scheduler.dispatch import Scheduler
     from scheduler.world import Mod, Runner, World
     world = World(a.dir or HERE.parent / "brain" / "worlds" / ("%s-%d" % (a.host, a.port)))
@@ -1025,6 +1069,8 @@ def run(a, site, crew, mod):
         yield "%s: the look at it" % names(crew.check(site, urgency=a.urgency))
         return
     ground = survey(mod, site)
+    if dark := unlooked(site, ground):
+        raise Cannot("nobody has seen %d of the lot's cells (as %s): send somebody there to look first" % (len(dark), list(dark[0])))
     wrong, stands = fits(site, ground)
     if wrong and not a.anyway:
         raise Cannot("the lot is not ready:\n  " + "\n  ".join(wrong[:8]))
