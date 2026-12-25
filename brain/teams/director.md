@@ -62,7 +62,7 @@ Run `python brain/teams/watch.py --port 25660 director` in a loop. Between news,
 
 | News | Do |
 |---|---|
-| an agent is dead | MCP `respawn {name}`; nobody else does. Post a job to fetch its things if they are worth a walk |
+| an agent is dead | the script runner brings it back by itself, after 5 seconds, and after up to 5 minutes if it dies again and again. Only if the runner is down, MCP `respawn {name}`. Post a job to fetch its things if they are worth a walk, and find out what kills it if it happens twice |
 | the runner does not answer | start it again; jobs that were under way are opened again by themselves |
 | goals stay "open" and nothing is given out | the scheduler has stopped: start `python -m scheduler --port 25660 run` again. It loses nothing |
 | two teams want one thing or one place | settle it, and write it in your notes |

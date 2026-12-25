@@ -147,7 +147,7 @@ def main():
         out, new = news(a.team, now, was, time.time())
         idle, died, new["dead"] = agents(mod, now, was)
         if a.team == "director":
-            out += ["%s is dead: respawn" % n for n in died]
+            out += ["%s is dead: the runner brings it back" % n for n in died]
             new["runner"] = answers(a.host, a.runner_port or a.port + 2000)
             if not new["runner"] and was.get("runner", True):
                 out.append("the script runner does not answer: start it again")
