@@ -5,7 +5,7 @@ Five teams post their milestones at once, each a thread of its own; one schedule
 take a minute to answer. Bodies fetch and bring what the jobs say, so nothing comes of nothing: a job whose things are
 not in the chests fails. The recipes and machine times are the route's.
 
-HOW LONG THE HANDS TAKE IS GUESSED: the route's seconds for gathering, its minutes for finding and building, and the
+HOW LONG THE HANDS TAKE IS GUESSED, but for logs and cobblestone: the route's seconds for gathering, its minutes for finding and building, and the
 numbers below. What it shows is which number of agents waits for what, not how long the real game will take.
 """
 import argparse, json, math, os, sys, tempfile, threading
@@ -20,6 +20,7 @@ from scheduler.world import World
 
 TRIP = 60                   # seconds there and back, for every gathering job
 SERVE = 25                  # to load or empty a machine
+EACH = {"ore:logWood": 5.5, "cobblestone": 6}    # seconds a piece, as measured on a small server, where the route guesses less
 ANSWER = 60                 # till a team's planner has seen that its things are there
 STEAM = 6                   # litres a tick from one boiler
 # Minutes till the first of a thing is found (the route's `overhead` of the milestones that lay it by); 5 for the others.
@@ -38,7 +39,7 @@ class RouteWorld(Fake):
         self.d, self.fast = route, fast
         self.kind = Book().load_route(route)
         self.find = {self.kind(g["item"]): 60 * FIND.get(g["item"], 5) for g in route["gather"]}
-        self.each = {self.kind(g["item"]): g["seconds"] for g in route["gather"]}
+        self.each = {self.kind(g["item"]): EACH.get(g["item"], g["seconds"]) for g in route["gather"]}
         self.steam = {r["at"]: r["steam"] / r["ticks"] for r in route["recipes"] if r.get("steam")}
         self.stations = {*route["machines"], "nether"}
         self.found, self.stand, self.furnaces, self.blast = {}, {}, [], []

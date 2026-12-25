@@ -5,6 +5,7 @@ board, so a scheduler may be stopped, started again, or run twice. Each round pl
 """
 import json, math, re, time
 from collections import Counter
+from dataclasses import replace
 
 from .book import BENCH, CASTING, FILL, FURNACE, GATHER, HAND, Book, narrow_first, pick, tidy, whole
 from .plan import IDLE, Planner, Want, more_machines
@@ -394,6 +395,7 @@ class Scheduler:
     # ------------------------------------------------------------------------------------------ handing out
 
     def act(self, s, plan):
+        s.given = []        # the jobs handed out this round
         s.left, s.steps = {}, list(plan.steps.values())
         for j in s.jobs:
             if j["status"] == "open" and "step" in data(j) and data(j).get("phase") != "collect":
@@ -535,6 +537,8 @@ class Scheduler:
         r = step.recipe
         if not s.planner.stands(r):
             return      # (Its things are not kept back: whoever can use them now may.)
+        if r.sorts:
+            return self.sorted_out(s, step, rank, total, wants)
         solid = {k: q for k, q in r.takes.items() if not k.startswith("fluid:")}
         if r.at == GATHER and all(k.startswith("fluid:") for k in r.out):
             return
@@ -595,6 +599,16 @@ class Scheduler:
         # What there is of its things but cannot be used yet is kept for its next turn.
         for k, q in solid.items():
             s.chest.take(k, min(s.chest.have(k), math.ceil(q * min(rest, max(least, size), kept))))
+
+    def sorted_out(self, s, step, rank, total, wants):
+        """A step for any sort of a thing, as the recipes of the sorts there are."""
+        there = sorted(((s.chest.have(k), k, r) for k, r in step.recipe.sorts), key=lambda x: -x[0])
+        for have, k, r in there:
+            runs = min(total, int(have / r.takes[k] + 1e-9))
+            # (One odd log is not worth the way while the others are to come.)
+            if runs > 0 and (runs == total or runs >= 4 or have == there[0][0]):
+                self.begin(s, replace(step, recipe=r), rank, runs, wants)
+                total -= runs
 
     @staticmethod
     def slots(s, makes):
@@ -730,6 +744,7 @@ class Scheduler:
                     return False
             s.free.remove(body)
             if got:
+                s.given.append({**j, "status": "taken", "who": body})
                 self.log("%s: %s %s" % (body, j["id"], j["goal"]))
                 return True
         s.posted += 1
@@ -748,7 +763,7 @@ class Scheduler:
             return sorted(bodies, key=lambda b: -walk(b))
         bodies = sorted(bodies, key=walk)
         if bodies and walk(bodies[0]) > 30:
-            if any(k["status"] == "taken" and k.get("routine") in ("craft", "smelt", "collect", "machine") and k.get("who") in s.pos and walk(k["who"]) < 10 for k in s.jobs):
+            if any(k["status"] == "taken" and k.get("routine") in ("craft", "smelt", "collect", "machine") and k.get("who") in s.pos and walk(k["who"]) < 10 for k in s.jobs + s.given):
                 return None
         return bodies
 

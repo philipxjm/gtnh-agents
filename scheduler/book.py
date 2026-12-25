@@ -36,6 +36,7 @@ class Recipe:
     batch: int = 64
     spill: float = 0                            # a casting: mB melted for it and not poured
     table: bool = False                         # wants a crafting table
+    sorts: tuple = ()                           # one for any sort of a thing: ((the sort, its recipe), ...)
     gate: str = ""                              # what must be had before, counted like a machine: "pick level 3", "nether"
 
     @functools.cached_property
@@ -259,7 +260,9 @@ class Book:
                 ways.append(s)
             elif "@" in kind and "|" not in kind and self.kinds.match(item, kind) and "want" not in s.args:
                 # (Logs of any sort can be gathered: so can one sort.)
-                ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
+                # Whoever may take none but oak walks past the others: three times as long (16 to 22 s a log against 4 to 7,
+                # measured in the game).
+                ways.append(Recipe(GATHER, {kind: 1}, tools=s.tools, ticks=3 * s.ticks, args={**s.args, "what": kind}, batch=s.batch, gate=s.gate))
         if kind.startswith("minecraft:water_bucket"):
             ways.append(Recipe(FILL, {"minecraft:water_bucket@0": 1}, {"minecraft:bucket@0": 1}))
         # (A liquid is in no chest to be counted, so only what is there for the taking counts as a way to one.)
@@ -267,8 +270,27 @@ class Book:
         ways += routed
         if not routed and self.ask and not kind.startswith("fluid:"):
             ways += self._asked(kind, machines)
+        ways = self._any(kind, ways) + ways
         self.known[key] = ways
         return ways
+
+    def _any(self, kind, ways):
+        """Where each sort of a thing that is gathered has a recipe of its own (planks of every wood), one recipe for any
+        sort goes before them: {any log} makes {any plank}. It is carried out as whichever of its `sorts` there is stuff for."""
+        out = []
+        for source in self.sources:
+            any_, sisters = next(iter(source.out)), {}
+            for r in ways:
+                for k in r.takes if r.at in (HAND, FURNACE) else ():
+                    if k != any_ and "@" in k and self.kinds.match(any_, k):
+                        rest = tuple(sorted((o, n) for o, n in r.takes.items() if o != k))
+                        sisters.setdefault((r.at, r.takes[k], r.tools, r.yields(self.kinds, kind), rest), []).append((k, r))
+            for (at, n, tools, made, rest), those in sisters.items():
+                if len({k for k, _ in those}) > 1 and any_ not in dict(rest):
+                    one = {next(iter(r.out)) for _, r in those}
+                    r = those[0][1]
+                    out.append(Recipe(at, {one.pop() if len(one) == 1 else kind: made}, {any_: n, **dict(rest)}, tools, r.ticks, table=r.table, sorts=tuple(those)))
+        return out
 
     def members(self, kind):
         """Learn which items go by "ore:..." or "any:...". False if that cannot be told (and so not be counted)."""

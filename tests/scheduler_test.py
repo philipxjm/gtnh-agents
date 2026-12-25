@@ -38,12 +38,12 @@ class Planning(unittest.TestCase):
 
     def test_counts_and_batches(self):
         self.plan({"minecraft:chest@0": 3})
-        self.assertEqual(24, sum(n for k, n in self.made.items() if "planks" in k))
+        self.assertEqual(24, sum(n for k, n in self.made.items() if "plank" in k))
         self.assertEqual(12, sum(n for k, n in self.made.items() if "log" in k))
 
     def test_stock_is_used_first(self):
         plan = self.plan({"minecraft:chest@0": 1}, {"minecraft:planks@0": 3, "minecraft:planks@2": 1, "minecraft:log@2": 2})
-        self.assertEqual({"minecraft:chest@0": 1, "minecraft:planks@2": 4}, self.made)
+        self.assertEqual({"minecraft:chest@0": 1, "ore:plankWood": 4}, self.made)
         self.assertFalse(plan.missing)
 
     def test_nothing_to_do(self):
@@ -86,13 +86,18 @@ class Planning(unittest.TestCase):
         self.assertIn("b", plan.order()[0].wants)
 
     def test_a_pin_and_a_ban(self):
-        p = self.plan({"ore:plankWood": 2})
-        first = next(k for k in self.made if "planks" in k)
-        other = {"minecraft:planks@0": "minecraft:planks@2", "minecraft:planks@2": "minecraft:planks@0"}[first]
-        self.plan({"ore:plankWood": 2}, pins={"ore:plankWood": "2 " + other})
-        self.assertIn(other, self.made)
-        self.plan({"ore:plankWood": 2}, banned=[s.recipe.key for s in p.steps.values() if s.recipe.at == "hand"])
-        self.assertIn(other, self.made)
+        ways = {next(iter(r.out)): r for r in book(Fake()).ways("ore:plankWood")}
+        self.assertEqual({"ore:plankWood", "minecraft:planks@0", "minecraft:planks@2"}, set(ways))
+        for one, other in ("minecraft:planks@0", "minecraft:planks@2"), ("minecraft:planks@2", "minecraft:planks@0"):
+            self.plan({"ore:plankWood": 2}, pins={"ore:plankWood": "2 " + other})
+            self.assertIn(other, self.made)
+            self.plan({"ore:plankWood": 2}, banned=[ways[one].key])
+            self.assertIn(other, self.made)
+
+    def test_any_log_will_do_where_any_plank_does(self):
+        self.plan({"minecraft:chest@0": 2})
+        self.assertEqual({"ore:logWood": 8}, self.plan({"minecraft:chest@0": 2}).gathered())
+        self.assertEqual({"minecraft:log@0": 8}, self.plan({"minecraft:planks@0": 16}).gathered())
 
     def test_a_route_file(self):
         b = Book()
@@ -105,7 +110,7 @@ class Planning(unittest.TestCase):
     def test_what_is_laid_by_is_not_asked_for_twice(self):
         p = Planner(book(Fake()))
         plan = p.plan([Want("later", {"minecraft:chest@0": 1}, urgency=-1), Want("stock", {"ore:plankWood": 12}, lay=True)], {})
-        self.assertEqual(12, sum(s.runs * n for s in plan.steps.values() for k, n in s.recipe.out.items() if "planks" in k))
+        self.assertEqual(12, sum(s.runs * n for s in plan.steps.values() for k, n in s.recipe.out.items() if "plank" in k))
 
     def test_a_few_buckets_go_round(self):
         b = Book()
@@ -517,11 +522,11 @@ class Playing(unittest.TestCase):
                 seconds, land, _ = play(bodies, seed)
                 took.append(seconds or 9999)
                 self.assertFalse([l for l in land.log if l[2] == "craft" and l[3].endswith("Chest")])
-            self.assertLess(sorted(took)[4], 150)
+            self.assertLess(sorted(took)[4], 190)
 
     def test_who_is_long_over_his_time_gets_help(self):
         fake = Fake(3)
-        id = self.goal(fake, {"minecraft:log@0": 2})
+        id = self.goal(fake, {"ore:logWood": 2})
         s = self.sched(fake, self.world(levels={}))
         s.tick()
         first, = fake.runs

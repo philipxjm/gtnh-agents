@@ -130,10 +130,10 @@ class Planner:
     def ways(self, kind):
         if kind not in self._ways:
             every = self.book.ways(kind, tuple(m for m, n in {**self.machines, **self.coming}.items() if n))
-            every = [r for r in every if r.key not in self.banned and all(self.machines.get(p) or self.coming.get(p) for p in self.places(r))]
+            every = [r for r in every if r.key not in self.banned and not any(o.key in self.banned for _, o in r.sorts) and all(self.machines.get(p) or self.coming.get(p) for p in self.places(r))]
             pin = self.pins.get(kind)
             if pin:
-                every = [r for r in every if pin in r.id] or every
+                every = [r for r in every if pin in r.id and not r.sorts] or every
             now = [r for r in every if self.stands(r)]
             later = [r for r in every if not self.stands(r)]
             self._ways[kind] = ([r for r in now if not r.alt] or now) + ([r for r in later if not r.alt] or later)
