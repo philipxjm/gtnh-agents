@@ -1,6 +1,6 @@
 name: base_lv
 about: The LV base in one chunk. One turbine feeds the electric furnace straight across the corridor, the other the machines beside them, each by a line of its own; the coke ovens stand in the fourth lot.
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-25
 
 lots:                   # the furnace is the great user, so it stands where the cable is shortest
   NW: {module: lv_power_split}
@@ -13,7 +13,7 @@ joins:
   - {type: power, pipe: tin_cable_4, ports: [NW.power_b, NE.power]}
 
 tend:
-  - The batteries at the furnace fill one buffer after another, the middle one first, and that takes about twenty minutes from cold. Load the furnace only when each of its three buffers shows more than 5000 EU, not after a set time. With one of them empty it can run short in the middle of a steel and lose it.
+  - The batteries at the furnace fill one buffer after another, the middle one first, and that takes a quarter of an hour from cold. Load the furnace only when each of its three buffers shows more than 5000 EU, not after a set time. With one of them empty it can run short in the middle of a steel and lose it.
 
 tests:
   - name: from_cold_to_steel

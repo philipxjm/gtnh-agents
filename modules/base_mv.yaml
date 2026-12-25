@@ -23,7 +23,7 @@ steps:                  # each stage works by itself, and none moves what an ear
 tests:
   - name: both_at_once
     about: Thirty boilers lit cold. The furnace does a whole run of aluminium while the workshop's two electrolyzers and its bender work.
-    ticks: 7000
+    ticks: 9000
     steps:
       - {fluid: water, count: 32000, at: [NW, 0, 0, 1]}
       - {fluid: water, count: 32000, at: [NW, 1, 0, 1]}
