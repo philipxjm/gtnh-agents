@@ -29,8 +29,11 @@ when something is stuck. Needs only python3. The way it talks to routines is `sc
   one with the shortest way goes; who is far away is left alone when somebody near is free in a moment.
 - **Stock comes last.** `level`s are kept apart from the goals' steps, take nothing from the chests while there is a goal,
   and whoever lays in stock is called off when a goal lacks hands. Nothing is begun there that could not be ended.
-- **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots nothing is dug but what all wait for, and
-  a goal for more chests goes to the building team.
+- **The room left** in the chests (`freeSlots`) is kept for what is made: under 27 slots (a fifth, where there are few)
+  nothing is dug but what all wait for. A goal for more chests goes to the building team, but not while a goal is open
+  whose own things still fit.
+- **Hands to spare** are used: small lots go out sooner, two or three crafting tables are made, and when a gatherer is long
+  over his time another goes for what he has not got yet.
 - **Furnaces** within 24 blocks of each other are one bank, lit and emptied as one lot. So build banks of 8 to 16, more than
   24 blocks apart: each then does a lot of its own.
 - **Nobody stands by a machine.** What takes over 45 seconds is loaded, left, and collected by whoever is free later.
@@ -64,7 +67,7 @@ any order and at once. None is posted twice, also not when the board has forgott
 marked `stock` are met when the things lie in the chests. The others are held for whoever builds with them, and what comes
 after waits for `release ID`; give `--machine NAME X Y Z` with it for each machine that stands now. Or turn the goal
 into the building job itself, its things still kept for it: `begin ID build ARGS --machine NAME X Y Z`. A milestone's
-`shortcut` is for a person and is not scheduled.
+`shortcut`, a quest that can save some of it, is not scheduled: whoever does it puts what it gives in the chests.
 
 `limits` tells what all of it waits for, link by link, and which machines are the busiest. `reserve NAME` keeps an agent
 for yourself, `free NAME` gives it back.

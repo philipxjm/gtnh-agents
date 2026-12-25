@@ -5,6 +5,7 @@ Made-up recipes and simulated time: it shows that the counting, the order and th
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
 import json, os, subprocess, sys, tempfile, threading, time, unittest
+from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pretend import BASE, CRAFTS, NAMES, Fake, serve, serve_runner
@@ -340,17 +341,17 @@ class Playing(unittest.TestCase):
         """With idle hands laying in stock a goal takes no longer than without, and none of its planks wait for theirs."""
         took = {}
         for name, levels in ("alone", {}), ("with stock", {"ore:logWood": 200, "minecraft:cobblestone@0": 200, "minecraft:stick@0": 64}):
-            fake = Fake(6)
+            fake = Fake(4)
             with tempfile.TemporaryDirectory() as tmp:
                 world = World(tmp)
                 world.change(lambda c: c.update(base=BASE, levels=levels, gather=GATHER))
                 s = self.sched(fake, world)
-                self.play(fake, s, lambda: levels == {} or len(fake.runs) == 6)
+                self.play(fake, s, lambda: levels == {} or len(fake.runs) == 4)
                 id = self.goal(fake, {"minecraft:chest@0": 2})
                 begun = fake.now
                 self.play(fake, s, lambda: fake.all[id]["status"] == "done")
                 took[name] = fake.now - begun
-        self.assertLessEqual(took["with stock"], took["alone"] + 20)
+        self.assertLessEqual(took["with stock"], took["alone"] + 30)       # (a round or two till one is called off, and what he carried is put away)
         self.assertTrue(any(l[2] == "STOPPED" for l in fake.log))
 
     def test_the_first_does_not_wait_for_enough_for_all(self):
@@ -504,8 +505,47 @@ class Playing(unittest.TestCase):
             fake.now += 5
             fake.work()
             s.tick()
-        self.assertLessEqual(slots(), 28)
+        self.assertLessEqual(slots(), 37)       # (a third is kept free, of so few)
         self.assertEqual(1, sum(data(j).get("extra") == "room" for j in fake.all.values()))
+
+    def test_the_first_minutes(self):
+        """An empty chest, empty hands: a furnace and stone tools, the chests for the stock after them."""
+        from pretend_start import play
+        for bodies in 6, 16:
+            took = []
+            for seed in range(9):
+                seconds, land, _ = play(bodies, seed)
+                took.append(seconds or 9999)
+                self.assertFalse([l for l in land.log if l[2] == "craft" and l[3].endswith("Chest")])
+            self.assertLess(sorted(took)[4], 150)
+
+    def test_who_is_long_over_his_time_gets_help(self):
+        fake = Fake(3)
+        id = self.goal(fake, {"minecraft:log@0": 2})
+        s = self.sched(fake, self.world(levels={}))
+        s.tick()
+        first, = fake.runs
+        fake.runs[first]["until"] = fake.now + 5000
+        for _ in range(100):
+            fake.now += 2
+            s.tick()
+            fake.work()
+        self.assertEqual("done", fake.all[id]["status"])
+        self.assertEqual(2, sum(l[2] == "gather" for l in fake.log))
+
+    def test_each_is_called_off_once(self):
+        """He puts away what he has first, and is told no more than once meanwhile."""
+        fake, told = Fake(2), []
+        fake.stop = lambda body, why: told.append(body)
+        s = self.sched(fake, self.world(levels={"minecraft:cobblestone@0": 500}))
+        s.tick()
+        for want in range(3):
+            self.goal(fake, {"minecraft:log@0": 40 * (want + 1)})
+        for _ in range(5):
+            fake.now += 2
+            s.tick()
+        self.assertEqual(sorted(set(told)), sorted(told))
+        self.assertTrue(told)
 
     ROUTE = {"items": {"box": {"id": "minecraft:chest@0"}, "rod": {"id": "minecraft:stick@0"}, "kiln": {"id": "minecraft:planks@0"}},
              "machines": {"primitiveblastfurnace": {"item": "kiln"}},
@@ -569,6 +609,27 @@ class Playing(unittest.TestCase):
         fake.now += 5
         s.tick()
         self.assertFalse([l for l in fake.log if l[2] == "craft"])
+
+    def test_not_every_bucket_is_filled(self):
+        """A craft that takes a full bucket and an empty one, with only full ones left and with only empty ones."""
+        CRAFTS.append(("gt:mud@0", 1, {"minecraft:water_bucket@0": 1, "minecraft:bucket@0": 1}, 0))
+        CRAFTS.append(("minecraft:bucket@0", 1, {"ore:ingotIron": 3}, 0))
+        NAMES.update({"gt:mud@0": "Mud", "minecraft:bucket@0": "Bucket", "minecraft:water_bucket@0": "Water Bucket"})
+        self.addCleanup(lambda: [CRAFTS.pop(), CRAFTS.pop()] + [NAMES.pop(k) for k in ("gt:mud@0", "minecraft:bucket@0", "minecraft:water_bucket@0")])
+        for had in ({"minecraft:water_bucket@0": 6, "minecraft:iron_ingot@0": 64}, {"minecraft:bucket@0": 6, "minecraft:iron_ingot@0": 64}):
+            fake = Fake(4, had)
+
+            def rounds(body, run, a, fake=fake):
+                fetch = next(o for o in a["orders"] if o["order"] == "fetch")["take"][0]
+                self.assertEqual(0, fake.fetch(body, fetch["what"], fetch["count"]))
+                fake.carried[body] = Counter({"minecraft:water_bucket@0": fetch["count"]})
+                fake.end(body)
+            fake.at_rounds = rounds
+            id = self.goal(fake, {"gt:mud@0": 6})
+            with tempfile.TemporaryDirectory() as tmp:
+                world = World(tmp)
+                world.change(lambda c: c.update(base=BASE, levels={}, gather=GATHER))
+                self.play(fake, self.sched(fake, world), lambda: fake.all[id]["status"] == "done", hours=1)
 
     def test_come_back_later(self):
         fake = Fake(2)

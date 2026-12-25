@@ -233,7 +233,7 @@ class Fake:
                 continue
             for k, c in takes.items():
                 self.fetch(body, k, round(c * runs))
-            run.update(phase=1, until=self.clock() + runs, made={out: runs * n, **({"gt:hammer@0": 1} if hammer else {})})
+            run.update(phase=1, until=self.clock() + runs, made={out: runs * n, **({"minecraft:bucket@0": runs * takes["minecraft:water_bucket@0"]} if "minecraft:water_bucket@0" in takes else {}), **({"gt:hammer@0": 1} if hammer else {})})
             return
         self.end(body, "missing: %s" % lacks)
 

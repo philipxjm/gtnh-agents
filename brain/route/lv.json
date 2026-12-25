@@ -400,7 +400,9 @@
   "primitiveblastfurnace": {"item": "bbf_controller", "kit": {"firebrick_casing": 32, "bbf_controller": 1}, "build": 5},
   "smeltery": {"item": "smeltery_controller"},
   "casting table": {"item": "casting_table"},
-  "casting basin": {"item": "casting_basin"}
+  "casting basin": {"item": "casting_basin"},
+  "wiremill": {"item": "lv_wiremill"},
+  "metalbender": {"item": "lv_bender"}
  },
  "milestones": [
   {"id": "stone_kit", "name": "Mortars, brick forms and furnaces", "needs": {"mortar": 4, "knife": 2, "brick_form": 2, "furnace": 16, "chest": 4}, "keep": {"furnace": 16}, "after": [], "agents": 4, "first": {"name": "The first two furnaces, for stone", "needs": {"furnace": 2}, "gives": {"furnace": 2}, "minutes": 1}, "note": "Every agent not at this goes for clay, wood, cobblestone and coal. The two blank patterns are for the brick forms; the flint pickaxe before this took three more.", "overhead": 5},

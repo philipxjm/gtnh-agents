@@ -42,7 +42,7 @@ def arguments():
     ap = argparse.ArgumentParser(prog="scheduler", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=25620, help="the mod's control port")
-    ap.add_argument("--token", default=os.environ.get("GTNH_AGENTS_TOKEN") or os.environ.get("GTNH_TOKEN", ""))
+    ap.add_argument("--token", default=os.environ.get("GTNH_TOKEN") or os.environ.get("GTNH_AGENTS_TOKEN", ""), help="the control API token, if one is set (or GTNH_TOKEN, as for the script runner)")
     ap.add_argument("--dir", help="the world's directory (brain/worlds/<host>-<port>)")
     sub = ap.add_subparsers(dest="command", required=True)
 
@@ -86,6 +86,11 @@ def arguments():
 def milestones(sched, d, kind, team=None, only=None):
     """A route's milestones as goals, or `only` those named. Each names those it comes after, so the teams may post theirs
     in any order and at the same time. Those on the board or reached already are left as they are."""
+    with sched.world.lock():
+        return _milestones(sched, d, kind, team, only)
+
+
+def _milestones(sched, d, kind, team, only):
     there = {data(j).get("milestone") for j in sched.jobs()} | set(sched.world.config()["reached"])
     if set(only or ()) - {m["id"] for m in d["milestones"]}:
         raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {m["id"] for m in d["milestones"]})))

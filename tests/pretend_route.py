@@ -44,7 +44,7 @@ class RouteWorld(Fake):
         self.found, self.stand, self.furnaces, self.blast = {}, {}, [], []
         self.chests, self.picks, self.busy, self.burn = 4, 0, Counter(), Counter()
         self.at, self.begun, self.boilers = {}, self.now, 0
-        self.level = {}
+        self.level, self.trace = {}, []
 
     def do_agents(self):
         a = {"ok": True, "agents": [{"name": n, "alive": True, "task": "at it" if n in self.runs else None,
@@ -110,6 +110,7 @@ class RouteWorld(Fake):
             took = 15
         run["until"], run["takes"] = self.now + took, takes
         self.burn[kind] += took
+        self.trace.append((self.now, took, body, j["goal"], d.get("for") or [], d.get("rank", 0)))
         return {"ok": True, "run": "r"}
 
     def kinds_of(self, kind, item):
@@ -185,9 +186,8 @@ class RouteWorld(Fake):
         try:
             mine = [m["id"] for m in self.d["milestones"] if (m["id"] in TEAMS[name] if name in TEAMS else not any(m["id"] in t for t in TEAMS.values()))]
             s = Scheduler(self, world, clock=self.clock, log=lambda *a: None)
-            with world.lock():
-                for j in milestones(s, self.d, self.kind, name, mine):
-                    assert j["team"] == name
+            for j in milestones(s, self.d, self.kind, name, mine):
+                assert j["team"] == name
         except BaseException as e:
             errors.append(e)
 
