@@ -2,8 +2,8 @@
 """A tested module built in the real world: its blocks moved and turned to a lot, and cut into jobs for the board.
 
     modules/build.py plan boiler_steam --at 100 64 200                the jobs, told and not posted; asks no server
-    modules/build.py post boiler_steam --at 100 64 200 --south east --port 25620   the materials, the jobs and a check at the end
-    modules/build.py check boiler_steam --at 100 64 200 --south east --port 25620  only the check of what stands there
+    modules/build.py post boiler_steam --at 100 64 200 --south east --port 25630   the materials, the jobs and a check at the end
+    modules/build.py check boiler_steam --at 100 64 200 --south east --port 25630  only the check of what stands there
 
 `--at` is the lot's north-west corner on the floor: the lowest x and z of the module as it is to stand, and the y of its
 lowest blocks. `--south` is the way the module's south side (its ports, the corridor) is to look; south leaves it as drawn.

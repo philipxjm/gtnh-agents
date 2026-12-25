@@ -707,7 +707,9 @@ def which():
         got = same_server.other(25630, good)
         check("the server in the folder named is known", got is None, got)
         for what, port, s, says in (
-                ("the port of the played game", 25620, good, "is played"),
+                *((f"port {p} of the played game", p, good, "is played") for p in (25660, 26660, 27660)),
+                ("the played game's folder by another port", 25637, folder("w", 25660), "is played"),
+                ("the mod's own port", 25620, good, "anybody's"),
                 ("a folder of another port", 25631, good, "set to port 25630"),
                 ("a folder of the played game", 25632, folder("play-server", 25632), "is played"),
                 ("a server that belongs to a player's party", 25633, folder("x", 25633, more="    S:claims=Ada\n    S:party=somebody\n"), "is played"),

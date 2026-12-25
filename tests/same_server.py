@@ -6,7 +6,8 @@ import sys
 import time
 from pathlib import Path
 
-PLAYED = 25620                  # the control port of the game that is played (the mod's own)
+PLAYED = (25660, 26660, 27660)  # the ports of the game that is played: control, the scripts' line, the runner
+ANY = 25620                     # what the mod takes when it is told no port, so whose server it is nobody can say
 UP, DOWN = "control API on ", "control API failed to start"
 LOGS = ("console.log", "latest.log", "fml-server-latest.log")
 
@@ -24,8 +25,10 @@ def settings(server):
 
 def played(port, server, told):
     """Why this is the server of the game that is played, or None."""
-    if port == PLAYED:
-        return "port %d is that of the game that is played" % port
+    if port in PLAYED or told.get(("control", "port")) in map(str, PLAYED):
+        return "port %d is that of the game that is played" % (port if port in PLAYED else int(told["control", "port"]))
+    if port == ANY:
+        return "port %d is the one the mod takes by itself, so it may be anybody's: give the test's server another" % port
     if part := next((p for p in Path(server).resolve().parts if re.match(r"play(\b|[-_ ])", p, re.I)), None):
         return "%s is the folder of the game that is played" % part
     if told.get(("agents", "party")) and told.get(("agents", "claims")):
@@ -46,8 +49,8 @@ def since(file, start):
 def other(port, server, wait=15):
     """Why the server on `port` is not (known to be) the one in `server`, in words; None if it is, and may be used."""
     server = Path(server)
-    if port == PLAYED:
-        return played(port, server, {})
+    if why := played(port, server, {}):
+        return why
     try:
         told = settings(server)
         lines = (server / "logs" / "gtnhagents.log").read_text(encoding="utf-8", errors="replace").splitlines()

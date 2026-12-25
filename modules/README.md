@@ -44,8 +44,8 @@ reset, does the test itself run. So a furnace is loaded when its batteries are r
 ## Building one for real
 
     modules/build.py plan boiler_steam --at 100 64 200 --south east     the jobs, told and not posted; asks no server
-    modules/build.py post boiler_steam --at 100 64 200 --south east --port 25620     the materials, the jobs, and a look at the end
-    modules/build.py check boiler_steam --at 100 64 200 --south east --port 25620    only the look
+    modules/build.py post boiler_steam --at 100 64 200 --south east --port 25630     the materials, the jobs, and a look at the end
+    modules/build.py check boiler_steam --at 100 64 200 --south east --port 25630    only the look
     tests/assemble.py [module ...]                                      builds in a made-up world, without a server
     tests/assemble_live.py 25630 C:/GTNH/lab-server boiler_steam 6      builds one on a running server, with 6 agents
 
@@ -73,8 +73,8 @@ put against, so most joints come of themselves and the rest take a wrench (cable
 `toward` for that; without it the job stops and says so. A block that comes with a `side` (a faucet) is put against that
 face of its neighbour and no other, so after it.
 
-`tests/assemble_live.py` drops every open job on the board of the server it is given. It refuses port 25620, the played
-game's folder, and any server that is not the one in the folder named.
+`tests/assemble_live.py` drops every open job on the board of the server it is given. It refuses the played game (its
+ports, 25660 and its fellows, and its folder), the mod's own port 25620, and any server that is not the one in the folder named.
 
 ## What the source says that shapes them
 
