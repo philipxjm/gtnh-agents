@@ -4,7 +4,7 @@
 Made-up recipes and simulated time: it shows that the counting, the order and the sharing out hold together, not that
 the pack's recipes are read rightly nor how long anything takes in the game.
 """
-import json, os, subprocess, sys, tempfile, threading, time, unittest
+import contextlib, io, json, os, subprocess, sys, tempfile, threading, time, unittest
 from collections import Counter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -115,6 +115,29 @@ class Planning(unittest.TestCase):
         plan = Planner(b).plan([Want("w", {"gt:brick@0": 40})], {})
         self.assertFalse(plan.missing)
         self.assertEqual({"gt:clay@0": 160, "minecraft:bucket@0": 4}, plan.gathered())
+
+    def odd(self, *recipes):
+        """A book whose recipe page for a plate has these machine recipes on it."""
+        told = io.StringIO()
+        with contextlib.redirect_stderr(told):
+            b = Book(lambda order, **q: {"ok": True, "machines": list(recipes)} if q["what"] == "gt:plate@1" else {"ok": True, "items": []})
+            ways = b.ways("gt:plate@1", ("mixer",)) + b.ways("gt:plate@1", ("mixer", "bath"))
+        return ways, told.getvalue()
+
+    def test_a_liquid_with_spaces_in_its_name(self):
+        for name in "formic acid", "ammonium chloride", "naquadah based liquid fuel mkv", "molten.iron", "acid (weak)":
+            ways, told = self.odd({"machine": "mixer", "makes": ["2 Plate [gt:plate@1] (50% of the time)", "1000 mB " + name], "ticks": 20,
+                                   "takes": ["400 mB " + name, "3 Dust [gt:dust@1]", "Mold [gt:mold@0] (not used up)"]})
+            self.assertEqual({"gt:plate@1": 1, "fluid:" + name: 1000}, ways[0].out)
+            self.assertEqual({"gt:dust@1": 3, "fluid:" + name: 400}, ways[0].takes)
+            self.assertEqual((("gt:mold@0",), ""), (ways[0].tools, told))
+
+    def test_a_recipe_nobody_can_read_is_left_out_and_told_once(self):
+        good = {"machine": "mixer", "makes": ["1 Plate [gt:plate@1]"], "takes": ["1 Dust [gt:dust@1]"], "ticks": 20}
+        ways, told = self.odd({**good, "takes": ["some of this and that"]}, good, {"machine": "mixer"}, {**good, "makes": [None]})
+        self.assertEqual([{"gt:dust@1": 1}], [r.takes for r in ways[:1]])
+        self.assertEqual(1, told.count("some of this and that"))
+        self.assertIn("a recipe for gt:plate@1 was left out", told)
 
     def test_a_worn_tool_is_that_tool(self):
         self.assertEqual("gregtech:gt.metatool.01@12", whole("gregtech:gt.metatool.01@13"))
