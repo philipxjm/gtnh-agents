@@ -20,9 +20,9 @@ the first MV machines and MV power, for 16 to 32 agents on Peaceful. `mv.json` i
 
 | Agents | Assembler | EBF | All |
 |---|---|---|---|
-| 8 | 5 h 24 | 9 h 12 | 9 h 50 |
-| 12 | 4 h 38 | 7 h 12 | 7 h 45 |
-| 16 | 4 h 18 | 6 h 28 | 7 h 02 |
+| 8 | 5 h 24 | 9 h 16 | 9 h 54 |
+| 12 | 4 h 38 | 7 h 12 | 7 h 46 |
+| 16 | 4 h 18 | 6 h 29 | 7 h 02 |
 | 24 | 4 h 02 | 6 h 06 | 6 h 38 |
 | 32 or 48 | 3 h 54 | 5 h 58 | 6 h 30 |
 
@@ -61,7 +61,7 @@ Minutes until all is done, with 16, 24 and 32 agents. The bricks, coke, digging 
 | **24** | 422 | 398 | 390 |
 | 28 | 432 | 399 | 393 |
 | 32 | 434 | 409 | 394 |
-| 48 | 548 | 438 | 397 |
+| 48 | 552 | 437 | 397 |
 
 **Twenty-four is where more stop helping,** and the last four save only a few minutes. Later ones come too late to pay
 for their 3,400 clay, 240 gypsum and 240 calcite a set of four. With 16 agents stop at twenty.
@@ -108,17 +108,17 @@ Raw materials from the start, with nothing taken off for quest rewards or for do
 
 | Material | To the bender | To MV |
 |---|---|---|
-| Clay | 3,952 | 23,232 |
+| Clay | 3,952 | 23,192 |
 | Raw Brown Limonite Ore | 815 | 3,305 |
 | Raw Chalcopyrite Ore | 819 | 2,686 |
-| Sand | 641 | 2,296 |
+| Sand | 641 | 2,281 |
 | Cobblestone | 502 | 1,992 |
 | Raw Coal Ore | 196 | 1,910 |
 | Raw Gypsum Ore | 240 | 1,440 |
 | Raw Calcite Ore | 240 | 1,440 |
 | Sticky Resin | 130 | 977 |
-| Gravel | 276 | 922 |
-| Raw Cassiterite Sand Ore | 245 | 788 |
+| Gravel | 276 | 907 |
+| Raw Cassiterite Sand Ore | 245 | 784 |
 | Raw Sulfur Ore | 98 | 473 |
 | Logs | 173 | 453 |
 | Raw Redstone Ore | 39 | 438 |
@@ -154,8 +154,8 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   pipe carries 240. One pipe for all four needs large steel pipes, six steel each, and 21 of them are 126 steel, over
   twenty minutes of every blast furnace. `base_mv` is laid out that way.
 - **Build `base_mv` from the start:** NW and the workshop's cable, the workshop a machine at a time, SW2 and NE, and SE
-  last. Then only the wiremill and bender move once, from the LV turbine. An LV pump as a cover on the reactor, and one
-  on the distillery, pushes the fluid into the assembler beside it. It goes on only with a sneaking click, and the one
+  last. Then only the wiremill and bender move once, from the LV turbine. LV pumps as covers on the reactor, the
+  distillery and the fluid extractor push the fluid into the assembler beside each. They go on only with a sneaking click, and the one
   on the distillery not before the coils are made (see below).
 - The MV turbine takes about 341 L for 128 EU, so 23 of the thirty boilers keep it.
 - The module `electric_blast_furnace` is built another way: batteries against three hatches, filled by one `lv_power`
@@ -178,13 +178,15 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
 - **No bucket or cell empties into a machine.** In the lab neither using one on the assembler nor putting it in its slots
   did anything, and by the source no basic machine but a canner does it, for taking a fluid out either. A player can click
   the tank on the machine's screen with a bucket, which the agents have no order for. So a seared tank with
-  a faucet stands over the second assembler for tin, glue and glass, and another over the distillery for creosote: a
-  bucket or cell is used on the tank, then a click on the faucet lets it run. The centrifuge and the fluid extractor
-  push their glue and tin by a pump on their top into a seared tank on that, where a cell takes it. **This is from the
-  sources and has not been tried.** A fluid canner with a pump would do the same, but is one more LV machine.
+  a faucet stands over the second assembler for glue and glass, and another over the distillery for creosote: a bucket
+  or cell is used on the tank, then a click on the faucet lets it run. The centrifuge pushes its glue by a pump on its
+  top into a seared tank on that, where two cells take it. The fluid extractor stands beside the second assembler and
+  pumps the tin straight into it. **This is from the sources and has not been tried.** A fluid canner with a pump would
+  do the same as a tank and faucet, but is one more LV machine.
 - **The second assembler takes its fluids in this order:** tin for the coils, lubricant for the energy hatches, glue for
-  the buses and boards, glass for the diodes. It holds one fluid at a time. A cell takes one ingot of molten tin, 144 L,
-  so sixteen cells come out even. The lubricant waits in the distillery until the pump goes on. Two cells of glue
+  the buses and boards, glass for the diodes. It holds one fluid at a time. Melt just
+  the sixteen tin that the coils want, because what is left over keeps the lubricant out. The lubricant waits in the
+  distillery until the pump goes on. Two cells of glue
   leave 272 L over, which goes when the assembler is taken up with a wrench.
 - **The gallium for the diodes comes from electrolyzed sphalerite,** in an LV electrolyzer. It came 9 times in 64 runs, so
   22 sphalerite dust is the average to count on, and 60 give one about 19 times in 20.
@@ -228,7 +230,7 @@ of LV cannot make duct tape.
 The most important first.
 
 1. A bucket or cell used on a seared tank fills it, and its faucet pours into the assembler or distillery below. A pump on
-   top of the centrifuge or fluid extractor fills a seared tank, and a cell takes 144 L of `molten.tin` from it.
+   top of the centrifuge fills a seared tank, and one on the side of the fluid extractor the assembler.
 2. An agent can open the Twilight portal with a Twilight Crystal, go through and come back.
 3. Pick levels of garnierite, sphalerite, mica, asbestos and lapis, which have none in the material table. The route is
    careful and asks for 3 (2 for lapis).
