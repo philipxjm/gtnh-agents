@@ -97,6 +97,11 @@ final class Pathfinder {
 
     /** The same; with 'beside', never from on top of the block (it is to be broken, and nothing under it would catch who stood on it). */
     static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz, final boolean beside) {
+        return reach(p, bx, by, bz, beside, -1, -1);
+    }
+
+    /** The same for a face of it, or for a place on it that means a side to GregTech's tools ({@link Agent#grid}); -1: any. */
+    static Goal reach(final EntityPlayerMP p, final int bx, final int by, final int bz, final boolean beside, final int side, final int toward) {
         return new Goal() {
 
             private double far(Node n) {
@@ -119,7 +124,7 @@ final class Pathfinder {
                 // rest on the very middle, and a sight had by a hair there is none.
                 for (double[] o : OFF) {
                     Vec3 eye = Vec3.createVectorHelper(n.x + 0.5D + o[0], n.feet + Terrain.EYE, n.z + 0.5D + o[1]);
-                    if (Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, -1, null, p) == null) return false;
+                    if ((toward < 0 ? Agent.sight(p.worldObj, eye, bx, by, bz, 4.3D, side, null, p) : Agent.grid(p.worldObj, eye, bx, by, bz, 4.3D, side, toward, p.inventory.getCurrentItem(), null, p)) == null) return false;
                 }
                 return true;
             }
@@ -203,14 +208,18 @@ final class Pathfinder {
         open.add(new Entry(start, start.h));
     }
 
+    /** Where a body's place is looked for, from the cell its feet are in. */
+    private static final int[] DRY = { 0, -1, -2, -3 }, WADING = { 0, 1, -1, -2, -3 };
+
     /** The place a body is at: the one its feet are in, or (on an edge, in the air) the nearest by. */
     private Node locate(EntityPlayerMP p) {
         int x = Terrain.floor(p.posX), y = Terrain.floor(p.boundingBox.minY + 0.01D), z = Terrain.floor(p.posZ);
         Node at = null;
         double least = Double.MAX_VALUE;
-        for (int dy = 0; dy >= -3 && at == null; dy--) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+        // (In water over what is lower than a block, soul sand or mud, the feet are in its cell and the body swims in the one above.)
+        for (int dy : p.isInWater() ? WADING : DRY) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
             Node n = node(x + dx, y + dy, z + dz);
-            if (n == null) continue;
+            if (n == null || at != null && at.y != n.y) continue;
             double ox = n.x + 0.5D - p.posX, oz = n.z + 0.5D - p.posZ, d = ox * ox + oz * oz;
             if (d < 1.3D * 1.3D && d < least) {
                 least = d;
@@ -242,7 +251,7 @@ final class Pathfinder {
     /** Search for no longer than the time given. True once the search is over (found or not). */
     boolean step(long nanos) {
         long end = System.nanoTime() + nanos;
-        for (int i = 1; !over; i++) {
+        while (!over) {
             Entry e = open.poll();
             if (e == null) {
                 over = true;
@@ -264,7 +273,7 @@ final class Pathfinder {
                 break;
             }
             expand(n);
-            if ((i & 7) == 0 && System.nanoTime() > end) break;
+            if (System.nanoTime() > end) break;
         }
         return over;
     }

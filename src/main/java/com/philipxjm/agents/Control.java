@@ -80,6 +80,17 @@ final class Control {
             Agents.INSTANCE.leave(agent(q), "despawned");
             return Agent.yes();
         }));
+        route("/load", q -> now(() -> {
+            // How much of a tick goes where ("anew": and count from now on). "think", "view" (the server's
+            // view-distance, never over its own setting: an agent sees no farther than what is loaded), "eyes" (sight.micros, never over what the config gives) and "look" (that of all together) try another setting till the server starts again.
+            if (q.has("think")) Load.think(Math.max(0, Math.min(40, num(q, "think", 15).intValue())));
+            if (q.has("view")) net.minecraft.server.MinecraftServer.getServer()
+                .getConfigurationManager()
+                .func_152611_a(Math.max(3, Math.min(Load.view(), num(q, "view", 8).intValue())));
+            if (q.has("look")) Load.look(Math.max(0, Math.min(40, num(q, "look", 10).intValue())));
+            if (q.has("eyes")) Load.eyes(num(q, "eyes", 700).intValue());
+            return Load.told(flag(q, "anew"));
+        }));
         route("/state", q -> now(() -> agent(q).state()));
         route("/block", q -> now(() -> {
             int[] at = ints(q, "at", 3);
@@ -215,6 +226,10 @@ final class Control {
             m.put("ask", Inbox.add(q.has("from") ? str(q, "from") : "console", to, str(q, "text"), q.has("at") ? doubles(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, looking));
             return m;
         }));
+        route("/time", q -> {
+            if (BUILDING.get() != null) throw new IllegalArgumentException("not an order for a queue: time");
+            return now(() -> Time.ask(whole(q, "rate"), whole(q, "ticks"), whole(q, "auto"), q.has("hold") ? num(q, "hold", 0).doubleValue() : null, flag(q, "idle")));
+        });
         route("/say", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
             m.put("heardBy", Inbox.note(q.has("player") ? str(q, "player") : null, str(q, "text")));
@@ -239,7 +254,12 @@ final class Control {
         }));
         route("/job", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
-            m.put("job", Board.job(str(q, "id"), str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            try {
+                m.put("job", Board.job(str(q, "id"), str(q, "expect"), str(q, "routine"), q.has("args") && q.get("args").isJsonObject() ? q.getAsJsonObject("args") : null, str(q, "team"), q.has("data") && q.get("data").isJsonObject() ? q.getAsJsonObject("data") : null, str(q, "goal"), str(q, "done"), str(q, "items"), q.has("area") ? ints(q, "area", 6) : null, q.has("at") ? ints(q, "at", 3) : null, q.has("dimension") ? num(q, "dimension", 0).intValue() : null, str(q, "who"), str(q, "status"), str(q, "note")));
+            } catch (Board.Lost e) {
+                m = Agent.no(e.getMessage());
+                m.put("kind", "expect");
+            }
             return m;
         }));
         route("/jobs", q -> now(() -> {
@@ -496,7 +516,8 @@ final class Control {
             // 'of': what is made of a thing, instead of what makes it.
             boolean of = q.has("of");
             Spec what = new Spec(str(q, of ? "of" : "what"));
-            int limit = Math.max(1, Math.min(40, num(q, "limit", 8).intValue()));
+            // (The scheduler wants every way there is; a planner who asks for eight gets eight.)
+            int limit = Math.max(1, Math.min(2000, num(q, "limit", 8).intValue()));
             String machine = q.has("machine") ? str(q, "machine") : null;
             List<Map<String, Object>> machines = Machines.recipes(what, of, machine, limit);
             if (of) {
@@ -584,6 +605,9 @@ final class Control {
         });
         route("/use", q -> {
             boolean sneak = flag(q, "sneak");
+            int toward = q.has("toward") ? num(q, "toward", -1).intValue() : -1;
+            if (q.has("toward") && (toward < 0 || toward > 5)) throw new IllegalArgumentException("toward: 0 to 5, a side of the block");
+            if (toward >= 0 && !q.has("at") && !(q.has("on") && q.get("on").isJsonArray())) throw new IllegalArgumentException("toward: only with 'at', the block clicked");
             if (sneak && !q.has("at") && !q.has("on")) throw new IllegalArgumentException("sneak: only with 'at' or 'on', the block clicked");
             if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
             // ('on' a place is 'at' it.)
@@ -615,13 +639,14 @@ final class Control {
                 String with = q.has("with") ? str(q, "with") : null;
                 Skills.Apply one = new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
                 one.sneak = sneak;
+                one.toward = toward;
                 return skill(q, one, 1200);
             }
             // A right click on a block from where the agent stands: over at once.
             return now(() -> {
                 Agent a = living(q);
                 EntityPlayerMP p = a.player;
-                MovingObjectPosition hit = a.aim(at[0], at[1], at[2], side);
+                MovingObjectPosition hit = toward < 0 ? a.aim(at[0], at[1], at[2], side) : a.aim(at[0], at[1], at[2], side, toward);
                 ItemStack held = p.inventory.getCurrentItem();
                 int before = p.openContainer.windowId;
                 // (Down for the click and up again at once, unless the body crouches as it is.)
@@ -637,6 +662,7 @@ final class Control {
                 p = a.handler.playerEntity;
                 Map<String, Object> m = Agent.yes();
                 m.put("side", hit.sideHit);
+                if (toward >= 0) m.put("toward", toward);
                 m.put("opened", p.openContainer != p.inventoryContainer && p.openContainer.windowId != before);
                 m.put("window", a.window());
                 m.put("sleeping", p.isPlayerSleeping());
@@ -742,7 +768,14 @@ final class Control {
     Object call(String name, JsonObject q) throws Exception {
         Route r = routes.get(name);
         if (r == null) throw new IllegalArgumentException("no such order: " + name);
+        Time.ordered(name, looks(name, q));
         return r.run(q);
+    }
+
+    /** Whether an order that may do something only looks, asked so. */
+    private static boolean looks(String name, JsonObject q) {
+        return "store".equals(name) && !q.has("look") || "party".equals(name) && !q.has("accept") || "base".equals(name) && !q.has("claim") && !q.has("unclaim")
+            || "lab_test".equals(name) && !q.has("expect") && !q.has("steps");
     }
 
     boolean has(String name) {
@@ -835,6 +868,7 @@ final class Control {
      * is still running and the task goes on: for a planner that would rather look in on a long walk than hang on it.
      */
     private static Object await(JsonObject q, Task task, int ticks) throws Exception {
+        Time.begun();
         Number wait = num(q, "wait", null);
         if (wait != null && wait.doubleValue() < 30 + ticks / 4) {
             try {
@@ -853,9 +887,15 @@ final class Control {
                 });
             }
         }
+        long held = Time.held();
         try {
-            // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
-            return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+            try {
+                // (A lagging server's ticks are long: wait five times what the ticks should take, and half a minute.)
+                return task.done.get(30 + ticks / 4, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                // (And as long again as time was held meanwhile.)
+                return task.done.get(Time.held() - held, TimeUnit.NANOSECONDS);
+            }
         } catch (TimeoutException e) {
             now(() -> {
                 Agent a = agent(q);
@@ -873,7 +913,9 @@ final class Control {
             Object out;
             int code = 200;
             try {
-                out = route.run(request(ex));
+                JsonObject q = request(ex);
+                Time.ordered(path.substring(1), looks(path.substring(1), q));
+                out = route.run(q);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 out = Agent.no(e.getMessage());
             } catch (Throwable e) {
@@ -1021,6 +1063,11 @@ final class Control {
         } catch (RuntimeException e) {
             throw new IllegalArgumentException(key + " must be a number");
         }
+    }
+
+    private static Integer whole(JsonObject q, String key) {
+        Number n = num(q, key, null);
+        return n == null ? null : n.intValue();
     }
 
     private static boolean flag(JsonObject q, String key) {

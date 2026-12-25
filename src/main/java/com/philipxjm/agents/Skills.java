@@ -372,6 +372,9 @@ final class Skills {
         int[] area;
         /** Clicked crouching, as with the sneak key held: a block that opens does not, and a tool does its other work. */
         boolean sneak;
+        /** Clicked where GregTech's tools take the click for this side of the block (-1: wherever is in sight). */
+        int toward = -1;
+        private int clicked = -1;
         /** What the game said in chat to the clicks (a machine's setting changed by a tool). */
         private final List<String> told = new ArrayList<>();
         /** How long one block's approach may take (one of many: not long, the next is tried). */
@@ -503,7 +506,18 @@ final class Skills {
             Map<String, Integer> before = Inv.totals(p());
             say("going to " + id);
             shut();
-            Map<String, Object> r = approach(x, y, z, budget);
+            boolean liquid = b.getMaterial()
+                .isLiquid();
+            if (toward >= 0 && liquid) throw new Failed("toward: " + id + " has no sides to click");
+            // (What is in hand decides where a pipe can be clicked, so it is taken up before the place to stand is sought.)
+            if (toward >= 0) {
+                if (with == null) freeHand();
+                else if (!Inv.hold(a, with)) throw new Failed("carries no " + with);
+            }
+            int end = age + budget;
+            Map<String, Object> r = side < 0 && toward < 0 || liquid ? approach(x, y, z, budget) : approachFace(x, y, z, side, toward, budget);
+            // (No way on foot to where that face shows: to the block then, by breaking through if need be, and the click tells.)
+            if (!ok(r) && side >= 0 && toward < 0 && !liquid && age < end) r = approach(x, y, z, end - age);
             if (!ok(r)) return r;
             int done = 0;
             int window = p().openContainer.windowId;
@@ -518,8 +532,10 @@ final class Skills {
                     }
                     pause(2);
                     net.minecraft.util.MovingObjectPosition hit = top && side < 0 ? Agent.sight(w, a.eye(), x, y, z, a.reach(), 1, null) : null;
-                    if (hit == null) hit = Agent.sight(w, a.eye(), x, y, z, a.reach(), side, null);
+                    if (hit == null) hit = faced(x, y, z, side, toward);
+                    if (hit == null && toward >= 0) throw new Failed("no place on the " + id + " at " + x + " " + y + " " + z + " that means side " + toward + " is in sight");
                     if (hit == null) throw new Failed((side < 0 ? "the " : "side " + side + " of the ") + id + " at " + x + " " + y + " " + z + " is not in sight" + (side < 0 ? "" : ": go to where it is first"));
+                    clicked = hit.sideHit;
                     a.look(hit.hitVec.xCoord, hit.hitVec.yCoord, hit.hitVec.zCoord);
                     pause(2);
                     net.minecraft.item.ItemStack held = p().inventory.getCurrentItem();
@@ -551,6 +567,8 @@ final class Skills {
             Map<String, Integer> now = Inv.totals(p());
             Map<String, Object> m = Agent.yes();
             m.put("times", done);
+            m.put("side", clicked);
+            if (toward >= 0) m.put("toward", toward);
             m.put("gained", Inv.gained(before, now));
             m.put("lost", Inv.gained(now, before));
             boolean opened = !ownWindow() && p().openContainer.windowId != window;
@@ -589,8 +607,41 @@ final class Skills {
             this.ticks = ticks;
         }
 
+        /** What each who gathers is after just now: [dimension, x, y, z]. The others go for something else, if there is anything. */
+        private static final Map<Agent, int[]> AFTER = new java.util.concurrent.ConcurrentHashMap<>();
+
+        /** What it costs, in blocks of way, to go for what another is after: the same tree is dear, the same block dearer still. */
+        private double shared(World w, Scan.Hit c) {
+            double cost = 0;
+            for (Map.Entry<Agent, int[]> e : AFTER.entrySet()) {
+                int[] o = e.getValue();
+                if (e.getKey() == a || o[0] != w.provider.dimensionId || !e.getKey().alive()) continue;
+                int dy = Math.abs(o[2] - c.y);
+                if (Math.max(Math.abs(o[1] - c.x), Math.abs(o[3] - c.z)) <= 2 && dy <= 8) cost = Math.max(cost, o[1] == c.x && dy == 0 && o[3] == c.z ? 200 : 32);
+            }
+            return cost;
+        }
+
+        /** What a log costs that hangs too high over the ground (as far as that was seen) to be reached from it: a way has to be built or dug up to it. */
+        private static double high(World w, Scan.Hit c) {
+            int up = 0;
+            for (Block b; up < 32 && (b = Sight.block(w, c.x, c.y - up - 1, c.z)) != null; up++)
+                if (b.getMaterial()
+                    .blocksMovement() && !b.isWood(w, c.x, c.y - up - 1, c.z) && !b.isLeaves(w, c.x, c.y - up - 1, c.z)) break;
+            return up <= 5 ? 0 : 20 + 10 * (up - 6);
+        }
+
         @Override
         Map<String, Object> run() {
+            try {
+                return get();
+            } finally {
+                // (However it ended.)
+                AFTER.remove(a);
+            }
+        }
+
+        private Map<String, Object> get() {
             World w = w();
             Map<String, Integer> before = Inv.totals(p());
             int had = want == null ? 0 : Inv.count(p(), want), broken = 0, got = 0;
@@ -662,14 +713,16 @@ final class Skills {
                     // dug through, as far as the agent is not already down there with it.)
                     double dx = c.x + 0.5D - p.posX, dy = c.y - p.posY, dz = c.z + 0.5D - p.posZ, d = Math.sqrt(dx * dx + dy * dy * 2D + dz * dz);
                     // (Under a roof, the Nether, all lies under ground by that count: there what shows a side is in the open.)
-                    double cover = w.provider.hasNoSky ? (Scan.exposed(w, c.x, c.y, c.z) ? 0 : 3) : Math.max(0, Scan.top(w, c.x, c.z) - c.y);
-                    d += 3D * Math.min(cover, d);
+                    // (And a trunk under its own leaves: from the top down it would have to be climbed.)
+                    double cover = w.provider.hasNoSky || c.block.isWood(w, c.x, c.y, c.z) ? (Scan.exposed(w, c.x, c.y, c.z) ? 0 : 3) : Math.max(0, Scan.top(w, c.x, c.z) - c.y);
+                    d += 3D * Math.min(cover, d) + shared(w, c) + (c.block.isWood(w, c.x, c.y, c.z) ? high(w, c) : 0);
                     if (d < best) {
                         best = d;
                         h = c;
                     }
                 }
                 hits.remove(h);
+                AFTER.put(a, new int[] { w.provider.dimensionId, h.x, h.y, h.z });
                 String id = Agent.blockName(h.block);
                 // (What nothing carried gets the drops of is not gone to: a pick worn out ends the getting here.)
                 if (!Inv.best(p, h.x, h.y, h.z).harvests) {
