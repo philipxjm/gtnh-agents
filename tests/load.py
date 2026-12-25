@@ -2,12 +2,13 @@
 """How many agents a server bears: agents at real work over the map, more of them step by step, and what a tick costs.
 
     tests/load.py [--server C:/GTNH/load-server] [--port 25670] [--steps 4,8,16,24,32] [--apart 48] [--within 300]
-                  [--settle 15] [--count 40] [--try "think=0 view=8; think=15 view=4"] [--out load.jsonl]
+                  [--roam 0] [--settle 15] [--count 40] [--try "think=0 view=8; think=15 view=4"] [--out load.jsonl]
 
 Each agent has its trade by its number: logs, stone at the surface, stone deep down, dirt, long walks, short ones, and
 one in eight looks for new land. At each step the new ones are set down over the map (spreadplayers, by the server's
 console: console.in, see run-headless.sh), given tools, left to settle, and then the ticks are counted (the order
-"load"). With --try, each of its settings is counted at each step, one after another. Never on a world that matters.
+"load"). With --try, each of its settings is counted at each step, one after another
+(empty ones too: --count 55 --settle 5 --try ";;;;" is five minutes, each told by itself). Never on a world that matters.
 """
 import argparse, json, random, threading, time, urllib.error, urllib.request
 
@@ -17,6 +18,7 @@ a.add_argument('--port', type=int, default=25670)
 a.add_argument('--steps', default='4,8,16,24,32')
 a.add_argument('--apart', type=int, default=48)
 a.add_argument('--within', type=int, default=300)
+a.add_argument('--roam', type=float, default=0, help='how often (0 to 1) any of them goes off over new land instead of its trade')
 a.add_argument('--settle', type=float, default=15)
 a.add_argument('--count', type=float, default=40)
 a.add_argument('--try', dest='tries', default='')
@@ -48,6 +50,8 @@ def order(i, dice, pos):
     """The next thing the agent of this number does."""
     x, z = pos[0], pos[2]
     trade = i % 8
+    if dice.random() < a.roam:
+        return 'explore', dict(what='minecraft:emerald_block', far=300, heading=dice.choice(['north', 'south', 'east', 'west']), ticks=900)
     if trade in (0, 6):
         return 'gather', dict(what='minecraft:log|minecraft:log2|ore:logWood', count=8, radius=48)
     if trade == 1:
