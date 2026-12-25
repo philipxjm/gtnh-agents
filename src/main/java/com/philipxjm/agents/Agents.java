@@ -73,7 +73,7 @@ public final class Agents {
         while ((t = jobs.poll()) != null) t.cancel(false);
     }
 
-    /** When the agents' turn of this tick began: what they reckon at length is shared out of the time from then ({@link Skill}). */
+    /** When the agents' turn of this tick began. */
     static volatile long began;
 
     /** The tasks that ended, the latest last: what a planner with many agents waits on. */
@@ -172,6 +172,7 @@ public final class Agents {
             }
         }
         began = System.nanoTime();
+        Turns.tick();
         for (Agent a : new ArrayList<>(agents.values())) {
             try {
                 if (!a.conn.isChannelOpen()) {

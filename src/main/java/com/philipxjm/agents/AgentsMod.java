@@ -80,6 +80,7 @@ public class AgentsMod {
             .trim();
         Sight.range = cfg.getInt("range", "sight", 96, 16, 160, "How far an agent sees, in blocks (no farther than the chunks loaded about it).");
         Sight.hearing = cfg.getInt("hearing", "sight", 16, 0, 32, "How far an agent hears what lives, through walls, in blocks.");
+        Turns.micros = cfg.getInt("search", "agents", 12000, 1000, 40000, "How long all the agents together look for ways in a tick, in microseconds (a tick has 50000): shared equally between those that are looking. Less, and many at once stand longer before they set out.");
         Sight.micros = cfg.getInt("micros", "sight", 700, 100, 5000, "How long each agent looks about in a tick, in microseconds: less, and what is far is seen later.");
         lab = cfg.getBoolean("enabled", "lab", true, "Keep a dimension of plots in which builds are tried for nothing (the lab orders). It costs nothing while it is not used.");
         labDimension = cfg.getInt("dimension", "lab", 125, 2, 10000, "The lab's dimension number; it must be one no other mod has.");
