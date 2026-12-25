@@ -29,10 +29,12 @@ LATE = 60  # seconds after which what the scheduler should have seen to is told 
 def left_to_scheduler(j, by, now):
     """Whether it will be tried again, or scouts are out for it, with nobody's help."""
     d, (kind, _) = data(j), why(j)
-    if not j.get("routine") or d.get("claim"):
+    if not j.get("routine"):
         return False
     if any(by[i]["status"] in ("open", "taken") for i in d.get("scouts") or () if i in by):
         return True
+    if d.get("claim"):
+        return False
     again = kind == "unseen" or kind in AGAIN and d.get("tries", 0) + 1 < TRIES
     return again and now - j["updated"] / 1000 < LATE
 
@@ -97,7 +99,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=25620)
     ap.add_argument("--runner-port", type=int)
-    ap.add_argument("--token", default=os.environ.get("GTNH_AGENTS_TOKEN", ""))
+    ap.add_argument("--token", default=os.environ.get("GTNH_AGENTS_TOKEN") or os.environ.get("GTNH_TOKEN", ""))
     ap.add_argument("--dir", help="the world's directory (brain/worlds/<host>-<port>)")
     a = ap.parse_args()
     if not a.team and not a.goals:

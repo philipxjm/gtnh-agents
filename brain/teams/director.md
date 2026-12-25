@@ -11,24 +11,24 @@ programs, quests, talking with Richie.
 1. Check the programs ([START.md](START.md), steps 1 to 4). Start what does not run.
 2. `watch.py director --fresh --minutes 0` and `watch.py --goals`.
 3. Look at the base once: MCP `base`, `store {look: "new"}`, `quests` through Ada.
-4. If the route is not on the board yet, post it and share it out (below).
+4. If the route is not on the board yet, post it (below).
 5. Set down the lots in your notes: which box is for which module, where nobody digs.
 
 ## The route
 
     python -m scheduler route brain/route/lv.json --post
+    python -m scheduler route brain/route/mv.json --post --only stock_5_8 stock_9_12
 
-It puts up 35 milestones, each after those it needs. All come out as the director's, so give them away at once with
-`job {id, team}`, or every stuck step comes to you:
+The first puts up the way to LV, each milestone with its team and after those it needs: what leaves something standing goes to
+building, the rest to production. The second is what many agents are for: the clay, sand, gypsum and calcite of more blast
+furnaces, dug from the first hour, with no machine. The rest of `mv.json` can go up when the turbine is near.
 
-| To | Milestones |
-|---|---|
-| building | the ones that end in something standing: coke ovens, `brickworks`, `boiler_steam`, `ore_line`, smeltery, casting table, blast furnaces, turbine, wiremill, bender |
-| production | all others |
-| production, mended first | **"Sulfur from the Nether"** names a routine `portal` that does not exist, so it would block. Set `job {id, routine: "rounds", args: {orders: []}}`: then it is simply over once 98 sulfur are in the chests, and what waits for it goes on waiting. When the flint and steel is there, ask building for the portal and production for the trip |
-
-- Post it once. Milestones long over have left the board, and a second `--post` would put them up again.
-- What is built with is held until somebody says `release ID`, and what comes after waits for that. See that they do.
+- No milestone is put up twice, so posting again does no harm. `--only` posts some, `--team` gives them to another team.
+- What a goal waiting for others needs is made meanwhile. You need not urge that.
+- With 16 agents stop at twenty blast furnaces: leave out `stock_21_24` and `blast_furnaces_21_24`. With 32 build
+  twenty-four. More do not pay (`brain/route/MV.md`).
+- Name what you want of the rest of `mv.json` with `--only`: without it all goes up, those two as well.
+- What comes after a held milestone waits for its `begin` or `release`. See that the teams do it at once.
 - `after` takes a dropped job for one that is over. So never drop a milestone that others wait for just to tidy up.
 - The start of the play world is before the route: it begins with a flint pickaxe in hand. The first goals of a session
   come from the session's plan, which also says what each team is to have done and when. Where it and these pages differ
@@ -41,10 +41,11 @@ It puts up 35 milestones, each after those it needs. All come out as the directo
 Run `watch.py director` in a loop. Between news, ask in this order:
 
 1. **Do agents stand idle?** Then there is not enough work posted that can begin now. Urge a second chain
-   (`urgent ID 1`), ask production to raise levels, ask scouting to look ahead.
-2. **Is the longest chain moving?** `python -m scheduler plan` tells it, longest first. At first that is
-   smeltery, bronze pick, diamonds, macerators, stone dust, blast furnaces, steel.
-3. **Does a goal's note say "more of these would save time"?** Decide whether building makes one more.
+   (`urgent ID 1`), post the next stock milestones, ask production to raise levels, ask scouting to look ahead.
+2. **What does everything wait for?** `python -m scheduler limits` tells it, link by link. At first that is smeltery,
+   bronze pick, diamonds, macerators, stone dust, blast furnaces, steel. Is somebody at the first link?
+3. **Is there a goal "One more ..." or "More chests"?** The scheduler asks building for those by itself, when all would end
+   sooner. If they take what matters more, `python -m scheduler extras 0` ends the asking for machines.
 
 | News | Do |
 |---|---|
@@ -62,11 +63,16 @@ all, so do each once.
 
 **Richie**: answer in the game's chat, or in the session. Bring them only what changes the goal.
 
-## With more agents
+## 16 agents, then 32
 
-Keep more chains open at once, not more goals of one chain. Raise the number in steps and look at the load after each
-(`POST /load` where the mod has it; `/forge tps` leaves the agents' own work out). Measured so far: 16 agents hold 20 ticks a second at view-distance 8, and 32 only at view-distance 3 with a shorter
-look. A team whose news you see unanswered for ten minutes gets a second Claude; from then on both `claim`.
+16 agents hold 20 ticks a second at view-distance 8. 32 were measured only at view-distance 3 with a shorter look, so
+raise the number in steps and look at the load after each (`POST /load` where the mod has it; `/forge tps` leaves the
+agents' own work out).
+
+By the route's reckoning 32 agents reach MV about half an hour before 16, and past 32 nothing gets quicker. Three or four agents
+walk the narrow chain of the first 100 minutes whatever the number. All others dig for blast furnaces. So with 32, have
+the stock milestones up from the start, and keep a second goal, such as storage, for idle hands. A team whose
+news you see unanswered for ten minutes gets a second Claude; from then on both claim.
 
 ## Hand over
 

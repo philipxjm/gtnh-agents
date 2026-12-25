@@ -10,7 +10,7 @@ marked **(unconfirmed)** are the ones to doubt first.
 ## How it fits together
 
 - **No team owns agents.** You post goals and jobs. The scheduler, which is code, works out the steps and gives each to
-  whichever agent is free. How many agents there are changes nothing in how you work.
+  whichever agent is free. These pages are written for 16 agents, with 32 as the next step.
 - **The board is the one list**: goals, steps, asks. Every goal and job carries its team's name.
 - **The script runner** starts the routines (`gather`, `craft`, `build`, ...) on the agents' bodies.
 
@@ -21,7 +21,8 @@ marked **(unconfirmed)** are the ones to doubt first.
 | Routines and their arguments | `scripts/INTERFACE.md` |
 | Commands of the scheduler | `python -m scheduler --help`, `scheduler/README.md` |
 | The pack, and orders by hand | `brain/PLAYBOOK.md` |
-| The way to LV | `brain/route/README.md` |
+| The way to LV, and from there to MV | `brain/route/README.md`, `brain/route/MV.md` |
+| What building a module takes | `modules/README.md` |
 
 All five work in **the same clone**, the one the runner and scheduler were started from: the lock, the base and the
 machines are kept in its `brain/worlds/127.0.0.1-25620/`. In another clone you would be planning a different world. Nobody
@@ -42,9 +43,14 @@ whole board, arguments and all.
 
     python -m scheduler plan KIND N                          # what it takes; starts nothing
     python -m scheduler want KIND N --team TEAM --goal "why"
-    python -m scheduler want KIND N --team TEAM --keep       # held for you until: python -m scheduler release ID
+    python -m scheduler want KIND N --team TEAM --keep       # held for you until you say one of these:
+    python -m scheduler begin ID ROUTINE ARGS --machine NAME X Y Z   # the goal becomes the job that uses the things
+    python -m scheduler release ID --machine NAME X Y Z              # they are used, or anybody may have them
 
-Without `--keep` a goal is over as soon as the things are there, and anybody's next goal may use them up.
+Without `--keep` a goal is over as soon as the things are there, and anybody's next goal may use them up. Never take a held goal's things out of the chests while it is
+still held: the scheduler sees them gone and makes them all again. Say `begin` or `release` first.
+
+`python -m scheduler limits` tells what everything waits for, link by link, and which machines are the busiest.
 
 **A job of your own**: one routine for one free agent, begun when what it needs is in the chests. Use the MCP tool `job`;
 it saves fighting the shell over quotes:
@@ -80,8 +86,8 @@ itself. Do not poll `state`, `jobs` or `runs`.
 - Never retry a thing unchanged twice.
 - `drop` does not stop an agent already at it: `python scripts/run.py stop rN` does (`run.py runs` tells which). Drop
   first, then stop: a job that is only stopped is handed out again.
-- **Do not claim** (`stuck --claim`) an `unseen` job: the scouts' answer is then not followed up and it stays stuck.
-  Claims are for a team with two Claudes.
+- A team with two Claudes claims what it takes on: `python -m scheduler stuck ID --claim NAME`. A claimed job is not tried
+  again by itself, so end with `retry` or `drop`.
 
 ## Asking another team
 
@@ -95,10 +101,10 @@ it: `job {id, status: "done"}`. The director settles what two teams do not agree
 ## Driving an agent yourself
 
 Seldom needed: a job with the routine `rounds` runs any list of the mod's orders. If you must think between the steps,
-take one agent out of the pool, let it finish what it is at, and give it back after:
+keep one agent for yourself. It ends what it is at first. Give it back after:
 
-    python -c "from scheduler.world import World; World('brain/worlds/127.0.0.1-25620').change(lambda c: c.setdefault('reserved', []).append('Cleo'))"
-    python -c "from scheduler.world import World; World('brain/worlds/127.0.0.1-25620').change(lambda c: c['reserved'].remove('Cleo'))"
+    python -m scheduler reserve Cleo
+    python -m scheduler free Cleo
 
 Say so in your notes. One agent a team at the most.
 

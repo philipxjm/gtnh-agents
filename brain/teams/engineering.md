@@ -35,8 +35,9 @@ the director, who picks the moment. **Java changes are never tried on the server
 
 Everything in a lab plot may be looked at. That holds for the lab alone.
 
-The first set (`boiler_steam`, `twin_blast_furnace`, `brickworks`, `storage`, `ore_line`, `base`) has passed on the full pack. Next
-are the ones after it on the route that still say `untested`, then what the director asks for.
+The steam age modules have passed on the full pack. Go by the `status` lines for the rest, in the order of the route: `coke_ovens`,
+then LV power and machines, then the electric blast furnace. `brain/route/MV.md` ends with what is still to check, the most
+important first. What only a test server can answer there is your work as well.
 
 ## The first of a kind
 
@@ -55,9 +56,9 @@ more than a clever one nobody posts. A new routine goes into the table of `scrip
 - A stuck `still` is told to the job's own team. If it comes again and again from one routine, it is yours.
 - The mod itself is wrong: write what was ordered, what came back and the line of `logs/gtnhagents.log`; tell the director.
 
-## With more agents
+## 16 agents, then 32
 
-They do not need more of you: they need the routines to hold when many run at once. Look for agents waiting for one chest, one
+More agents do not need more of you: they need the routines to hold when many run at once. Look for agents waiting for one chest, one
 table or one furnace, and for the board nearing 200 jobs. A second Claude here takes the modules, the first the scripts.
 
 ## Hand over

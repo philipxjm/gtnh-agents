@@ -81,6 +81,12 @@ class Watching(unittest.TestCase):
         # (That its goal is held up, and then that it is met.)
         self.assertEqual(["blocked", "done"], [l.split()[1].strip(":") for l in self.told["production"]])
 
+    def test_scouts_that_are_out_for_a_claimed_job(self):
+        job = {"id": "j1", "status": "blocked", "goal": "iron", "team": "scouting", "routine": "gather", "note": "unseen: none", "updated": 0, "data": {"claim": "me", "scouts": ["j2"]}}
+        scout = {"id": "j2", "status": "taken", "goal": "north", "team": "scouting", "routine": "scout", "updated": 0}
+        self.assertEqual([], news("scouting", [job, scout], {}, 1e6)[0])
+        self.assertEqual(1, len(news("scouting", [job, {**scout, "status": "done"}], {}, 1e6)[0]))
+
     def test_nowhere_left_is_scoutings(self):
         self.start(4)
         self.fake.unseen = {"minecraft:iron_ore"}
