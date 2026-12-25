@@ -151,7 +151,7 @@ final class Board {
         job.addProperty("updated", System.currentTimeMillis());
         changed = true;
         prune();
-        Line.tell("job", "job", job.get("id").getAsString(), "status", job.get("status").getAsString(), "who", job.has("who") ? job.get("who").getAsString() : null);
+        Line.tell("job", "job", job.get("id").getAsString(), "status", job.get("status").getAsString(), "who", job.has("who") ? job.get("who").getAsString() : null, "team", job.has("team") ? job.get("team").getAsString() : null);
         // (A copy: the answer is put to words on another thread, while the job may be changed again.)
         return copy(job, true);
     }

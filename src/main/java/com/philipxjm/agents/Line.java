@@ -223,6 +223,8 @@ final class Line {
             }
             Map<String, Object> m = Agent.yes();
             m.put("agents", all);
+            // (How far round an agent the world is there to be seen, in blocks.)
+            m.put("view", 16 * net.minecraft.server.MinecraftServer.getServer().getConfigurationManager().getViewDistance());
             return m;
         }, 30);
     }

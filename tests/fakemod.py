@@ -10,7 +10,7 @@ import json
 import sys
 
 LABELS = {"minecraft:log": "Oak Wood"}
-ORES = {"ore:logWood": ("minecraft:log",), "ore:plankWood": ("minecraft:planks",), "minecraft:coal": ("minecraft:coal",)}
+ORES = {"ore:logWood": ("minecraft:log",), "ore:plankWood": ("minecraft:planks",), "minecraft:coal": ("minecraft:coal",), "any:food": ("minecraft:bread",)}
 RECIPES = {"minecraft:planks@0": (2, {"minecraft:log@0": 1}), "minecraft:chest@0": (1, {"minecraft:planks@0": 8}),
            "gregtech:gt.metatool.01@24": (1, {"minecraft:flint@0": 2, "minecraft:stone@0": 5})}
 
@@ -189,6 +189,11 @@ class World:
         await self.spend(q.get("ticks", 20) / 20)
         return {}
 
+    async def do_eat(self, a, q):
+        ate = self.shift(a["carries"], {}, "any:food", 1)
+        a["food"] = 20
+        return {"ate": ate}
+
     async def do_use(self, a, q):
         await self.walk(a, q["at"])
         gained, lost, t = {}, {}, self.table
@@ -255,7 +260,7 @@ class World:
                 j["status"] = "taken"
             if j["status"] == "open":
                 j.pop("who", None)
-            self.tell({"event": "job", "job": j["id"], "status": j["status"], "who": j.get("who")})
+            self.tell({"event": "job", "job": j["id"], "status": j["status"], "who": j.get("who"), "team": j.get("team")})
             return {"job": dict(j)}
         if a is None:
             return {"ok": False, "error": f"no agent named {q.get('name')}"}
@@ -264,6 +269,11 @@ class World:
         if order == "stop":
             if a["task"]:
                 a["task"].cancel("stopped")
+            return {}
+        if order == "respawn":
+            if a["health"] > 0:
+                return {"ok": False, "error": "not dead"}
+            a["health"], a["food"], a["carries"] = 20.0, 20, {}
             return {}
         if order in ("close", "look", "equip", "pin"):
             return {}

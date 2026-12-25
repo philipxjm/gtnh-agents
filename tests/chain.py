@@ -6,15 +6,21 @@ the runner carries out, and no LLM has a say. Not on a world that matters.
 
 A vanilla goal, for a server with Forge and this mod: a furnace and stone tools. With "idle"
 the hands left over lay in stocks meanwhile, as the scheduler has them do. Needs the branch the scheduler is on."""
+import asyncio
 import json
+import math
 import pathlib
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT / "scripts")]
+from gtnh import Line  # noqa: E402
+
 PORT, SERVER = int(sys.argv[1]), pathlib.Path(sys.argv[2])
 IDLE = "idle" in sys.argv
 MANY, MINUTES = int(sys.argv[3]) if len(sys.argv) > 3 else 6, float(sys.argv[4]) if len(sys.argv) > 4 else 8
@@ -29,6 +35,52 @@ def ask(order, **q):
 def console(*lines):
     with open(SERVER / "console.in", "a", newline="\n") as f:
         f.write("".join(s + "\n" for s in lines))
+
+
+class Watch(threading.Thread):
+    """What each body is at, four times a second, and how far it walks: where the time goes."""
+
+    KINDS = (("going to", "walk"), ("breaking a way", "dig a way"), ("breaking", "break"), ("picking up", "pick up"), ("looking for", "look"))
+
+    def __init__(self, names):
+        super().__init__(daemon=True)
+        self.names, self.over, self.spent, self.walked = names, False, {n: {} for n in names}, {n: 0.0 for n in names}
+
+    def run(self):
+        line = asyncio.new_event_loop()
+        line.run_until_complete(self.look())
+
+    async def look(self):
+        line = await Line.open(PORT + 1000)
+        was, then = {}, time.monotonic()
+        while not self.over:
+            p, now = (await line.order("pulse"))["agents"], time.monotonic()
+            for n in self.names:
+                b = p.get(n)
+                if b is None:
+                    continue
+                doing = str(b["doing"] or "")
+                kind = next((k for w, k in self.KINDS if doing.startswith(w)), "other work") if b["task"] else "idle"
+                self.spent[n][kind] = self.spent[n].get(kind, 0) + now - then
+                if n in was and kind == "walk":
+                    self.walked[n] += math.dist(was[n][::2], b["pos"][::2])
+                was[n] = b["pos"]
+            then = now
+            await asyncio.sleep(0.25)
+        line.close()
+
+    def tell(self, since):
+        """And of the runner's own log: how long each order took for what it brought."""
+        kinds = [*dict.fromkeys(k for s in self.spent.values() for k in s)]
+        print("--- seconds each body spent, and blocks walked\n" + "".join(f"{k:>12}" for k in ["", *kinds, "blocks", "blocks/s"]))
+        for n, s in self.spent.items():
+            print("".join(f"{v:>12}" for v in [n, *(f"{s.get(k, 0):.0f}" for k in kinds), f"{self.walked[n]:.0f}", f"{self.walked[n] / s['walk']:.1f}" if s.get("walk") else "-"]))
+        print("--- each gathering and crafting: body, kind, made, seconds, seconds each")
+        for l in open(ROOT / "scripts" / "runs" / f"{PORT}.jsonl", encoding="utf-8"):
+            o = json.loads(l)
+            if o["at"] >= since and o.get("routine") in ("gather", "craft") and o["state"] != "running":
+                made = o["result"].get("got" if o["routine"] == "gather" else "made") or 0
+                print(f"  {o['body']:7} {o['routine']:6} {str(o['args'].get('want') or o['args'].get('what')):30} {made:4} {o['seconds']:7.1f} {o['seconds'] / made if made else 0:7.1f}  {o['state'] if o['state'] != 'done' else ''}")
 
 
 def main():
@@ -62,7 +114,9 @@ def main():
         print("$", args[0], r.stdout.strip()[-1800:], r.stderr.strip()[-800:], flush=True)
         if r.returncode:
             return 1
-    began, last, done = time.monotonic(), {}, False
+    began, last, done, since = time.monotonic(), {}, False, time.strftime("%F %T")
+    watch = Watch(names)
+    watch.start()
     log = open(pathlib.Path(here) / "scheduler.log", "w")
     try:
         going.append(subprocess.Popen([sys.executable, str(ROOT / "scripts" / "run.py"), "--port", str(PORT), "serve"], stdout=log, stderr=log))
@@ -84,10 +138,12 @@ def main():
         print(("ok    " if done else "FAIL  ") + f"chain: {MANY} bodies from an empty chest to a furnace and stone tools, {time.monotonic() - began:.0f} s", holds)
         return 0 if done else 1
     finally:
+        watch.over = True
         for p in going:
             p.terminate()
         log.close()
         print("--- what the runner and the scheduler said last\n" + open(log.name).read()[-1500:])
+        watch.tell(since)
         for n in names:
             ask("despawn", name=n)
 

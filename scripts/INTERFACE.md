@@ -38,11 +38,12 @@ line speaks the same on the control port + 1000. In Python, with `scripts/` on t
 
 | Order | Takes | Answers |
 |---|---|---|
-| `start` | `body`, and `job` (routine and args are read from the board) or `routine` and `args`; `minutes`: give up after (60) | `run`, at once |
+| `start` | `body`, and `job` (routine and args are read from the board) or `routine` and `args`; `minutes`: give up after (60); `team`: whose it is (the job's, unless given) | `run`, at once |
 | `wait` | `run`, `seconds`? | the run (below), when it is over or the time is up |
 | `runs` | `body`?, `state`? | `runs`: those going, and the last 200 over |
 | `stop` | `run` or `body`, `why`? | the run, `stopped` |
 | `bodies` | | `bodies`: each with `free`, its `run`, `pos`, `health`, `food`, `task`, `doing`, `carries`: {id@meta: n}, and `slots`, how many are empty |
+| `hear` | `teams`: [names], `""` for what is of no team | from now on this connection gets only the events of those teams; without `teams`: all of them again |
 | `routines` | | each routine: what it does, its arguments, and why it does not load if it does not |
 
 A `start` that is refused changes nothing on the board, and its `kind` is `busy` (another body), `expect` (somebody
@@ -52,7 +53,7 @@ else has the job), `args` or `bug` (the job is wrong, or the script does not loa
 
 A run, as `wait` and `runs` tell it and as the event `run` brings it when it starts and when it is over:
 
-    {"run": "r7", "routine": "gather", "body": "Ada", "job": "j12", "args": {...},
+    {"run": "r7", "routine": "gather", "body": "Ada", "job": "j12", "team": "production", "args": {...},
      "state": "failed", "kind": "unseen", "why": "no more ore:logWood has been seen within 96 blocks",
      "lacks": {}, "result": {"got": 20}, "seconds": 212.4}
 
@@ -71,7 +72,7 @@ A run, as `wait` and `runs` tell it and as the event `run` brings it when it sta
 | `unreachable` | seen, but no way there | another place |
 | `tool` | the tool is worn out or too weak | mend it, bring another |
 | `full` | no room: in the hands, the chests or the furnaces | a chest, `bring_home` |
-| `died` | the body died | `respawn`; its things lie where it fell |
+| `died` | the body died | nothing: the runner brings it back; its things lie where it fell |
 | `hungry` | nothing to eat | food |
 | `time` | the time given was up | more time, or another way |
 | `busy` | the body was given an order by somebody else | another body |
@@ -86,6 +87,16 @@ jobs that are `taken` and name a routine are opened again: nobody is at them.
 
 Events of the mod are passed on too: `job` {job, status, who} at every change on the board, `died`, `hurt`, `joined`,
 `left`, `ask` (a player said something to an agent).
+
+An event is of a team if its run or its job is; `died`, `hurt` and the like are of the team whose run the body is at.
+`revived` {name, deaths} tells that a dead body was brought back: the runner does so 5 seconds after a first death, and
+waits longer after each more in ten minutes. What it carried lies where it died (`pos` in `died`).
+
+## Food
+
+Before `gather`, `scout`, `harvest`, `build` and `haul` the runner has the body eat if it is hungry, and take up to 8
+of any food along if the store (the job's, or the last one named) was seen to hold some. With none to be had the work
+begins all the same. A routine asks for this with `LONG = True`.
 
 ## The routines and their arguments
 
