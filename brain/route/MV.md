@@ -154,7 +154,8 @@ The coal is what becomes coke. Boilers burn at least 370 more, by their power al
   twenty minutes of every blast furnace. `base_mv` is laid out that way.
 - **Build `base_mv` from the start:** NW and the workshop's cable, the workshop a machine at a time, SW2 and NE, and SE
   last. Then only the wiremill and bender move once, from the LV turbine. An LV pump as a cover on the reactor, and one
-  on the distillery, pushes the fluid into the assembler beside it.
+  on the distillery, pushes the fluid into the assembler beside it. It goes on
+  only with a sneaking click.
 - The MV turbine takes about 341 L for 128 EU, so 23 of the thirty boilers keep it.
 - The module `electric_blast_furnace` is built another way: batteries against three hatches, filled by one `lv_power`
   with its own battery buffer.
