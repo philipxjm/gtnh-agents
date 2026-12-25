@@ -91,7 +91,7 @@ def milestones(sched, d, kind, team=None, only=None):
 
 
 def _milestones(sched, d, kind, team, only):
-    there = {data(j).get("milestone") for j in sched.jobs()} | set(sched.world.config()["reached"])
+    there = {data(j).get("milestone") for j in sched.jobs() if j["status"] != "dropped"} | set(sched.world.config()["reached"])
     if set(only or ()) - {m["id"] for m in d["milestones"]}:
         raise SystemExit("no such milestone: " + ", ".join(sorted(set(only) - {m["id"] for m in d["milestones"]})))
     machine, new = {m["item"]: name for name, m in d.get("machines", {}).items()}, []
@@ -107,11 +107,12 @@ def _milestones(sched, d, kind, team, only):
             new.append(sched.post(goal=name[:200], team=team or m.get("team") or usual, data=more))
 
         name, first = m.get("name", m["id"]), m.get("first")
-        if first:
+        if first and m["id"] + " first" not in there:
             # (What opens the way to it: a portal, before the sulfur of the Nether.)
             goal(first["name"], "building", milestone=m["id"] + " first", needs={kind(k): n for k, n in first["needs"].items()}, after=after, gives=first["gives"],
                  # (Where a machine stands has to be told on `release`; a dimension is simply open.)
                  machine_new=[{"name": g} for g in first["gives"] if g not in d.get("machines", {})], then=60 * first.get("minutes", m.get("overhead", 0)), keep=True)
+        if first:
             after = [m["id"] + " first"]
         needs = {kind(k): n for k, n in m.get("needs", {}).items()}
         if m.get("stock"):

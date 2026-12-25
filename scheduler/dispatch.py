@@ -68,7 +68,7 @@ class Scheduler:
         self.mod, self.world, self.runner, self.ahead, self.clock, self.log = mod, world, runner, ahead, clock, log
         self.pace, self.held = 20, False
         self.book, self.told, self.fetched, self.noted = None, None, set(), {}
-        self.prio, self.weighed, self.called = {}, 0, set()
+        self.prio, self.weighed, self.called, self.drew = {}, 0, set(), set()
 
     # ------------------------------------------------------------------------------------------ the board
 
@@ -261,7 +261,8 @@ class Scheduler:
         still waits for, whether it is not its time yet)]"""
         going = {j["id"]: j["id"] for j in s.jobs if j["status"] in GOING}
         names = {data(j)["milestone"]: j["id"] for j in s.jobs if data(j).get("milestone") and j["status"] in GOING}
-        over = {data(j).get("milestone") for j in s.jobs if j["status"] not in GOING} | set(s.config["reached"])
+        # (One that was dropped is not over: what comes after it waits till it is put up again.)
+        over = {data(j).get("milestone") for j in s.jobs if j["status"] == "done"} | set(s.config["reached"])
         out = []
         for j in s.jobs:
             d = data(j)
@@ -304,11 +305,14 @@ class Scheduler:
         self.rules()
         (tick, pace), now, by = self.ticks(), self.clock(), {j["id"]: j for j in jobs}
         alive = {a["name"]: a for a in self.need("agents")["agents"] if a.get("alive", True)}
-        over = {data(j)["milestone"] for j in jobs if data(j).get("milestone") and j["status"] not in GOING} - set(self.world.config()["reached"])
+        over = {data(j)["milestone"] for j in jobs if data(j).get("milestone") and j["status"] == "done"} - set(self.world.config()["reached"])
         if over:
             self.world.change(lambda c: c.update(reached=c.get("reached", []) + sorted(over)))
         free = self.runner.free() if self.runner else None
         self.fetched &= {j["id"] for j in jobs if j["status"] == "taken"}
+        self.drew &= set(by)
+        # (What follows on a job says so: if the answer to its post was lost, it is there all the same.)
+        follows = {data(j)["of"]: j for j in jobs if data(j).get("of")}
         # (Scouts first: what they found, or did not, is to be known before anybody is sent again.)
         for j in sorted(jobs, key=lambda j: j.get("routine") != "scout"):
             d, idle = data(j), now - j["updated"] / 1000
@@ -337,15 +341,15 @@ class Scheduler:
                 self.post(id=j["id"], data=d)
             elif j["status"] == "done" and d.get("every") and not d.get("next"):
                 # (What grows again: come back when it has.)
-                new = self.post(**{k: j[k] for k in ("goal", "done", "routine", "args", "team", "at", "area") if k in j}, data={**d, "ready": round(ended + 20 * d["every"]), "tries": 0})
+                new = follows.get(j["id"]) or self.post(**{k: j[k] for k in ("goal", "done", "routine", "args", "team", "at", "area") if k in j}, data={**d, "of": j["id"], "ready": round(ended + 20 * d["every"]), "tries": 0})
                 self.post(id=j["id"], data={**d, "next": new["id"]})
             elif j["status"] == "done" and d.get("phase") == "load" and not d.get("next"):
                 # (What comes only now and then is not waited for; it stays where it is.)
                 sure = {k: int(n) for k, n in d["makes"].items() if n == int(n)} or {k: max(1, int(n)) for k, n in list(d["makes"].items())[:1]}
                 late = round(ended + 20 * d["wait"])
-                new = self.post(goal="Collect %s" % self.some(d["makes"]), routine="collect", team=j.get("team"),
+                new = follows.get(j["id"]) or self.post(goal="Collect %s" % self.some(d["makes"]), routine="collect", team=j.get("team"),
                                 args={"what": "|".join(sure), "count": sum(sure.values()), "from": d["at"], "store": self.rules()["base"]}, note="done in about %s of the game's time" % span(max(0, late - tick) / 20),
-                                data={k: v for k, v in {**d, "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
+                                data={k: v for k, v in {**d, "of": j["id"], "phase": "collect", "step": "collect " + d["step"], "ready": late, "takes": {}, "tools": [], "tries": 0}.items() if k != "wait"})
                 self.post(id=j["id"], data={**d, "next": new["id"]})
 
     def again(self, j, note, was, team=None):
@@ -683,7 +687,6 @@ class Scheduler:
             j = self.post(**q)
         if j is None:
             return False
-        self.drawn(s, wants, takes)
         for k in narrow_first(takes):
             s.chest.take(k, takes[k])
         for k in tools:
@@ -694,7 +697,10 @@ class Scheduler:
         if d.get("machine"):
             s.using[r.at] += 1
             s.used.append((r.at, d["at"]))
-        self.assign(s, j, bodies)
+        if self.assign(s, j, bodies) and j["id"] not in self.drew:
+            # (Once somebody is at it, and once for all: not each round that it waits, nor when it is tried again.)
+            self.drew.add(j["id"])
+            self.drawn(s, wants, takes)
         return True
 
     def assign(self, s, j, bodies=None):
@@ -710,6 +716,10 @@ class Scheduler:
                     return False
                 if not got and a.get("kind") not in ("busy", "args", "bug"):
                     raise Down("runner: %s" % a.get("error"))
+                if not got and a["kind"] == "args" and body not in {b["name"] for b in self.need("agents")["agents"]}:
+                    # (Gone since we looked. The job is as good as it was.)
+                    s.free.remove(body)
+                    continue
                 if not got and a["kind"] != "busy":
                     self.log("%s was not started: %s" % (j["id"], a.get("error")))
                     self.post(id=j["id"], status="blocked", expect="open", note=("%s: %s" % (a.get("kind") or "other", a.get("error")))[:300])
