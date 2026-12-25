@@ -85,6 +85,10 @@ for yourself, `free NAME` gives it back.
 A tilled field counts as built, so `harvest` leaves it alone unless its `args` say `"built": true`. The scheduler never adds
 that. Whoever posts the job does, and only for a field our own agents planted.
 
+No more than three gather within 16 blocks of each other (`CROWD`, `SPOT` in dispatch.py): in the game eleven in one gravel hill
+dug the ground from under each other, and two died. The next ones are sent to the next place where it has been seen, by the
+mod's `find`. With no other place known they get other work.
+
 The recipe book is read from the mod as it is needed, on a thread of its own: a round waits 3 s for it at most. What can be begun
 now is read and planned first, then what comes after that, and so on: the goals that are left out meanwhile have no jobs yet.
 What is gathered in 10 s or less each (`QUICKLY` in book.py), like cobblestone, logs or food, is not looked up at all. The first read of the full
