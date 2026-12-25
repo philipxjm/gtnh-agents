@@ -9,17 +9,18 @@ the first of anything that no routine or recipe of the scheduler covers, such as
 
 ## Start
 
-1. `watch.py engineering --fresh --minutes 0`: broken scripts of all teams come to you.
+0. Check that you talk to the play server, by [README.md](README.md), "First". Not before that:
+1. `python brain/teams/watch.py --port 25660 engineering --fresh --minutes 0`: broken scripts of all teams come to you.
 2. `modules/README.md` and the `status` lines: what is untested and wanted soonest on the route.
 3. Make a worktree of your own for changes: `git worktree add ../gtnh-engineering -b engineering/<what>`.
 
 ## A broken script
 
-1. The job's note names the file and line; `scripts/runs/25620.jsonl` has every order of the run.
+1. The job's note names the file and line; `scripts/runs/25660.jsonl` has every order of the run.
 2. Mend it in your worktree. Test: `python tests/runner.py` (no server needed); for the scheduler
    `python tests/scheduler_test.py`.
 3. Copy the one routine into the clone the runner uses. The next start takes it; a run under way keeps the old text.
-4. `python -m scheduler retry ID`, and watch it once.
+4. `python -m scheduler --port 25660 retry ID`, and watch it once.
 5. Commit in the worktree and open a pull request. Others review and merge it.
 
 A change to `scripts/gtnh/` other than `body.py` wants the runner started again, and one to `scheduler/` the scheduler: ask
@@ -28,7 +29,7 @@ the director, who picks the moment. **Java changes are never tried on the server
 ## Modules
 
 1. Write or mend `modules/NAME.yaml`, run `python modules/modules.py` until it has nothing to say, then `write`.
-2. Test in the lab of a **test server**: `python tests/modules.py PORT NAME`, with that server's own control port. Lab and module
+2. Test in the lab of a **test server**: `python tests/modules.py PORT NAME`, with that server's own control port, never 25660. Lab and module
    tests never run on the server holding the real run. If no test server is up, ask the director for one and go on with
    something else. All lamps green: set `status: passed`. No body goes into the lab, and nothing comes out but the plan.
 3. Tell building, with what is new in `tend`.

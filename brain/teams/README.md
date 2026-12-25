@@ -16,8 +16,8 @@ marked **(unconfirmed)** are the ones to doubt first.
 
 | | |
 |---|---|
-| The mod | `127.0.0.1:25620`, and as MCP tools (`gtnh-agents`) |
-| Scripts' line, script runner | ports 26620 and 27620 |
+| The mod | `127.0.0.1:25660`, and as MCP tools (`gtnh-agents`) |
+| Scripts' line, script runner | ports 26660 and 27660 |
 | Routines and their arguments | `scripts/INTERFACE.md` |
 | Commands of the scheduler | `python -m scheduler --help`, `scheduler/README.md` |
 | The pack, and orders by hand | `brain/PLAYBOOK.md` |
@@ -25,32 +25,45 @@ marked **(unconfirmed)** are the ones to doubt first.
 | What building a module takes | `modules/README.md` |
 
 All five work in **the same clone**, the one the runner and scheduler were started from: the lock, the base and the
-machines are kept in its `brain/worlds/127.0.0.1-25620/`. In another clone you would be planning a different world. Nobody
+machines are kept in its `brain/worlds/127.0.0.1-25660/`. In another clone you would be planning a different world. Nobody
 switches its branch while the swarm runs.
+
+## First: is this the play server?
+
+Two servers may run on this PC. **The play server is 25660**, with 26660 and 27660 beside it. 25620 is the test server, and
+the scheduler and the runner go there when they are told no port. So `--port 25660` stands in every command, right after the
+program's name. Before you post or order anything, in every session:
+
+    python brain/teams/watch.py --port 25660 --server
+
+It only looks. It says which port it asked, the world's tick, the agents and what the board holds. Then call the MCP tool `time`: **its
+`tick` has to be the same or a little higher** (20 a second), or your MCP tools talk to another server. If they do, or if the
+command fails, post and order nothing: tell the director. The director mends it by step 5 of [START.md](START.md). MCP tools
+take no port, so only this tells you where they go.
 
 ## Starting, in a minute
 
-    python brain/teams/watch.py TEAM --fresh --minutes 0     # what waits for you, and how many agents are idle
-    python brain/teams/watch.py --goals                      # what all the teams are at
+    python brain/teams/watch.py --port 25660 TEAM --fresh --minutes 0     # what waits for you, and how many agents are idle
+    python brain/teams/watch.py --port 25660 --goals                      # what all the teams are at
 
 If the first says the server does not answer, tell the director; the director starts it. Then read the hand-over notes,
-`brain/worlds/127.0.0.1-25620/teams/*.md`, yours first. Call the MCP tool `jobs` as little as you can: it answers with the
+`brain/worlds/127.0.0.1-25660/teams/*.md`, yours first. Call the MCP tool `jobs` as little as you can: it answers with the
 whole board, arguments and all.
 
 ## Posting
 
 **A goal**: so many of a thing in the chests. The scheduler does the rest.
 
-    python -m scheduler plan KIND N                          # what it takes; starts nothing
-    python -m scheduler want KIND N --team TEAM --goal "why"
-    python -m scheduler want KIND N --team TEAM --keep       # held for you until you say one of these:
-    python -m scheduler begin ID ROUTINE ARGS --machine NAME X Y Z   # the goal becomes the job that uses the things
-    python -m scheduler release ID --machine NAME X Y Z              # they are used, or anybody may have them
+    python -m scheduler --port 25660 plan KIND N                          # what it takes; starts nothing
+    python -m scheduler --port 25660 want KIND N --team TEAM --goal "why"
+    python -m scheduler --port 25660 want KIND N --team TEAM --keep       # held for you until you say one of these:
+    python -m scheduler --port 25660 begin ID ROUTINE ARGS --machine NAME X Y Z   # the goal becomes the job that uses the things
+    python -m scheduler --port 25660 release ID --machine NAME X Y Z              # they are used, or anybody may have them
 
 Without `--keep` a goal is over as soon as the things are there, and anybody's next goal may use them up. Never take a held goal's things out of the chests while it is
 still held: the scheduler sees them gone and makes them all again. Say `begin` or `release` first.
 
-`python -m scheduler limits` tells what everything waits for, link by link, and which machines are the busiest.
+`python -m scheduler --port 25660 limits` tells what everything waits for, link by link, and which machines are the busiest.
 
 **A job of your own**: one routine for one free agent, begun when what it needs is in the chests. Use the MCP tool `job`;
 it saves fighting the shell over quotes:
@@ -66,7 +79,7 @@ it saves fighting the shell over quotes:
 
 ## Watching
 
-    python brain/teams/watch.py TEAM
+    python brain/teams/watch.py --port 25660 TEAM
 
 It waits until there is something for you and prints only that, or ends after 9 minutes. Give the shell command a timeout
 of 10 minutes, and run it again when you have dealt with what it said. It leaves out what the scheduler tries again by
@@ -80,16 +93,16 @@ itself. Do not poll `state`, `jobs` or `runs`.
 | "the way to it is blocked" on a goal | nothing yet: the job in its way is told to the team that can mend it |
 | `unseen` | scouting's; scouts go by themselves. **Never work round it**: what nobody has seen is not known |
 | `bug`, a script that does not load | engineering's |
-| `args` on a job of your own | mend it: `python -m scheduler retry ID`, with the new `args` set by `job {id, args}` first |
+| `args` on a job of your own | mend it: `python -m scheduler --port 25660 retry ID`, with the new `args` set by `job {id, args}` first |
 | `still`, `other`, or failed three times | read the note, change something, then `retry ID`; or `drop ID` and go another way (not a milestone, see below) |
 
 - Never retry a thing unchanged twice.
-- `drop` does not stop an agent already at it: `python scripts/run.py stop rN` does (`run.py runs` tells which). Drop
+- `drop` does not stop an agent already at it: `python scripts/run.py --port 25660 stop rN` does (`run.py --port 25660 runs` tells which). Drop
   first, then stop: a job that is only stopped is handed out again.
 - **Never drop a milestone to be rid of it.** A dropped one is not a reached one: what comes after it waits until it is put up
-  again. If it is not needed after all, `python -m scheduler release ID` lets the rest go on. To have it back, ask the
+  again. If it is not needed after all, `python -m scheduler --port 25660 release ID` lets the rest go on. To have it back, ask the
   director. A dropped job of your own holds up nothing.
-- A team with two Claudes claims what it takes on: `python -m scheduler stuck ID --claim NAME`. A claimed job is not tried
+- A team with two Claudes claims what it takes on: `python -m scheduler --port 25660 stuck ID --claim NAME`. A claimed job is not tried
   again by itself, so end with `retry` or `drop`.
 
 ## Asking another team
@@ -106,8 +119,8 @@ it: `job {id, status: "done"}`. The director settles what two teams do not agree
 Seldom needed: a job with the routine `rounds` runs any list of the mod's orders. If you must think between the steps,
 keep one agent for yourself. It ends what it is at first. Give it back after:
 
-    python -m scheduler reserve Cleo
-    python -m scheduler free Cleo
+    python -m scheduler --port 25660 reserve Cleo
+    python -m scheduler --port 25660 free Cleo
 
 Say so in your notes. One agent a team at the most.
 
@@ -130,7 +143,7 @@ Say so in your notes. One agent a team at the most.
 
 ## Handing over
 
-Before you end, and at each turn of your work, rewrite `brain/worlds/127.0.0.1-25620/teams/TEAM.md`, 30 lines at most. Only
+Before you end, and at each turn of your work, rewrite `brain/worlds/127.0.0.1-25660/teams/TEAM.md`, 30 lines at most. Only
 you write it; all read it.
 
 1. What stands and where (coordinates, the machine's name).

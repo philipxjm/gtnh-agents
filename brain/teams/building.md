@@ -8,7 +8,8 @@ scheduler.
 
 ## Start
 
-1. `watch.py building --fresh --minutes 0`: goals "all there, and kept" are ready for you now. The route's milestones that
+0. Check that you talk to the play server, by [README.md](README.md), "First". Not before that:
+1. `python brain/teams/watch.py --port 25660 building --fresh --minutes 0`: goals "all there, and kept" are ready for you now. The route's milestones that
    leave something standing are yours, and so are "One more ..." and "More chests", which the scheduler asks for.
 2. `modules/README.md`: which modules are `passed`. Build no others in the real world; ask engineering to test them.
 3. MCP `base` and `ground` at the lots: what stands, what is level.
@@ -26,9 +27,9 @@ scheduler.
 4. **Check**: the last of those jobs looks at everything. If it is blocked, its note names the first faults: give the same
    `post` again and only those are mended. What it says is "not for the agents" is yours to settle.
 5. **Around it**: keep vents free, and the cells the module lists under `keep_clear`.
-6. **Name it**: `python -m scheduler machine NAME --at X Y Z`, for each machine, as soon as the look is done. What is to be
+6. **Name it**: `python -m scheduler --port 25660 machine NAME --at X Y Z`, for each machine, as soon as the look is done. What is to be
    made in it waits for this.
-7. **Let go**: goals given with `--held` are released already. Any other: `python -m scheduler release ID`, at once, since what
+7. **Let go**: goals given with `--held` are released already. Any other: `python -m scheduler --port 25660 release ID`, at once, since what
    comes after waits for it. With `--machine NAME X Y Z` it names the machine too.
 8. Tell production what to feed it, from the module's `tend`.
 
@@ -40,7 +41,7 @@ and `--south` the way its ports look: `south` for a lot north of the corridor, `
 A module goes by `modules/build.py post ... --held ID`, as above. For anything else: the things of a held goal are kept for
 **one** job. Two ways:
 
-- **One job does it all**: `python -m scheduler begin ID build ARGS --machine NAME X Y Z`, or `begin ID rounds ARGS` with all
+- **One job does it all**: `python -m scheduler --port 25660 begin ID build ARGS --machine NAME X Y Z`, or `begin ID rounds ARGS` with all
   steps in one list. The things stay kept for it.
 - **Several jobs**: `release ID` first, then at once the jobs, each with its own part under `needs` and `urgency: 1`. What
   comes after the milestone then begins before the build is done, and the parts are no longer kept. So use this for large

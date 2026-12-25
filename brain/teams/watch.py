@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """What on the board a team has to know of, and nothing else. Only looks; changes nothing on the board.
 
-    python brain/teams/watch.py production              waits till there is news for the team, 9 minutes at most
-    python brain/teams/watch.py production --minutes 0  what is new, at once
-    python brain/teams/watch.py production --fresh      all that stands, told or not (at a start)
-    python brain/teams/watch.py --goals                 the goals and own jobs of all the teams, a line each
+    python brain/teams/watch.py --port 25660 production              waits till there is news for the team, 9 minutes at most
+    python brain/teams/watch.py --port 25660 production --minutes 0  what is new, at once
+    python brain/teams/watch.py --port 25660 production --fresh      all that stands, told or not (at a start)
+    python brain/teams/watch.py --port 25660 --goals                 the goals and own jobs of all the teams, a line each
+    python brain/teams/watch.py --port 25660 --server                 which server that is, before anything is posted there
+
+The port has to be said: 25660 is the play server, and any other is not.
 
 News for a team: a job or goal of its own that is stuck and that the scheduler does not try again, an ask from another
 team, a goal whose things are there and kept, a goal or job of its own that is over. For engineering also what a broken
@@ -23,6 +26,7 @@ from scheduler.__main__ import TEAMS  # noqa: E402
 from scheduler.dispatch import AGAIN, TRIES, data, why  # noqa: E402
 from scheduler.world import Down, Mod  # noqa: E402
 
+PLAY = 25660  # the control port of the server that holds the real run
 LATE = 60  # seconds after which what the scheduler should have seen to is told all the same: perhaps it does not run
 
 
@@ -94,16 +98,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("team", nargs="?", choices=TEAMS)
     ap.add_argument("--goals", action="store_true")
+    ap.add_argument("--server", action="store_true", help="which server this is; ends with an error if it is not the play server's port")
     ap.add_argument("--fresh", action="store_true")
     ap.add_argument("--minutes", type=float, default=9)
     ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=25620)
+    ap.add_argument("--port", type=int, required=True, help="the mod's control port: %d is the play server" % PLAY)
     ap.add_argument("--runner-port", type=int)
     ap.add_argument("--token", default=os.environ.get("GTNH_AGENTS_TOKEN") or os.environ.get("GTNH_TOKEN", ""))
     ap.add_argument("--dir", help="the world's directory (brain/worlds/<host>-<port>)")
     a = ap.parse_args()
-    if not a.team and not a.goals:
-        ap.error("which team, or --goals")
+    if not a.team and not a.goals and not a.server:
+        ap.error("which team, or --goals, or --server")
     mod = Mod(a.host, a.port, a.token)
 
     def jobs():
@@ -112,6 +117,19 @@ def main():
             raise Down("jobs: %s" % r.get("error"))
         return r["jobs"]
 
+    if a.server:
+        now, all_ = mod("time"), mod("agents")
+        for r in (now, all_):
+            if not r.get("ok"):
+                raise Down(r.get("error"))
+        up = [j for j in jobs() if j["status"] not in ("done", "dropped")]
+        print("port %d, tick %s: the MCP tool `time` has to say the same tick or a little more" % (a.port, now.get("tick")))
+        print("%d agents: %s" % (len(all_["agents"]), ", ".join(sorted(g["name"] for g in all_["agents"])) or "none yet"))
+        print("%d jobs not over%s" % (len(up), ", the latest: " + line(up[-1]) if up else ""))
+        if a.port != PLAY:
+            sys.exit("NOT the play server, which is on %d. Post nothing for the real run here." % PLAY)
+        print("this is the play server's port")
+        return
     if a.goals:
         for j in jobs():
             if "step" not in data(j) and j["status"] in ("open", "taken", "blocked"):

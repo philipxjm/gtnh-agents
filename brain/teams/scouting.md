@@ -8,8 +8,9 @@ session's plan gives you, such as the first cotton: then post the `gather` job t
 
 ## Start
 
-1. `watch.py scouting --fresh --minutes 0`.
-2. `python -m scheduler searched`: what ground has been gone over, for what.
+0. Check that you talk to the play server, by [README.md](README.md), "First". Not before that:
+1. `python brain/teams/watch.py --port 25660 scouting --fresh --minutes 0`.
+2. `python -m scheduler --port 25660 searched`: what ground has been gone over, for what.
 3. Your notes, for what is known. Then post the next searches.
 
 ## Two kinds of search
@@ -25,7 +26,7 @@ block, the pick level, a hint where to look) and have it found an hour early. On
 
 - Headings: north, northeast, east, and so on. All scouts share what ground was looked at for a kind, so two on
   one side do not go twice over it.
-- What was found is in the run, not on the board: `python scripts/run.py runs`, `result.found`. With `pin: true` it is also
+- What was found is in the run, not on the board: `python scripts/run.py --port 25660 runs`, `result.found`. With `pin: true` it is also
   on the players' map (MCP `pins`). Write it in your notes **the same turn**: the runner forgets its older runs.
 - A found place reaches a gather job as `near: [x, y, z]` in its `args`. Tell production.
 - A scout walks on the surface. Ores show in caves, cliffs and ravines, and small ores in tunnel walls. For what lies deep
