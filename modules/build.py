@@ -1079,7 +1079,7 @@ def main(argv=None):
     from scheduler.dispatch import Scheduler
     from scheduler.world import Mod, Runner, World
     world = World(a.dir or HERE.parent / "brain" / "worlds" / ("%s-%d" % (a.host, a.port)))
-    sched = Scheduler(Mod(a.host, a.port, a.token), world)
+    sched = Scheduler(Mod(host=a.host, port=a.port, token=a.token), world)
     crew = Crew(sched, Runner(a.runner_port or a.port + 2000, a.host, a.token))
     with world.lock():
         for line in run(a, site, crew, sched.mod):

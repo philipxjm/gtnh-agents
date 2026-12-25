@@ -359,7 +359,7 @@ final class Agent {
         // The looker is the one the eye is in. A plant, which stops no one, is clicked through: this pack turns a
         // swing at grass or a crop into a blow at whoever stands near the line of it, so such a block is in sight
         // only with nobody within half a block of the line.)
-        final double wide = b.getCollisionBoundingBoxFromPool(w, x, y, z) == null ? 0.5D : 0D;
+        final double wide = wide(w, x, y, z);
         List<Entity> bodies = bodies(w, eye, x0, y0, z0, x1, y1, z1, wide, self);
         // (Water and lava are looked at as a bucket looks: the line stops at a source.)
         boolean liquid = b.getMaterial()
@@ -400,6 +400,12 @@ final class Agent {
         return not(why, "no part of the block at " + x + " " + y + " " + z + " is both in sight and within " + r(reach) + " of the eye");
     }
 
+    /** How near the line to a block nobody may stand: to a thing with a body of its own as near as they like, to a plant half a block. */
+    private static double wide(World w, int x, int y, int z) {
+        return w.getBlock(x, y, z)
+            .getCollisionBoundingBoxFromPool(w, x, y, z) == null ? 0.5D : 0D;
+    }
+
     /** Whoever may stand between an eye and a block's box (whole for 'wide' 0: a thing with a body of its own); null for nobody. */
     private static List<Entity> bodies(World w, Vec3 eye, double x0, double y0, double z0, double x1, double y1, double z1, double wide, Entity self) {
         List<Entity> bodies = null;
@@ -437,7 +443,8 @@ final class Agent {
     static MovingObjectPosition grid(World w, Vec3 eye, int x, int y, int z, double reach, int side, int toward, ItemStack held, String[] why, Entity self) {
         String blocked = null;
         boolean cubes = Gt.showsCubes(held), cube = cubes && Gt.pipe(w, x, y, z);
-        List<Entity> bodies = bodies(w, eye, x, y, z, x + 1D, y + 1D, z + 1D, 0D, self);
+        final double wide = wide(w, x, y, z);
+        List<Entity> bodies = bodies(w, eye, x, y, z, x + 1D, y + 1D, z + 1D, wide, self);
         double[] from = { eye.yCoord - y, eye.zCoord - z, eye.xCoord - x };   // by axis, as the sides are numbered
         int[] faces = { toward, 0, 1, 2, 3, 4, 5 };
         for (int n = 0; n < faces.length; n++) {
@@ -454,7 +461,7 @@ final class Agent {
                 Vec3 to = Vec3.createVectorHelper(x + c[2], y + c[0], z + c[1]);
                 if (eye.distanceTo(to) > reach) continue;
                 String in = inTheWay(w, eye, to, x, y, z, f, cube, cubes);
-                Entity body = in == null && bodies != null ? between(bodies, eye, to, 0D) : null;
+                Entity body = in == null && bodies != null ? between(bodies, eye, to, wide) : null;
                 if (body != null) in = body.getCommandSenderName() + " stands in the way";
                 if (in == null) return new MovingObjectPosition(x, y, z, f, to);
                 if (blocked == null) blocked = in;

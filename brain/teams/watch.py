@@ -109,7 +109,7 @@ def main():
     a = ap.parse_args()
     if not a.team and not a.goals and not a.server:
         ap.error("which team, or --goals, or --server")
-    mod = Mod(a.host, a.port, a.token)
+    mod = Mod(host=a.host, port=a.port, token=a.token)
 
     def jobs():
         r = mod("jobs")
