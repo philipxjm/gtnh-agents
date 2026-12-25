@@ -56,9 +56,9 @@ takes mica and sphalerite for what is most likely to hold it up.
 ## 16 agents, then 32
 
 With 16, three or four out at a time; with 32, more headings and more kinds ahead. Two or three scouts a kind is enough: the walking takes the time. Do not
-fill the pool; keep your searches at urgency 0 so that they yield to the longest chain. **(unconfirmed)** At
-view-distance 3, as 32 agents need, an agent sees some 48 blocks, but a scout takes its ground for looked at as far as 96.
-Things will be missed. Until that is mended, do not take "nowhere left" for the truth there.
+fill the pool; keep your searches at urgency 0 so that they yield to the longest chain. At
+view-distance 3, as 32 agents need, an agent sees some 48 blocks and not 96. Scouts go by that and stop at closer places, so
+the same ground takes them longer.
 
 ## Hand over
 

@@ -46,9 +46,8 @@ come before that.
 - **The smeltery takes one metal at a time.** The scheduler sees to that for its own castings. If a cast job fails because
   another metal lies in it, have that metal cast into something first.
 - **Crops**: `harvest` with `built: true` only for a field our agents planted. Note which ones those are.
-- **Food**: the level lays food in the chests, but no routine takes any along. An agent eats by itself while it works, if it
-  carries some. Send food out by a `rounds` job: `fetch {take: [{what: "any:food", count: 8}], near: BASE}`, then
-  `eat`. It feeds whoever gets the job. **(unconfirmed)** how often that is needed on Peaceful.
+- **Food**: keep some in the chests; the level sees to a little. Before `gather`, `scout`, `harvest`, `build` and `haul` the
+  runner feeds the agent and gives it up to 8 along, if the chests hold any. With none it goes hungry, and nobody tells you.
 - **Worn tools**: a pick at its end fails as `tool`. Mend at the Tool Station (`mend`); never throw a Tinkers tool away. A
   level 0 pick breaks no copper or iron.
 
