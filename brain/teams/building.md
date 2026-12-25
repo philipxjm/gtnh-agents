@@ -17,7 +17,8 @@ scheduler.
 
 1. **Materials**: `post` below asks for them by itself. To have them made earlier, `python modules/modules.py show NAME`
    (needs PyYAML) ends with the list: post it with `--keep`, unless a milestone holds them already.
-2. **Place**: a lot the director has given you, on seen ground, free of `#`. Set the box as `area` on your job.
+2. **Place**: a lot the director has given you, on level ground that agents have seen, free of `#`, with room to walk all round. Look
+   at it with MCP `ground` yourself: `build.py` takes quicksand (`%`) and water (`~`) for firm ground and does not warn.
 3. **Build**: `python modules/build.py plan NAME --at X Y Z --south SIDE` shows the jobs, `post` in its place puts them on the
    board, with `--held ID` for each goal that holds the materials. It sees to facings, pipes, covers and tools. A `build`
    job is for plain walls and floors only. **(unconfirmed)** on the full pack until `tests/assemble_live.py` has passed.
@@ -67,7 +68,8 @@ Never post jobs that take a goal's things while it is still held: it would have 
 ## When something is stuck
 
 - "could not be put": usually no room to stand, or an agent in the way. Clear it, then `retry`; it goes on where it ended.
-- `missing`: somebody used the parts. Post them again, this time with `--keep`.
+- `missing`: somebody used the parts. For a module give the same `post` again, after `retry` or `drop` of the blocked job. For
+  anything else post them again, this time with `--keep`.
 - It stands but does not work: look at `block {machine: true}`, compare with the module, then ask engineering, with
   the coordinates and what it shows.
 

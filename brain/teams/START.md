@@ -17,7 +17,8 @@ run in the one clone all share, called CLONE below.
 | 8 | **The other four**, together: chests, searches and stock all begin in the first minutes | each has a job under its name in `--goals` |
 
 - Steps 3 and 4 in windows of their own, not inside a Claude session: they must outlive it.
-- With a token in the config: set `GTNH_TOKEN` in every window. The runner, the scheduler and `watch.py` all read it.
+- With a token in the config: set both `GTNH_TOKEN` and `GTNH_AGENTS_TOKEN` to it in every window. The runner reads only the
+  first and `modules/build.py` only the second.
 - `view-distance` and `sight.micros` go by the number of agents: the session's plan says what to set. 32 agents were
   measured at `view-distance=3` and 200.
 - Before the goals go up: all agents at the hut and in the player's quest party (`party {name}`), then one quest done by one
