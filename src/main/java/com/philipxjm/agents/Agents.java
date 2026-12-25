@@ -139,6 +139,7 @@ public final class Agents {
         Board.tick();
         Party.tick();
         Line.tick();
+        Claims.tick();
         if (rejoinIn >= 0 && rejoinIn-- == 0) for (String name : new ArrayList<>(roster)) {
             if (agents.containsKey(key(name))) continue;
             try {

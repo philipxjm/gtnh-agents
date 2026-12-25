@@ -38,6 +38,8 @@ public class AgentsMod {
 
     /** The player whose quest party the agents belong to (see {@link Party}); empty: nobody's. */
     static String party = "";
+    /** The one agent that may have quest rewards (see {@link Claims}); empty: none. */
+    static String claims = "";
 
     static boolean mayAsk(net.minecraft.entity.player.EntityPlayerMP p) {
         if (masters.isEmpty()) return true;
@@ -73,6 +75,8 @@ public class AgentsMod {
         }
         protect = cfg.getBoolean("protect", "agents", true, "Keep the agents from breaking what somebody has built (a house, a field, a pen: found by its doors, chests and made blocks, or claimed by word): no way is broken through it and nothing gathered out of it, unless an order says the player asked for that.");
         party = cfg.getString("party", "agents", "", "The player whose quest party (the quest book's) the agents belong to, by name: each agent that is in no party is taken into it as if invited, and shares its progress from then on (what the agent had done alone is wiped, as for anyone who joins one). One put out of the party stays out until invited again. Empty: agents join no party of themselves.")
+            .trim();
+        claims = cfg.getString("claims", "agents", "", "The one agent that may claim quest rewards, by its name exactly as it is spelt. Every member of a quest party gets rewards of its own, so this keeps more agents from being more things for nothing: all others are refused. Empty: no agent may.")
             .trim();
         Sight.range = cfg.getInt("range", "sight", 96, 16, 160, "How far an agent sees, in blocks (no farther than the chunks loaded about it).");
         Sight.hearing = cfg.getInt("hearing", "sight", 16, 0, 32, "How far an agent hears what lives, through walls, in blocks.");
@@ -127,6 +131,7 @@ public class AgentsMod {
         Built.load();
         Board.load();
         Party.load();
+        Claims.reset();
         Lab.INSTANCE.load();
         for (net.minecraft.world.WorldServer w : net.minecraft.server.MinecraftServer.getServer().worldServers) Built.watch(w);
         if (!httpEnabled) return;

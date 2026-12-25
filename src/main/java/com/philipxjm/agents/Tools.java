@@ -140,7 +140,8 @@ final class Tools {
             + "its box, whether the agent is inside it, its chests (and what the agents remember each to hold), furnaces, crafting tables and machines by "
             + "name, beds, doors, and its fields (tilled earth, what grows, how much is ripe). Use it on arriving where a player lives, and before choosing "
             + "where to dig, build or farm: all inside a box is the player's. With 'claim' a box is added by word to what is kept (a garden, a wall of plain "
-            + "earth); 'unclaim' gives one up.", NAME, "near:pos:[x, y, z] to look about, if not where the agent stands", "player:string:or: about where this player stands",
+            + "earth); 'unclaim' gives one up. \"homes\" are the agents' own: a dozen blocks or more that they put down with a chest, a table or a furnace among them, "
+            + "with the ground under them. No order breaks those without \"built\": true, which there needs no player's word: give it to alter the home, not to gather.", NAME, "near:pos:[x, y, z] to look about, if not where the agent stands", "player:string:or: about where this player stands",
             "radius:integer:how far to look, 96 at most (48 unless given)", "claim:array:[x0, y0, z0, x1, y1, z1]: keep this box as somebody's, at a player's word",
             "as:string:the claim's name (\"Phil's orchard\")", "by:string:the player who asked for the claim", "unclaim:string:the name of a claim to give up");
         tool("follow", "Keep by a player: the agent comes after them wherever they walk and stands by when they stand, till it is stopped ('stop') or the time is "
@@ -155,6 +156,12 @@ final class Tools {
             + "the how and why of the pack). Read only.", NAME, "player:string:whose book (a player in the world); the agent's own unless given",
             "like:string:words to look for in the quests' names and texts", "id:string:a quest's id (as listed) for its full text",
             "limit:integer:how many quests to list (10 unless given)");
+        tool("tick", "Tick the box of an open quest in the quest book (a quest that wants only \"(checkbox)\": something to read or to know). Counts for the whole party.", NAME,
+            "id:string!:the quest's id (as 'quests' lists it)");
+        tool("handin", "Hand in to an open quest what it takes (\"(handed in)\" in what it wants): taken out of what the agent carries, and gone. Part of it may be handed in now and "
+            + "the rest later, by any member of the party. Also has the book look again at what is carried, for a quest that wants things only shown.", NAME, "id:string!:the quest's id (as 'quests' lists it)");
+        tool("claim", "Claim the reward of a done quest. Only the one agent the config names may; every other is refused. With no id: the quests whose rewards wait for it, and what each gives.", NAME,
+            "id:string:the quest's id", "choice:integer:where the reward is \"one of\" several: the number of the one wanted");
         tool("party", "The agent's party in the quest book, whose members share the quests they get done: who is in it, and which parties have invited the agent. "
             + "With 'accept' an invitation is accepted. That wipes the quests the agent did alone; the party's quests count as done for it, their rewards as claimed. "
             + "Seldom needed: where the config names a player, the agents are taken into that player's party by themselves.", NAME,
@@ -248,7 +255,7 @@ final class Tools {
             + "chests are short of.", NAME, "what:string:the kind (as for 'find')", "count:integer:so many (all there is unless given)",
             "take:array:or several at once: [{\"what\": kind, \"count\": n}, ...]", "near:pos:[x, y, z] of the store, if not where the agent stands",
             "radius:integer:chests within so many blocks of the place (16 unless given)", "in:string:what counts as a chest (chests of every sort unless given)", WAIT);
-        tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room. "
+        tool("stow", "Put what is carried away into the chests standing about: like to like where a chest is remembered to hold the kind, then where there is room; all full, and a chest carried, that is put down beside them and filled. "
             + "With no 'what' (or \"all\") everything that stacks goes, and tools, buckets and books are kept.", NAME,
             "what:string:the kind to put away (as for 'find'), or an array of kinds", "except:string:a kind to keep back",
             "near:pos:[x, y, z] of the store, if not where the agent stands", "radius:integer:chests within so many blocks of the place (16 unless given)",
@@ -287,16 +294,19 @@ final class Tools {
             + "item), and what any furnace has done taken out on the way. With 'stay' the agent waits by them and brings the lot out; without, they are left "
             + "burning (\"burning\"), and a later 'smelt' with no 'what' fetches what all the furnaces near have made.", NAME,
             "what:string:the kind of item to smelt, as for 'find' (none: only fetch what is done)", "count:integer:how many (all carried unless given)",
-            "fuel:string:the kind of item to burn (minecraft:coal, which is charcoal too, unless given; \"ore:logWood\", \"any:fuel\")", "stay:boolean:wait for it and bring it out",
+            "fuel:string:the kind of item to burn (unless given minecraft:coal, which is charcoal too, or with none carried logs; \"ore:logWood\", \"any:fuel\")", "stay:boolean:wait for it and bring it out",
             "near:pos:[x, y, z] of the furnaces, if they are not where the agent stands (with none within 'radius', the nearest within 64 blocks is gone to)",
             "radius:integer:how far to look for furnaces (16 unless given)", "ticks:integer:give up waiting after this many ticks (14400 unless given)", WAIT);
         tool("use", "A right click. With 'at': on a block within reach and sight (place the block in hand against it, open a chest or a machine, press a button, lie in a "
-            + "bed); the answer says whether a window opened and what is in it. Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
+            + "bed); the answer says whether a window opened and what is in it, and in \"told\" what the game said to the click in chat (a machine's setting changed by a tool; "
+            + "a tool that should have changed one and is told nothing was mostly used on the wrong side). Without 'at': use the item in hand (eat, drink), till the use ends.", NAME,
             "at:xyz:[x, y, z] of the block clicked", "side:integer:the face clicked: 0 bottom, 1 top, 2 north (-z), 3 south (+z), 4 west (-x), 5 east (+x); a block placed goes "
                 + "on that side (unless given, the first face in sight)",
             "with:string:with 'at': the kind of carried thing to use on the block (as for 'find'; \"hand\" for a hand that holds nothing); the agent first goes "
                 + "to where it can touch the block. On water or lava the thing itself is used, looking at the block (a bucket filled); a full bucket is "
                 + "emptied against the face clicked (lava or water put into the cell on that side of the block)",
+            "sneak:boolean:with 'at' or 'on': click it crouching (a chest or a machine is not opened but built against; a GregTech screwdriver, wrench or "
+                + "soldering iron does its other work)",
             "go:boolean:with 'at': go to the block first, and use what is in hand", "times:integer:with 'with' or 'go': click so many times",
             "on:string:instead of 'at': a kind of block (as for 'find'); the nearest of them are gone to and each used once, 'times' of them (buckets filled: "
                 + "{\"on\": \"minecraft:water\", \"with\": \"minecraft:bucket\", \"times\": 4}; of a liquid only sources open above are taken, never the "

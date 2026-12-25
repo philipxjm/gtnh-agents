@@ -319,6 +319,9 @@ final class Control {
             m.put("about", new double[] { Agent.r(c[0]), Agent.r(c[1]), Agent.r(c[2]) });
             m.put("built", sites);
             if (found.size() > sites.size()) m.put("more", found.size() - sites.size());
+            List<Object> homes = new ArrayList<>();
+            for (Home h : Built.homes(w)) if (h.x1 >= c[0] - radius && h.x0 <= c[0] + radius && h.z1 >= c[2] - radius && h.z0 <= c[2] + radius) homes.add(h.box());
+            if (!homes.isEmpty()) m.put("homes", homes);
             List<Object> claims = new ArrayList<>();
             for (Built.Claim cl : Built.claims(w)) claims.add(cl.json());
             if (!claims.isEmpty()) m.put("claims", claims);
@@ -483,6 +486,9 @@ final class Control {
             } else who = agent(q).player.getUniqueID();
             return Quests.told(who, q.has("like") ? str(q, "like") : null, q.has("id") ? str(q, "id") : null, Math.max(1, Math.min(40, num(q, "limit", 10).intValue())));
         }));
+        route("/tick", q -> now(() -> Claims.tick(living(q), str(q, "id"))));
+        route("/handin", q -> now(() -> Claims.handIn(living(q), str(q, "id"))));
+        route("/claim", q -> now(() -> Claims.claim(living(q), str(q, "id"), q.has("choice") ? num(q, "choice", -1).intValue() : null)));
         route("/party", q -> now(() -> Party.told(agent(q), q.has("accept") ? num(q, "accept", -1).intValue() : null)));
         route("/items", q -> now(() -> {
             Map<String, Object> m = Agent.yes();
@@ -574,12 +580,14 @@ final class Control {
         route("/smelt", q -> {
             Spec what = q.has("what") ? new Spec(str(q, "what")) : null;
             int n = Math.max(1, num(q, "count", 2304).intValue()), radius = Math.max(2, Math.min(48, num(q, "radius", 16).intValue()));
-            Spec fuel = new Spec(q.has("fuel") ? str(q, "fuel") : "minecraft:coal");
+            Spec fuel = q.has("fuel") ? new Spec(str(q, "fuel")) : null;
             Smelt sm = new Smelt(what, n, fuel, radius, flag(q, "stay"), span(q, 14400));
             if (q.has("near")) sm.near = doubles(q, "near", 3);
             return skill(q, sm, 14400);
         });
         route("/use", q -> {
+            boolean sneak = flag(q, "sneak");
+            if (sneak && !q.has("at") && !q.has("on")) throw new IllegalArgumentException("sneak: only with 'at' or 'on', the block clicked");
             if (!q.has("at") && !q.has("on")) return order(q, new Tasks.UseItem(q.has("release") ? ticks(q, "release", 0) : 0));
             // ('on' a place is 'at' it.)
             if (q.has("on") && q.get("on").isJsonArray() && !q.has("at")) q.add("at", q.remove("on"));
@@ -588,6 +596,7 @@ final class Control {
                 String with = q.has("with") ? str(q, "with") : null;
                 Skills.Apply ap = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
                 ap.on = new Spec(str(q, "on"));
+                ap.sneak = sneak;
                 ap.radius = Math.max(1, Math.min(96, num(q, "radius", 32).intValue()));
                 if (q.has("area")) {
                     // A field: every block of the kind in a box (all of them, unless 'times' says how many).
@@ -596,6 +605,7 @@ final class Control {
                     if (box[3] - box[0] > 64 || box[5] - box[2] > 64) throw new IllegalArgumentException("area: 64 blocks a side at the most");
                     Skills.Apply field = new Skills.Apply(0, 0, 0, with == null || "hand".equals(with) ? null : new Spec(with), -1, q.has("times") ? Math.max(1, num(q, "times", 1).intValue()) : 4096);
                     field.on = ap.on;
+                    field.sneak = sneak;
                     field.area = box;
                     return skill(q, field, 12000);
                 }
@@ -606,7 +616,9 @@ final class Control {
             // With something named to use, or 'go': gone to first, and the thing brought to hand.
             if (q.has("with") || flag(q, "go") || q.has("times")) {
                 String with = q.has("with") ? str(q, "with") : null;
-                return skill(q, new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue()))), 1200);
+                Skills.Apply one = new Skills.Apply(at[0], at[1], at[2], with == null || "hand".equals(with) ? null : new Spec(with), side, Math.max(1, Math.min(64, num(q, "times", 1).intValue())));
+                one.sneak = sneak;
+                return skill(q, one, 1200);
             }
             // A right click on a block from where the agent stands: over at once.
             return now(() -> {
@@ -615,7 +627,15 @@ final class Control {
                 MovingObjectPosition hit = a.aim(at[0], at[1], at[2], side);
                 ItemStack held = p.inventory.getCurrentItem();
                 int before = p.openContainer.windowId;
-                Packets.place(a.handler, at[0], at[1], at[2], hit.sideHit, held, (float) (hit.hitVec.xCoord - at[0]), (float) (hit.hitVec.yCoord - at[1]), (float) (hit.hitVec.zCoord - at[2]));
+                // (Down for the click and up again at once, unless the body crouches as it is.)
+                boolean down = sneak && !p.isSneaking();
+                List<String> told = new ArrayList<>();
+                if (down) Packets.entityAction(a.handler, Packets.SNEAK);
+                try {
+                    a.conn.click(told, () -> Packets.place(a.handler, at[0], at[1], at[2], hit.sideHit, held, (float) (hit.hitVec.xCoord - at[0]), (float) (hit.hitVec.yCoord - at[1]), (float) (hit.hitVec.zCoord - at[2])));
+                } finally {
+                    if (down) Packets.entityAction(a.handler, Packets.UNSNEAK);
+                }
                 Packets.swing(a.handler);
                 p = a.handler.playerEntity;
                 Map<String, Object> m = Agent.yes();
@@ -623,6 +643,7 @@ final class Control {
                 m.put("opened", p.openContainer != p.inventoryContainer && p.openContainer.windowId != before);
                 m.put("window", a.window());
                 m.put("sleeping", p.isPlayerSleeping());
+                if (!told.isEmpty()) m.put("told", told);
                 return m;
             });
         });

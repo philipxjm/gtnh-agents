@@ -87,7 +87,9 @@ Never assume a vanilla recipe or a vanilla way. Look it up:
   quest wants; `quests {name, like: "rubber"}` finds quests by their words; `quests {name, id}` gives one quest's
   full text, which is where the pack explains its own mechanisms (read it when a thing here works unlike vanilla).
   "Help me with the next quest" means: read the asker's open quests, get what one wants, and `give` it to them
-  (they hand it in themselves).
+  (in one party with them, `handin {name, id}` does it for them too).
+- `tick {name, id}` ticks a quest that only wants reading; `handin {name, id}` gives a quest the things it takes, which
+  are gone then. `claim {name, id}` gets a reward: only the one agent the config names may.
 - `party {name}`: whether an agent shares its quests with the players. In one party, a thing crafted or carried by
   any member counts for all, so ask one agent's `quests` for what is open and do each quest once, not once each.
 
@@ -98,7 +100,8 @@ What follows are things learned in this pack. Treat them as leads to check with 
   head (Part Builder: pickaxe head pattern + flint), a binding (pattern + planks), a stick, put together in a Tool
   Station (`tend`: head slot 1, handle 2, binding 3, tool out 0). Villages often have the tables and patterns.
 - A new flint pick is harvest level 0 (stone, coal, small ores); it levels with use (about 300 blocks) to level 1,
-  which gets copper, tin and iron veins. `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
+  which gets copper and iron veins and cassiterite sand for tin (cassiterite ore wants level 3, redstone 2, small
+  diamond ore 3, diamond ore 4). `mend` at a Tool Station with flint; **never throw a Tinkers tool away**
   (mended, it keeps its level).
 - `gather` takes the best tool carried and stops with a few uses left (`spare`). Gravel gives flint.
 - GregTech hand tools: mortar (2 flint + 5 stone; grinds ingots to dust), hammer (6 iron + stick; ore to crushed,
@@ -172,12 +175,13 @@ What follows are things learned in this pack. Treat them as leads to check with 
   one boiler: stand a boiler on each side of it, and make bronze by hand). A machine paused with a soft mallet
   shows `isAllowedToWork: false`.
 - Steel is the long wait of the age: a Bricked Blast Furnace makes one ingot in six minutes on coal or charcoal (1
-  iron + 4), and in **four on coal coke** (1 iron + 2; read from
-  the source, not yet tried in the game), so light a coke oven early and keep it burning. Beyond that
+  iron + 4), and in **four on coal coke** (1 iron + 2; seen in
+  the running game), so light a coke oven early and keep it burning. Beyond that
   nothing hastens it but another furnace. Count the steel a goal wants before anything else (`recipes` down the
   tree; a plate is two ingots by hand, and three make two in a forge hammer) and build the furnaces first. Two
   furnaces may share a wall (each looks only at its own 3x3x4): the second then costs 20 casings and its controller,
-  not 32. `brain/route/README.md` has the whole count, up to the first LV machines.
+  not 32. `brain/route/README.md` has the whole count, up to the first LV machines, and
+  `MV.md` beside it goes on to MV.
 - A firebrick casing wants a wrench to break, and comes back as three firebricks, not as the casing: lay them
   where they are to stay.
 - Rubber: 3 raw rubber dust + 1 sulfur dust in the alloy smelter is a rubber bar; a wire + 2 bars is a cable.

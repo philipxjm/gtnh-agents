@@ -70,7 +70,8 @@ the asker and thrown at their feet). What it knows of the pack it looks up as it
 - A new line to an agent at work interrupts its planner, not its hands: the agent goes on with its order while
   the planner reads the line and decides. "stop" ends the task and the order.
 - `brain/route` is the way from a flint pickaxe to the first LV machines, as a page (`README.md`) and as data for a
-  scheduler (`lv.json`).
+  scheduler (`lv.json`). `MV.md` and `mv.json` go on from there to the electric blast furnace and the first MV
+  machines.
 - `brain/PLAYBOOK.md` is what the planner is told: how a task goes, and what was learned of this pack. Edit it
   to change how the agents think.
 - `config/gtnhagents.cfg`: `masters` (who may ask; anyone unless set), `rejoin` (the agents in the world when the
@@ -99,7 +100,12 @@ A player has a house, chests, furnaces, a field; an agent works there as a guest
   bucket is not filled at its water. `"built": true` on an order lifts this for exactly what that order names,
   for when the player asked for it ("harvest my wheat", "take that wall down"). A place the mod cannot know for
   built (an orchard) is kept by word: `/base {claim: [box], as: "Phil's orchard"}`.
-- **The chests are used as a player uses them**: `/store`, `/fetch`, `/stow` (like to like) and `/tend` for the
+- **The agents' own home is kept too** (`Home.java`), though it may be of plain earth: a dozen blocks or more that
+  they put down near each other with a chest, a furnace, a table, a bed or a door among them, what those shut in,
+  and two blocks of the ground under them. `/base` lists it in `homes`. Crops, leaves and tall grass in it are
+  still for the taking, and `"built": true` alters it.
+- **The chests are used as a player uses them**: `/store`, `/fetch`, `/stow` (like to like;
+  a chest carried is put down beside full ones) and `/tend` for the
   one chest meant; chests of every sort count. The asker's eye says which: an ask carries the block they were
   looking at (`looking`), which is what "this chest" and "that tree" mean.
 - **Manners of the body**: it does not swing at a crop or at grass past somebody (this pack turns that into a blow
@@ -142,7 +148,7 @@ GET with a query or POST with JSON; every answer has `ok`, and `error` when not.
 | `/through {at?, radius?}` | through a Nether portal: walked into, stood in till the world changes, stepped out of on the far side (no other order walks into one) |
 | `/look {at}` or `{yaw, pitch}` | |
 | `/dig {at, ticks}` | break a block at the speed of what is in hand |
-| `/use {at, side?}` | right click a block (place, open, sleep) |
+| `/use {at, side?, sneak?}` | right click a block (place, open, sleep), crouching with `sneak`; `told` is what the game said to it in chat |
 | `/use {release?}` | use what is in hand (eat, draw a bow) |
 | `/select {slot}` | the hotbar slot in hand |
 | `/click {slot, button, mode}`, `/close` | the open window, as a mouse does (slot -999: outside) |
@@ -159,6 +165,8 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/explore {what, far, heading?}` | the same farther off than has been seen: walked outward in a widening square till some are found |
 | `/items {like}` | things by what they are called: the kind ("mod:name@meta") every other order takes |
 | `/quests {player?, like?, id?}` | the pack's quest book: what is open, what each quest wants, a quest's text |
+| `/tick {id}`, `/handin {id}` | a quest's box ticked; what a quest takes handed in out of what is carried |
+| `/claim {id?, choice?}` | a done quest's reward claimed, by the one agent the config names (`agents.claims`); with no id, the rewards that wait |
 | `/party {accept?}` | the agent's party in the quest book and its invitations; with a party's id, that invitation accepted |
 | `/base {near?, player?, radius?}` | what somebody has built about a place: chests, furnaces, tables, machines, beds, doors, fields; `{claim: [box], as}` keeps a place by word |
 | `/follow {player, range?}` | keep by a player wherever they walk, till stopped |
@@ -177,7 +185,7 @@ The skills: each a whole errand, the way to it found by the mod (the tool descri
 | `/craft {what, count, using?}` | made from what is carried: the way worked out through the things between, laid out by hand in the grid or at a crafting table |
 | `/tend {at, take?, put?, then?}` | one visit to a chest, furnace, machine or table of parts: things taken out and put in by slot or by kind |
 | `/smelt {what, count?, fuel?, stay?}` | what is carried shared between the furnaces near, each with the fuel for its share |
-| `/use {at or on, with, times?, area?}` | a carried thing used on a block, on the nearest blocks of a kind (buckets filled at water sources), or on every block of a kind in a box (a field tilled, sown) |
+| `/use {at or on, with, times?, area?, sneak?}` | a carried thing used on a block, on the nearest blocks of a kind (buckets filled at water sources), or on every block of a kind in a box (a field tilled, sown) |
 | `/fetch`, `/stow`, `/store` | the chests about a place as a store: what the agents saw in them is remembered by all |
 | `/mend {what?, with?}` | worn Tinkers tools mended at a Tool Station near |
 | `/queue {orders:[…]}` | orders one after another as one task (`"anyway": true` to go on past one that fails) |
@@ -283,7 +291,7 @@ plots. What leaves the lab is a blueprint and its list of materials, never items
 |---|---|
 | `/lab` | the plots with their lights, the builds saved |
 | `/lab_reset {plot, to?}` | an empty plot, made if there is none; with `to`, a saved build on it |
-| `/lab_do {plot, do}` | a list of actions: `place`, `connect`, `face`, `output`, `use`, `put`, `fluid`, `eu`, `take` |
+| `/lab_do {plot, do}` | a list of actions: `place`, `connect`, `face`, `output`, `use`, `put`, `fluid`, `eu`, `take`, `layout` |
 | `/lab_see {plot, at?, all?}` | the blueprint and what it takes; with `at`, one block and everything it keeps; with `all`, every machine and chest at once. Nothing on a plot is hidden, and nothing off it is told |
 | `/lab_save {plot, as?}` | the build kept as it stands, what is in it too |
 | `/lab_test {plot, ticks, steps, expect, from?, loss?}` | a test: yellow while it runs, then green or red |
@@ -310,6 +318,13 @@ belong to the lab's own hand, so the net they use is one that no player has.
 An operator in the game goes to see with `/lab go <plot or agent>` and returns with `/lab back`. The client needs no mod: it is
 told the lab is a surface world.
 
+A multiblock is built block by block and forms by itself a moment after its last one: `{"field": "mMachine", "at":
+[..]}` tells whether it has. `{"layout": 1, "at": [..]}` on a controller sets all its blocks by the mod's own plan,
+and `/lab_see` then tells them one by one; it is refused if any would fall outside the plot. Hatches and buses are not
+part of it: put them in place of casings after. The larger ones look at themselves only some 100 ticks after they are
+loaded, so give a test from a saved build that long. What a maintenance hatch wants done is done with duct tape: `use`
+it on the hatch's front.
+
 Not written in a blueprint: covers, and what is set inside other mods' blocks (`notes` says where that is so). A saved
 build has all of it.
 
@@ -328,8 +343,12 @@ The tests drive a live server and are tied to the author's two test servers (see
     tests/skills.py          # the skills: gather, break through, build up, place, craft, tend, smelt, store, scaffold,
                              # a player's building left whole (built, yard, camp, bystander, follow), and the
                              # Nether (cast, portal, nether: through a portal and back)
+    tests/home.sh            # what counts as the agents' own home, by geometry alone (no server)
+    tests/home.py            # that home, full chests, fuel and tables on a small server of its own
     tests/base.py build      # a player's base on the terrain server (a hut, chests, a field), and `diff`: what an errand changed in it
-    tests/route.py           # the route to LV in brain/route: the data holds together (needs no server)
+    tests/modules.py         # the building modules by their rules, with no server; with a port, each one's tests in the lab
+    tests/route.py           # the routes to LV and MV in brain/route: the data holds together (needs no server)
+    tests/sneak.py DIR PORT  # a block clicked crouching (`use` with `sneak`), under the same rules of reach and sight
     tests/mcp.py             # the MCP server: the handshake, the tools, refusals in words, a long order waited on, the inbox
     node tests/player.js     # a client that joins, asks in chat and prints what it hears and is given: for trying the brain
     node tests/seen.js       # what a real client sees of it; a kick; an account of its name
