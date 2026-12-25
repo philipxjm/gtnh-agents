@@ -470,6 +470,8 @@ class Module:
                 e = self.legend[self.cells[at]] if at in self.cells else {}
                 if s["use"] == PUMP:
                     # (A pump on a machine's side puts out what fluid it has made, into what stands there.)
+                    if not s.get("sneak"):
+                        self.bad("setup: a pump goes on %s only with a sneaking click: say sneak" % s["at"])
                     if self.role(at) != "electric_machine" or s["side"] != e["gives"] or self.role(step(at, s["side"])) != "electric_machine":
                         self.bad("setup: a pump goes on the side by which a machine gives, with another machine against it: %s of %s is none" % (s["side"], s["at"]))
                 elif self.role(at) != "steam_machine" or self.legend[self.cells[at]]["facing"] != s["side"]:
@@ -667,7 +669,7 @@ class Base:
 
     def check_line(self, ports, cells, loss):
         """What is left of 32 volts at each module on the line, and whether its machines can work on it."""
-        self.left = {}
+        self.left = getattr(self, "left", {})
         for lot, p, at in ports:
             if p["way"] != "out":
                 continue

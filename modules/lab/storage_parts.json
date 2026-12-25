@@ -1,4 +1,4 @@
-{"name": "storage_parts", "status": "untested", "corner": [12, 0, 14],
+{"name": "storage_parts", "status": "passed", "corner": [12, 0, 14],
  "about": "The same wall for thirty-six parts: plates, rods, motors, cables, pipes, hulls and circuits.",
  "do": [
   {"place": "StorageDrawers:fullDrawers2", "at": [13, 0, 15]},

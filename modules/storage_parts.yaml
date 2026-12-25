@@ -1,6 +1,6 @@
 name: storage_parts
 about: "The same wall for thirty-six parts: plates, rods, motors, cables, pipes, hulls and circuits."
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [8, 5, 3]
 turns: false            # the lab always sets a drawer's front to the north
 
