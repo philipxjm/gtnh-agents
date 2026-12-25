@@ -1,6 +1,6 @@
 name: storage_wall
 about: "Eighteen drawers for thirty-six raw materials, ingots and dusts, wide and high enough for many agents at once."
-status: untested
+status: passed          # every test green in the lab, on the full pack, 2026-12-24
 size: [8, 5, 3]
 turns: false            # the lab always sets a drawer's front to the north
 

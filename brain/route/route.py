@@ -24,7 +24,7 @@ STATIONS = {'furnace': 'furnace', 'cauldron': 'cauldron', 'cokeoven': 'coke_oven
             'assembler': 'lv_assembler', 'metalbender': 'lv_bender', 'wiremill': 'lv_wiremill', 'mixer': 'lv_mixer',
             'press': 'lv_forming_press', 'centrifuge': 'lv_centrifuge', 'electrolyzer': 'lv_electrolyzer',
             'chemicalreactor': 'lv_chemical_reactor', 'distillery': 'lv_distillery', 'polarizer': 'lv_polarizer',
-            'blastfurnace': 'ebf_controller'}
+            'fluidextractor': 'lv_fluid_extractor', 'blastfurnace': 'ebf_controller'}
 # Machines that do the work of another: whose, and how many of it they are worth. (Steam takes twice as long.)
 AS_GOOD_AS = {'lv_alloy_smelter': ('steam_alloy_smelter', 2)}
 # The hand tools by the item of the route that is one.
