@@ -65,7 +65,11 @@ is blocked stops the rest: read its note, `retry` or `drop` it, then `post` agai
 What agents may not do is left and told: they take up nothing that stands, so a wrong block, or a chest that looks the
 wrong way, is for a person. What is walled in is judged by what an agent saw of it last. What nobody saw is told as "unseen".
 
-For a whole base it is quicker, and safer, to build lot by lot: `--only NW lines`.
+It is cut into jobs for as many agents as there are (`--hands N` for fewer), in the way that is over soonest by the times
+of the first real build. `plan` says how long. Small modules keep only a few busy: most of their blocks wait for the one before.
+Building several modules at once, or a whole base, is what gives sixteen agents something to do.
+
+To find a fault more easily, build a base lot by lot: `--only NW lines`. That is slower.
 
 How it is worked out: from the whole module backwards, always taking away a block that a body could have put there last,
 from a stand it can walk to and back from. A machine turns its front to whoever places it. A pipe takes hold of what it is

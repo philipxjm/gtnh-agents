@@ -53,8 +53,12 @@ EYE, ARM = 1.62, 4.5
 SLACK = 0.2             # how far from the middle of its cell a body may come to stand
 STEEP = 60              # degrees; from 65 on a machine takes it for looking up or down
 HIGHEST = 6             # blocks a body raises itself
-MOST = 12               # steps in one job
-LEAST = 3               # steps that are ready to be begun, for each body that is sent
+MOST = (12, 8, 6, 4)    # steps in one job, at the most: `shared` takes what is over soonest
+LEAST = (3, 2, 1)       # steps that are ready to be begun, for each body that is sent: the same
+JOBS = 80               # of one module, at the most (the board holds 200 for everybody)
+# Seconds, from the first build on the full pack (boiler_steam, 2026-12-25): a block put down, a click, a thing put in, each
+# with the way to it; to the chests and back; from one job over till the next begins.
+PLACE, CLICK, PUT, TRIP, BETWEEN = 1.3, 3.2, 1.5, 6, 2
 OVER = 2                # cells over it that are looked at too
 MARGIN = 4              # cells about the module that are looked at too
 
@@ -821,7 +825,7 @@ class Job:
         return [min(c[i] for c in cells) for i in range(3)] + [max(c[i] for c in cells) for i in range(3)]
 
 
-def cut(steps, hands=4, spare=2):
+def cut(steps, hands=4, spare=2, most=12, least=3):
     """Jobs that several bodies can do at once. Round by round: of what can be done by now, as many clumps as there are
     hands, begun far from each other and grown a step at a time, each waiting for nothing in a job that is not over.
     `spare`: how many of each tool there will be; jobs that want one go in as many rows."""
@@ -832,7 +836,7 @@ def cut(steps, hands=4, spare=2):
         for clicks in (False, True):
             ready = [s for s in left if bool(s.tool) == clicks and all(a in home for a in s.after)]
             grown = []
-            for _ in range(min(hands if not clicks else spare, math.ceil(len(ready) / LEAST))):
+            for _ in range(min(hands if not clicks else spare, math.ceil(len(ready) / least))):
                 far = lambda s: min((math.dist(s.at, j.steps[0].at) for j in grown), default=0)
                 seed = max(ready, key=lambda s: (far(s), -rank[id(s)]))
                 ready.remove(seed)
@@ -842,7 +846,7 @@ def cut(steps, hands=4, spare=2):
             while going:
                 for job in list(going):
                     more = [s for s in left if s not in taken and bool(s.tool) == clicks and all(a in home or a in job.steps for a in s.after)]
-                    if not more or len(job.steps) >= MOST:
+                    if not more or len(job.steps) >= most:
                         going.remove(job)
                         continue
                     seed = job.steps[0].at
@@ -866,6 +870,29 @@ def cut(steps, hands=4, spare=2):
                 job.after.append(row[-spare])
             row.append(job)
     return jobs
+
+
+def lasts(jobs, hands):
+    """Seconds till all is built by so many hands, reckoned: whoever is free takes the first job that waits for nothing."""
+    cost = lambda s: PLACE if "place" in s.do else PUT if "put" in s.do else CLICK
+    left, at, over, now = list(jobs), [], set(), 0
+    while left or at:
+        for j in [j for j in left if all(id(a) in over for a in j.after)][:hands - len(at)]:
+            at.append((now + BETWEEN + TRIP + sum(map(cost, j.steps)), id(j)))
+            left.remove(j)
+        at.sort()
+        now, done = at.pop(0)
+        over.add(done)
+    return now
+
+
+def shared(steps, hands=6, spare=2):
+    """`cut` in the way that is over soonest. (Small jobs let others begin, and cost a trip to the chests each: which counts
+    for more hangs on the module.) Of ways as good as each other, the one of fewest jobs."""
+    ways = [(lasts(j, hands), len(j), i, j) for i, (m, l) in enumerate((m, l) for m in MOST for l in LEAST) for j in [cut(steps, hands, spare, m, l)]]
+    ways = [w for w in ways if w[1] <= JOBS] or ways[:1]
+    best = min(w[0] for w in ways)
+    return min((w for w in ways if w[0] <= 1.03 * best), key=lambda w: w[1:3])[3]
 
 
 def lent(jobs, spare=2):
@@ -927,14 +954,14 @@ def amends(site, found):
 GOING = ("open", "taken", "blocked")
 
 
-def words(jobs):
+def words(jobs, hands):
     """The plan as a person reads it."""
     out = ["materials: " + ", ".join("%d %s" % (n, k) for k, n in sorted(materials(jobs).items()))]
     for i, j in enumerate(jobs, 1):
         out.append("%2d. %d to put, %d clicks, from %s to %s%s" % (
             i, sum("place" in s.do for s in j.steps), sum("place" not in s.do for s in j.steps), j.box()[:3], j.box()[3:], "; after " + ", ".join(str(jobs.index(a) + 1) for a in j.after) if j.after else ""))
     wide = Counter(j.level for j in jobs)
-    out.append("%d jobs in %d rounds, up to %d at once" % (len(jobs), len(wide), max(wide.values() or [0])))
+    out.append("%d jobs in %d rounds, up to %d at once; about %d s for %d agents once the materials are there" % (len(jobs), len(wide), min(hands, max(wide.values() or [0])), lasts(jobs, hands), hands))
     return "\n".join(out)
 
 
@@ -1024,7 +1051,7 @@ def main(argv=None):
     ap.add_argument("--at", type=int, nargs=3, required=True, metavar=("X", "Y", "Z"))
     ap.add_argument("--south", default="south", choices=ROUND)
     ap.add_argument("--only", nargs="+", help="of a base: these lots (NW NE SW SE) or its lines")
-    ap.add_argument("--hands", type=int, default=6, help="how many agents are to build at once")
+    ap.add_argument("--hands", type=int, help="how many agents are to build at once, at the most (all there are; `plan`, which asks no server, takes 16)")
     ap.add_argument("--tools", type=int, default=2, help="how many wrenches (and the like) to have made, at the most")
     ap.add_argument("--urgency", type=float, default=0)
     ap.add_argument("--untested", action="store_true", help="also a module that has not passed in the lab")
@@ -1044,7 +1071,8 @@ def main(argv=None):
         raise Cannot("%s breaks the rules: %s" % (a.module, "; ".join(wrong[:3])))
     site = Site(module, a.at, a.south, a.only)
     if a.command == "plan":
-        print(words(cut(sequence(site, Ground(a.at[1])), a.hands, a.tools)))
+        a.hands = a.hands or 16
+        print(words(shared(sequence(site, Ground(a.at[1])), a.hands, a.tools), a.hands))
         return 0
     if a.command == "post" and not a.untested and (new := untested(module, a.only)):
         raise Cannot("%s has not passed in the lab: have engineering test it, or say --untested" % ", ".join(new))
@@ -1102,7 +1130,8 @@ def run(a, site, crew, mod):
     for c in site.blocks:
         if ground.known is not None:
             ground.known[c] = None
-    jobs = cut(sequence(site, ground, **todo), a.hands, a.tools)
+    hands = a.hands or max(1, sum(b.get("alive", True) for b in mod("agents").get("agents", ())))
+    jobs = shared(sequence(site, ground, **todo), hands, a.tools)
     # (Held by the goal and wanted by the jobs, it would all be made twice over.)
     held = {j["id"]: j for j in crew.sched.jobs() if j["id"] in a.held}
     if lost := set(a.held) - set(held):
@@ -1113,7 +1142,7 @@ def run(a, site, crew, mod):
         crew.sched.post(id=i, status="done", note="released: used to build %s" % site.name)
     out = crew.post(site, jobs, a.urgency, a.tools)
     drop()
-    yield words(jobs)
+    yield words(jobs, hands)
     of = lambda part: names(j for j in out if j["data"]["part"] == part)
     yield "materials %s, building %s, check %s; nobody need release anything" % (of("materials"), of("build"), of("check"))
 
